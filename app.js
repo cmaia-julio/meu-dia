@@ -59,6 +59,7 @@ function estadoInicial() {
     doses: {},             // "2026-12-28": {"carbamazepina|06:00": "06:02", ...}
     sintomas: [],
     lancamentos: [],       // {id,data,banco,historico,valor} valor + entra, - sai
+    saldosPlanilha: null,  // saldos reais lidos da planilha Finanças — simples na sincronização
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -444,9 +445,33 @@ document.getElementById("form-sintoma").addEventListener("submit", function (ev)
 
 /* ---------- Finanças ---------- */
 function saldos() {
+  // Saldo real vem da planilha (lido na sincronização). Por cima dele,
+  // só entram os lançamentos ainda na fila, esperando sincronizar,
+  // para não contar duas vezes o que já está na planilha.
   const s = { "ITAÚ": 0, "INTER": 0, "PICPAY": 0 };
-  estado.lancamentos.forEach(function (l) { if (s.hasOwnProperty(l.banco)) s[l.banco] += l.valor; });
+  if (estado.saldosPlanilha) {
+    BANCOS.forEach(function (b) { s[b] = estado.saldosPlanilha[b] || 0; });
+    estado.fila.forEach(function (item) {
+      if (item.tipo !== "financa") return;
+      if (item.banco.indexOf("→") >= 0) {
+        const partes = item.banco.split("→").map(function (p) { return p.trim(); });
+        if (s.hasOwnProperty(partes[0])) s[partes[0]] -= Math.abs(item.valor);
+        if (s.hasOwnProperty(partes[1])) s[partes[1]] += Math.abs(item.valor);
+      } else if (s.hasOwnProperty(item.banco)) {
+        s[item.banco] += item.valor;
+      }
+    });
+  } else {
+    estado.lancamentos.forEach(function (l) { if (s.hasOwnProperty(l.banco)) s[l.banco] += l.valor; });
+  }
   return s;
+}
+function valorPlanilha(texto) {
+  if (typeof texto === "number") return texto;
+  if (!texto) return 0;
+  const limpo = String(texto).replace(/[R$\s.]/g, "").replace(",", ".");
+  const v = parseFloat(limpo);
+  return isNaN(v) ? 0 : v;
 }
 function classeBanco(banco) { return banco.replace("Ú", "U"); }
 function desenharFinancas() {
@@ -711,6 +736,27 @@ async function sincronizar() {
         }));
       }
     } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
+    // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
+    // com valor positivo uma vez só: sai da origem, entra no destino.
+    try {
+      const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:D");
+      const s = { "ITAÚ": 0, "INTER": 0, "PICPAY": 0 };
+      (r.values || []).forEach(function (linha) {
+        const banco = (linha[1] || "").trim().toUpperCase();
+        const valor = valorPlanilha(linha[3]);
+        if (!banco || !valor) return;
+        if (banco.indexOf("→") >= 0) {
+          const partes = banco.split("→").map(function (p) { return p.trim(); });
+          if (s.hasOwnProperty(partes[0])) s[partes[0]] -= Math.abs(valor);
+          if (s.hasOwnProperty(partes[1])) s[partes[1]] += Math.abs(valor);
+        } else if (s.hasOwnProperty(banco)) {
+          s[banco] += valor;
+        }
+      });
+      estado.saldosPlanilha = s;
+    } catch (e) { /* mantém os saldos que estão no aparelho */ }
 
     // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
     try {
