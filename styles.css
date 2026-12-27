@@ -1,0 +1,145 @@
+:root {
+  --verde: #14532d;
+  --verde-claro: #dcfce7;
+  --texto: #1a1a1a;
+  --fundo: #fafaf7;
+  --cartao: #ffffff;
+  --borda: #d6d3cd;
+  --itau: #f97316;
+  --inter: #2563eb;
+  --picpay: #16a34a;
+  --vermelho: #dc2626;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; padding: 0 14px 40px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-size: 18px; line-height: 1.45;
+  color: var(--texto); background: var(--fundo);
+  max-width: 760px; margin-inline: auto;
+}
+header { padding: 18px 0 6px; }
+header h1 { margin: 0; font-size: 34px; color: var(--verde); }
+#data-hoje { margin: 2px 0; font-size: 19px; text-transform: capitalize; }
+.status { margin: 2px 0; font-weight: 600; }
+.status.offline { color: var(--vermelho); }
+.status.online { color: var(--verde); }
+
+nav#menu {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 10px; margin: 14px 0 20px;
+}
+nav#menu button {
+  font-size: 19px; font-weight: 700; padding: 18px 8px;
+  border: 2px solid var(--verde); border-radius: 14px;
+  background: var(--cartao); color: var(--verde); cursor: pointer;
+  min-height: 64px;
+}
+nav#menu button.ativo { background: var(--verde); color: #fff; }
+
+.tela { display: none; }
+.tela.ativa { display: block; }
+h2 { font-size: 27px; margin: 8px 0; }
+h3 { font-size: 21px; margin: 16px 0 8px; }
+.ajuda { color: #444; }
+.fonte { color: #666; font-size: 15px; margin-top: 18px; }
+
+.cartao {
+  background: var(--cartao); border: 1px solid var(--borda);
+  border-radius: 14px; padding: 16px; margin: 14px 0;
+}
+.cartao.destaque { background: var(--verde-claro); border-color: var(--verde); }
+.rotulo { margin: 0; font-weight: 700; }
+.valor-grande { font-size: 26px; font-weight: 800; margin: 4px 0; }
+
+button.grande, .botao-arquivo {
+  display: inline-block; font-size: 19px; font-weight: 700;
+  padding: 15px 20px; border-radius: 12px; border: none;
+  background: var(--verde); color: #fff; cursor: pointer;
+  min-height: 56px; text-align: center;
+}
+button { font-family: inherit; }
+input[type="text"], input[type="number"], select, textarea {
+  width: 100%; font-size: 18px; padding: 13px;
+  border: 1.5px solid var(--borda); border-radius: 10px;
+  background: #fff; color: var(--texto); margin: 4px 0 12px;
+}
+label { display: block; font-weight: 600; }
+form .grande { width: 100%; }
+
+.lista { list-style: none; padding: 0; margin: 10px 0; }
+.lista li {
+  background: var(--cartao); border: 1px solid var(--borda);
+  border-radius: 12px; padding: 13px 14px; margin-bottom: 9px;
+  display: flex; align-items: center; gap: 12px; font-size: 18px;
+}
+.lista.simples li { display: block; }
+.lista li.feita .texto { text-decoration: line-through; color: #666; }
+.lista input[type="checkbox"] { width: 30px; height: 30px; flex: none; accent-color: var(--verde); }
+.lista .texto { flex: 1; }
+.lista .apagar {
+  background: none; border: none; font-size: 22px; cursor: pointer;
+  color: #888; padding: 6px 10px; min-height: 44px;
+}
+.lista li.hoje-semana { border-color: var(--verde); background: var(--verde-claro); font-weight: 700; }
+.vazio { color: #666; font-style: italic; }
+.exemplo { color: #92400e; font-weight: 700; font-size: 14px; }
+
+#doses { display: grid; gap: 12px; margin: 14px 0; }
+.dose {
+  font-size: 21px; font-weight: 700; padding: 20px;
+  border-radius: 14px; border: 2px solid var(--verde);
+  background: var(--cartao); color: var(--verde); cursor: pointer;
+  min-height: 72px; text-align: left;
+}
+.dose.tomada { background: var(--verde); color: #fff; }
+
+.saldos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin: 14px 0; }
+.saldo { border-radius: 14px; padding: 16px; color: #fff; }
+.saldo .nome { font-size: 19px; font-weight: 800; margin: 0; }
+.saldo .valor { font-size: 25px; font-weight: 800; margin: 4px 0 0; }
+.saldo.ITAU { background: var(--itau); }
+.saldo.INTER { background: var(--inter); }
+.saldo.PICPAY { background: var(--picpay); }
+.negativo { color: var(--vermelho) !important; font-weight: 800; }
+.saldo .valor.negativo { color: #fff !important; text-decoration: underline; }
+.valor-lanc { font-weight: 800; float: right; }
+.banco-tag { font-weight: 800; }
+.banco-tag.ITAU { color: var(--itau); }
+.banco-tag.INTER { color: var(--inter); }
+.banco-tag.PICPAY { color: var(--picpay); }
+
+.linha-botoes { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
+.linha-botoes button, .linha-botoes .botao-arquivo {
+  flex: 1; font-size: 18px; font-weight: 700; padding: 14px;
+  border-radius: 12px; border: 2px solid var(--verde);
+  background: var(--cartao); color: var(--verde); cursor: pointer; min-height: 56px;
+}
+.ajustes .grande { width: 100%; }
+details { margin-top: 16px; }
+summary { font-weight: 700; cursor: pointer; padding: 10px 0; font-size: 18px; }
+footer { color: #555; font-size: 15px; margin-top: 26px; }
+
+.medicacao { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.medicacao strong { flex: 1 1 100%; font-size: 19px; }
+.medicacao input { flex: 1 1 160px; }
+.medicacao button { padding: 12px; border-radius: 10px; font-weight: 700; cursor: pointer; min-height: 52px; }
+
+input[type="date"], input[type="time"] {
+  width: 100%; font-size: 18px; padding: 13px;
+  border: 1.5px solid var(--borda); border-radius: 10px;
+  background: #fff; color: var(--texto); margin: 4px 0 12px;
+}
+.linha-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.cartao.tarefa { padding: 14px 16px; }
+.linha-tarefa { display: flex; align-items: center; gap: 12px; font-size: 19px; font-weight: 700; }
+.linha-tarefa input[type="checkbox"] { width: 32px; height: 32px; flex: none; accent-color: var(--verde); }
+.linha-tarefa .texto { flex: 1; }
+.cartao.tarefa.feita .linha-tarefa .texto { text-decoration: line-through; color: #666; }
+.lista.subtarefas { margin: 8px 0 4px 26px; }
+.lista.subtarefas li { padding: 10px 12px; margin-bottom: 7px; }
+.form-subtarefa { display: flex; gap: 8px; margin: 10px 0 2px 26px; }
+.form-subtarefa input { flex: 1; margin: 0; }
+.form-subtarefa button { padding: 12px; border-radius: 10px; font-weight: 700; cursor: pointer; min-height: 52px; }
+.vencida { color: var(--vermelho); }
+.cartao.vencida-cartao { border: 2px solid var(--vermelho); background: #fef2f2; }

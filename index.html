@@ -1,0 +1,205 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14532d">
+<title>Meu dia — app offline do Júlio</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Meu dia</h1>
+  <p id="data-hoje"></p>
+  <p id="status-rede" class="status"></p>
+</header>
+
+<nav id="menu" aria-label="Botões principais">
+  <button data-tela="hoje" class="ativo">Hoje</button>
+  <button data-tela="prazos">Prazos</button>
+  <button data-tela="trilha">Trilha de estudos</button>
+  <button data-tela="postagens">Postagens</button>
+  <button data-tela="diario">Diário</button>
+  <button data-tela="financas">Finanças</button>
+</nav>
+
+<main>
+  <!-- HOJE -->
+  <section id="tela-hoje" class="tela ativa">
+    <h2>Hoje</h2>
+    <div class="cartao destaque">
+      <h3>Compromissos de hoje (com hora)</h3>
+      <ul id="lista-compromissos" class="lista simples"></ul>
+      <form id="form-compromisso">
+        <label>Compromisso
+          <input id="novo-compromisso" type="text" placeholder="Ex.: consulta, aula, reunião" autocomplete="off">
+        </label>
+        <div class="linha-campos">
+          <label>Data <input id="compromisso-data" type="date"></label>
+          <label>Hora <input id="compromisso-hora" type="time"></label>
+        </div>
+        <button type="submit" class="grande">Adicionar compromisso</button>
+      </form>
+      <p class="ajuda">Compromisso com hora vai para o Google Agenda.</p>
+    </div>
+    <h3>Tarefas</h3>
+    <p class="ajuda">Tarefa principal com data e subtarefas. Toque no quadradinho quando terminar: o que foi feito fica riscado e desce para baixo.</p>
+    <form id="form-tarefa">
+      <label>Tarefa principal
+        <input id="nova-tarefa" type="text" placeholder="Ex.: Atividades de hoje" autocomplete="off">
+      </label>
+      <label>Data
+        <input id="nova-tarefa-data" type="date">
+      </label>
+      <button type="submit" class="grande">Adicionar tarefa</button>
+    </form>
+    <div id="lista-tarefas"></div>
+    <p class="fonte">Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora).</p>
+  </section>
+
+  <!-- PRAZOS -->
+  <section id="tela-prazos" class="tela">
+    <h2>Prazos</h2>
+    <p class="ajuda">Tarefas com data, em ordem. As vencidas aparecem em destaque. Você pode marcar aqui mesmo.</p>
+    <div id="lista-prazos"></div>
+    <p class="fonte">Fonte quando sincronizar: Google Tarefas, lista “Minhas tarefas”.</p>
+  </section>
+
+  <!-- TRILHA -->
+  <section id="tela-trilha" class="tela">
+    <h2>Trilha de estudos</h2>
+    <div class="cartao destaque">
+      <p class="rotulo">Matéria de hoje</p>
+      <p id="materia-hoje" class="valor-grande"></p>
+      <p id="horario-estudo"></p>
+    </div>
+    <div class="cartao">
+      <h3>Semana</h3>
+      <ul id="semana-estudos" class="lista simples"></ul>
+    </div>
+    <div class="cartao">
+      <h3>Blocos de hoje</h3>
+      <p class="ajuda">Três blocos de 30 minutos, com 5 minutos de pausa entre eles.</p>
+      <div id="blocos"></div>
+    </div>
+    <p class="fonte">Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
+  </section>
+
+  <!-- POSTAGENS -->
+  <section id="tela-postagens" class="tela">
+    <h2>Postagens</h2>
+    <p class="ajuda">A planilha POSTAGENS é a principal. Aqui você só acompanha: o que falta postar e o que já foi postado.</p>
+    <h3>A postar</h3>
+    <ul id="lista-a-postar" class="lista"></ul>
+    <h3>Postados</h3>
+    <ul id="lista-postados" class="lista"></ul>
+    <p class="fonte">Fonte quando sincronizar: planilha POSTAGENS (só leitura aqui; quem manda é a planilha).</p>
+  </section>
+
+  <!-- DIÁRIO -->
+  <section id="tela-diario" class="tela">
+    <h2>Diário</h2>
+    <p class="ajuda">Medicações de hoje. Um toque registra a dose.</p>
+    <div id="doses"></div>
+    <div class="cartao">
+      <h3>Minhas medicações</h3>
+      <p class="ajuda">Acrescente, retire ou mude os horários. Vale daqui pra frente; o que já foi registrado não muda.</p>
+      <div id="lista-medicacoes"></div>
+      <form id="form-medicacao">
+        <label>Nome da medicação
+          <input id="nova-medicacao-nome" type="text" placeholder="Ex.: Carbamazepina" required>
+        </label>
+        <label>Horários, separados por vírgula
+          <input id="nova-medicacao-horarios" type="text" placeholder="Ex.: 06:00, 14:00, 22:00" required>
+        </label>
+        <button type="submit" class="grande">Acrescentar medicação</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>Anotar sintoma ou observação</h3>
+      <form id="form-sintoma">
+        <textarea id="novo-sintoma" rows="3" placeholder="Como você está se sentindo?"></textarea>
+        <button type="submit" class="grande">Guardar anotação</button>
+      </form>
+      <ul id="lista-sintomas" class="lista simples"></ul>
+    </div>
+    <p class="fonte">Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
+  </section>
+
+  <!-- FINANÇAS -->
+  <section id="tela-financas" class="tela">
+    <h2>Finanças</h2>
+    <div id="saldos" class="saldos"></div>
+    <div class="cartao">
+      <h3>Lançar</h3>
+      <form id="form-lancamento">
+        <label>Tipo
+          <select id="lanc-tipo">
+            <option value="entrada">Entrada (dinheiro que entrou)</option>
+            <option value="saida">Saída (dinheiro que saiu)</option>
+            <option value="transferencia">Transferência entre bancos</option>
+          </select>
+        </label>
+        <label>Banco
+          <select id="lanc-banco">
+            <option value="ITAÚ">Itaú</option>
+            <option value="INTER">Inter</option>
+            <option value="PICPAY">PicPay</option>
+          </select>
+        </label>
+        <label id="campo-destino" hidden>Vai para
+          <select id="lanc-destino">
+            <option value="ITAÚ">Itaú</option>
+            <option value="INTER">Inter</option>
+            <option value="PICPAY">PicPay</option>
+          </select>
+        </label>
+        <label>Valor (R$)
+          <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+        </label>
+        <label>O que foi
+          <input id="lanc-historico" type="text" placeholder="Ex.: feira, luz, salário" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Guardar lançamento</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>Últimos lançamentos</h3>
+      <ul id="lista-lancamentos" class="lista simples"></ul>
+    </div>
+    <p class="fonte">Fonte quando sincronizar: planilha Finanças — simples.</p>
+  </section>
+
+  <!-- AJUSTES / BACKUP / SINCRONIZAÇÃO -->
+  <section class="cartao ajustes">
+    <h2>Guardar e sincronizar</h2>
+    <p id="fila-status" class="ajuda"></p>
+    <button id="btn-sincronizar" class="grande">Sincronizar com o Google agora</button>
+    <p id="sync-status" class="ajuda" role="status"></p>
+    <div class="linha-botoes">
+      <button id="btn-exportar">Exportar backup</button>
+      <label class="botao-arquivo">Importar backup
+        <input id="input-importar" type="file" accept="application/json" hidden>
+      </label>
+    </div>
+    <details>
+      <summary>Configurar o Google (uma vez só)</summary>
+      <p class="ajuda">Cole aqui o seu Client ID do Google Cloud. Sem ele, o app funciona offline do mesmo jeito, só não sincroniza. O passo a passo está no README.</p>
+      <form id="form-config">
+        <input id="config-client-id" type="text" placeholder="Seu Client ID do Google" autocomplete="off">
+        <button type="submit">Salvar</button>
+      </form>
+    </details>
+  </section>
+</main>
+
+<footer>
+  <p>Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+</footer>
+
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="app.js"></script>
+</body>
+</html>

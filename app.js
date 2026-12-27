@@ -1,0 +1,798 @@
+"use strict";
+/* Meu dia — app offline do Júlio.
+   Sem Muse, sem IA. Os dados ficam neste aparelho (localStorage).
+   Quando há internet e o Client ID do Google está configurado,
+   o botão "Sincronizar" conversa com o Google Tarefas e as planilhas.
+   As planilhas são as principais; o app nunca apaga nada nelas. */
+
+const FONTES = {
+  trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
+  postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
+  diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
+  financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI"    // Finanças — simples
+};
+const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
+const CHAVE = "meu-dia-julio-v1";
+
+const MATERIAS = {
+  0: "Descanso",
+  1: "Formação Geral Docente",
+  2: "Língua Portuguesa e Gramática",
+  3: "Linguística e Análise do Discurso",
+  4: "Literatura e Teoria Literária",
+  5: "Ensino de Letras e Discursiva",
+  6: "Concursos Gerais Extra-PND"
+};
+const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+
+function hojeISO() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function dataBR(iso) {
+  const p = iso.split("-");
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+function reais(v) {
+  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function estadoInicial() {
+  return {
+    tarefas: [
+      { id: novoId(), texto: "Atividades de hoje", feita: false, data: hojeISO(), exemplo: true,
+        subtarefas: [
+          { id: novoId(), texto: "lavar roupa", feita: false },
+          { id: novoId(), texto: "Exemplo: outra subtarefa", feita: true }
+        ] }
+    ],
+    compromissos: [],      // {id,texto,data,hora,googleId} — com hora, vão para o Google Agenda
+    blocos: {},            // "2026-12-28": [true,false,false]
+    postagens: [
+      { id: novoId(), titulo: "Exemplo: tema a postar", data: "", status: "PROGRAMADO", exemplo: true },
+      { id: novoId(), titulo: "Exemplo: tema já postado", data: "", status: "POSTADO", exemplo: true }
+    ],
+    medicacoes: [
+      { id: "carbamazepina", nome: "Carbamazepina", horarios: ["06:00", "14:00", "22:00"] }
+    ],
+    doses: {},             // "2026-12-28": {"carbamazepina|06:00": "06:02", ...}
+    sintomas: [],
+    lancamentos: [],       // {id,data,banco,historico,valor} valor + entra, - sai
+    fila: [],              // lançamentos esperando sincronizar
+    config: { clientId: "" }
+  };
+}
+
+let estado;
+try {
+  estado = JSON.parse(localStorage.getItem(CHAVE)) || estadoInicial();
+} catch (e) {
+  estado = estadoInicial();
+}
+if (!Array.isArray(estado.medicacoes) || estado.medicacoes.length === 0) {
+  estado.medicacoes = estadoInicial().medicacoes;
+}
+function migrarEstado() {
+  if (!Array.isArray(estado.tarefas)) estado.tarefas = [];
+  estado.tarefas.forEach(function (t) {
+    if (!t.data) t.data = hojeISO();
+    if (!Array.isArray(t.subtarefas)) t.subtarefas = [];
+    t.subtarefas.forEach(function (sub) { if (!sub.id) sub.id = novoId(); });
+  });
+  if (!Array.isArray(estado.compromissos)) estado.compromissos = [];
+}
+migrarEstado();
+function salvar() { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
+function enfileirar(item) {
+  estado.fila.push(Object.assign({ id: novoId(), criadoEm: new Date().toISOString() }, item));
+  salvar(); desenharFila();
+}
+
+/* ---------- navegação ---------- */
+document.querySelectorAll("#menu button").forEach(function (btn) {
+  btn.addEventListener("click", function () {
+    document.querySelectorAll("#menu button").forEach(b => b.classList.remove("ativo"));
+    document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+    btn.classList.add("ativo");
+    document.getElementById("tela-" + btn.dataset.tela).classList.add("ativa");
+  });
+});
+
+/* ---------- cabeçalho e rede ---------- */
+function desenharCabecalho() {
+  const agora = new Date();
+  document.getElementById("data-hoje").textContent =
+    agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const el = document.getElementById("status-rede");
+  if (navigator.onLine) {
+    el.textContent = "Com internet — dá para sincronizar.";
+    el.className = "status online";
+  } else {
+    el.textContent = "Sem internet — o app continua funcionando, tudo fica guardado aqui.";
+    el.className = "status offline";
+  }
+}
+window.addEventListener("online", desenharCabecalho);
+window.addEventListener("offline", desenharCabecalho);
+
+function desenharFila() {
+  const el = document.getElementById("fila-status");
+  el.textContent = estado.fila.length === 0
+    ? "Nada esperando sincronização."
+    : estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " para sincronizar com o Google.";
+}
+
+/* ---------- Hoje: compromissos (Agenda) e tarefas (Tarefas) ---------- */
+function ordenarFeitasPorBaixo(lista) {
+  return lista.slice().sort(function (a, b) { return (a.feita ? 1 : 0) - (b.feita ? 1 : 0); });
+}
+function desenharCompromissos() {
+  const ul = document.getElementById("lista-compromissos");
+  const hoje = hojeISO();
+  const deHoje = estado.compromissos
+    .filter(c => c.data === hoje)
+    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
+  ul.innerHTML = "";
+  if (!deHoje.length) {
+    ul.innerHTML = '<li class="vazio">Nenhum compromisso com hora hoje. Sincronize para trazer do Google Agenda.</li>';
+    return;
+  }
+  deHoje.forEach(function (c) {
+    const li = document.createElement("li");
+    li.textContent = c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)");
+    ul.appendChild(li);
+  });
+}
+document.getElementById("form-compromisso").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const texto = document.getElementById("novo-compromisso").value.trim();
+  const data = document.getElementById("compromisso-data").value || hojeISO();
+  const hora = document.getElementById("compromisso-hora").value;
+  if (!texto) return;
+  if (!hora) { alert("Compromisso precisa de hora para ir ao Google Agenda. Sem hora, lance como tarefa."); return; }
+  const compromisso = { id: novoId(), texto: texto, data: data, hora: hora };
+  estado.compromissos.push(compromisso);
+  document.getElementById("novo-compromisso").value = "";
+  salvar(); desenharCompromissos();
+  enfileirar({ tipo: "compromisso-novo", compromissoId: compromisso.id, texto: texto, data: data, hora: hora });
+});
+
+function cartaoTarefa(t) {
+  const cartao = document.createElement("div");
+  cartao.className = "cartao tarefa" + (t.feita ? " feita" : "");
+  const linha = document.createElement("div");
+  linha.className = "linha-tarefa";
+  const check = document.createElement("input");
+  check.type = "checkbox"; check.checked = !!t.feita;
+  check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
+  check.addEventListener("change", function () {
+    t.feita = check.checked; salvar(); desenharTarefas(); desenharPrazos();
+    enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita, googleId: t.googleId || null });
+  });
+  const span = document.createElement("span");
+  span.className = "texto";
+  const vencida = !t.feita && t.data && t.data < hojeISO();
+  span.textContent = t.texto + (t.data ? " — " + dataBR(t.data) : "") + (vencida ? " (vencida)" : "");
+  if (vencida) span.classList.add("vencida");
+  if (t.exemplo) span.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
+  const apagar = document.createElement("button");
+  apagar.className = "apagar"; apagar.textContent = "✕";
+  apagar.setAttribute("aria-label", "Apagar tarefa: " + t.texto);
+  apagar.addEventListener("click", function () {
+    if (!confirm("Apagar a tarefa “" + t.texto + "” deste aparelho?")) return;
+    estado.tarefas = estado.tarefas.filter(x => x.id !== t.id);
+    salvar(); desenharTarefas(); desenharPrazos();
+  });
+  linha.append(check, span, apagar);
+  cartao.appendChild(linha);
+
+  const ul = document.createElement("ul");
+  ul.className = "lista subtarefas";
+  ordenarFeitasPorBaixo(t.subtarefas || []).forEach(function (sub) {
+    const li = document.createElement("li");
+    if (sub.feita) li.className = "feita";
+    const c = document.createElement("input");
+    c.type = "checkbox"; c.checked = !!sub.feita;
+    c.setAttribute("aria-label", "Marcar subtarefa como feita: " + sub.texto);
+    c.addEventListener("change", function () {
+      sub.feita = c.checked; salvar(); desenharTarefas(); desenharPrazos();
+      enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto, feita: sub.feita, googleId: sub.googleId || null });
+    });
+    const txt = document.createElement("span");
+    txt.className = "texto"; txt.textContent = sub.texto;
+    li.append(c, txt);
+    ul.appendChild(li);
+  });
+  cartao.appendChild(ul);
+
+  const form = document.createElement("form");
+  form.className = "form-subtarefa";
+  const campo = document.createElement("input");
+  campo.type = "text"; campo.placeholder = "Nova subtarefa (ex.: lavar roupa)"; campo.autocomplete = "off";
+  const btn = document.createElement("button");
+  btn.type = "submit"; btn.textContent = "Adicionar subtarefa";
+  form.append(campo, btn);
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const texto = campo.value.trim();
+    if (!texto) return;
+    const sub = { id: novoId(), texto: texto, feita: false };
+    t.subtarefas.push(sub);
+    salvar(); desenharTarefas(); desenharPrazos();
+    enfileirar({ tipo: "subtarefa-nova", tarefaId: t.id, subId: sub.id, texto: texto });
+  });
+  cartao.appendChild(form);
+  return cartao;
+}
+function desenharTarefas() {
+  const caixa = document.getElementById("lista-tarefas");
+  const hoje = hojeISO();
+  const deHoje = ordenarFeitasPorBaixo(
+    estado.tarefas.filter(t => !t.data || t.data <= hoje)
+      .sort((a, b) => String(a.data).localeCompare(String(b.data)))
+  );
+  caixa.innerHTML = "";
+  if (!deHoje.length) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma tarefa para hoje. Escreva a primeira aqui em cima, ou veja os Prazos.</p>';
+    return;
+  }
+  deHoje.forEach(t => caixa.appendChild(cartaoTarefa(t)));
+}
+function desenharPrazos() {
+  const caixa = document.getElementById("lista-prazos");
+  const hoje = hojeISO();
+  const comData = estado.tarefas
+    .filter(t => t.data && (t.data > hoje || (t.data < hoje && !t.feita)))
+    .sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  caixa.innerHTML = "";
+  if (!comData.length) {
+    caixa.innerHTML = '<p class="vazio">Nenhum prazo futuro nem vencido. Tarefas com data futura aparecem aqui.</p>';
+    return;
+  }
+  ordenarFeitasPorBaixo(comData).forEach(function (t) {
+    const cartao = cartaoTarefa(t);
+    if (!t.feita && t.data < hoje) cartao.classList.add("vencida-cartao");
+    const pendentes = (t.subtarefas || []).filter(x => !x.feita).length;
+    const resumo = document.createElement("p");
+    resumo.className = "ajuda";
+    resumo.textContent = pendentes === 0 ? "Sem subtarefas pendentes."
+      : pendentes + (pendentes === 1 ? " subtarefa pendente." : " subtarefas pendentes.");
+    cartao.appendChild(resumo);
+    caixa.appendChild(cartao);
+  });
+}
+document.getElementById("form-tarefa").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const campo = document.getElementById("nova-tarefa");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  const data = document.getElementById("nova-tarefa-data").value || hojeISO();
+  const tarefa = { id: novoId(), texto: texto, feita: false, data: data, subtarefas: [] };
+  estado.tarefas.push(tarefa);
+  campo.value = ""; salvar(); desenharTarefas(); desenharPrazos();
+  enfileirar({ tipo: "tarefa-nova", tarefaId: tarefa.id, texto: texto, data: data });
+});
+
+/* ---------- Trilha ---------- */
+function desenharTrilha() {
+  const dia = new Date().getDay();
+  document.getElementById("materia-hoje").textContent = MATERIAS[dia];
+  document.getElementById("horario-estudo").textContent =
+    dia === 0 ? "Hoje é domingo: descanso, sem estudo programado."
+              : "Estudo das 15h às 16h30, leitura lenta, síntese com as suas palavras.";
+  const ul = document.getElementById("semana-estudos");
+  ul.innerHTML = "";
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
+    const li = document.createElement("li");
+    li.textContent = DIAS[d] + " — " + MATERIAS[d];
+    if (d === dia) li.className = "hoje-semana";
+    ul.appendChild(li);
+  });
+  const hoje = hojeISO();
+  if (!estado.blocos[hoje]) estado.blocos[hoje] = [false, false, false];
+  const caixa = document.getElementById("blocos");
+  caixa.innerHTML = "";
+  estado.blocos[hoje].forEach(function (feito, i) {
+    const li = document.createElement("li");
+    li.style.cssText = "background:var(--cartao);border:1px solid var(--borda);border-radius:12px;padding:13px 14px;margin-bottom:9px;display:flex;gap:12px;align-items:center;list-style:none";
+    if (feito) li.classList.add("feita");
+    const check = document.createElement("input");
+    check.type = "checkbox"; check.checked = feito;
+    check.style.cssText = "width:30px;height:30px;accent-color:var(--verde)";
+    check.addEventListener("change", function () {
+      estado.blocos[hoje][i] = check.checked; salvar(); desenharTrilha();
+    });
+    const span = document.createElement("span");
+    span.textContent = "Bloco " + (i + 1) + " — 30 minutos" + (i < 2 ? " (depois, 5 de pausa)" : "");
+    li.append(check, span);
+    caixa.appendChild(li);
+  });
+}
+
+/* ---------- Postagens (só acompanhamento) ---------- */
+function desenharPostagens() {
+  const aPostar = document.getElementById("lista-a-postar");
+  const postados = document.getElementById("lista-postados");
+  aPostar.innerHTML = ""; postados.innerHTML = "";
+  let qtdA = 0, qtdP = 0;
+  estado.postagens.forEach(function (p) {
+    const li = document.createElement("li");
+    const span = document.createElement("span");
+    span.className = "texto";
+    span.textContent = (p.data ? dataBR(p.data) + " — " : "") + p.titulo;
+    if (p.exemplo) span.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
+    li.appendChild(span);
+    if (String(p.status).toUpperCase().indexOf("POSTADO") === 0) { postados.appendChild(li); qtdP++; }
+    else { aPostar.appendChild(li); qtdA++; }
+  });
+  if (!qtdA) aPostar.innerHTML = '<li class="vazio">Nada a postar por aqui. Sincronize para trazer da planilha.</li>';
+  if (!qtdP) postados.innerHTML = '<li class="vazio">Nenhum postado por aqui ainda.</li>';
+}
+
+/* ---------- Diário ---------- */
+function lerHorarios(texto) {
+  const horarios = texto.split(",").map(function (h) { return h.trim(); })
+    .filter(function (h) { return /^\d{1,2}:\d{2}$/.test(h); })
+    .map(function (h) { const p = h.split(":"); return p[0].padStart(2, "0") + ":" + p[1]; });
+  return Array.from(new Set(horarios)).sort();
+}
+function desenharMedicacoes() {
+  const caixa = document.getElementById("lista-medicacoes");
+  caixa.innerHTML = "";
+  estado.medicacoes.forEach(function (med) {
+    const linha = document.createElement("div");
+    linha.className = "medicacao";
+    const nome = document.createElement("strong");
+    nome.textContent = med.nome;
+    const campo = document.createElement("input");
+    campo.type = "text"; campo.value = med.horarios.join(", ");
+    campo.setAttribute("aria-label", "Horários de " + med.nome);
+    const mudar = document.createElement("button");
+    mudar.type = "button"; mudar.textContent = "Mudar horários";
+    mudar.addEventListener("click", function () {
+      const novos = lerHorarios(campo.value);
+      if (novos.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return; }
+      med.horarios = novos;
+      salvar(); desenharDiario();
+    });
+    const retirar = document.createElement("button");
+    retirar.type = "button"; retirar.textContent = "Retirar";
+    retirar.addEventListener("click", function () {
+      if (!confirm("Retirar " + med.nome + " das medicações? O que já foi registrado continua guardado.")) return;
+      estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
+      salvar(); desenharDiario();
+    });
+    linha.appendChild(nome); linha.appendChild(campo);
+    linha.appendChild(mudar); linha.appendChild(retirar);
+    caixa.appendChild(linha);
+  });
+  if (estado.medicacoes.length === 0) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma medicação. Acrescente abaixo.</p>';
+  }
+}
+document.getElementById("form-medicacao").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const nome = document.getElementById("nova-medicacao-nome").value.trim();
+  const horarios = lerHorarios(document.getElementById("nova-medicacao-horarios").value);
+  if (!nome) return;
+  if (horarios.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return; }
+  estado.medicacoes.push({ id: novoId(), nome: nome, horarios: horarios });
+  document.getElementById("nova-medicacao-nome").value = "";
+  document.getElementById("nova-medicacao-horarios").value = "";
+  salvar(); desenharDiario();
+});
+function desenharDiario() {
+  const hoje = hojeISO();
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const caixa = document.getElementById("doses");
+  caixa.innerHTML = "";
+  estado.medicacoes.forEach(function (med) {
+    med.horarios.forEach(function (hora) {
+      const chave = med.id + "|" + hora;
+      const registrada = estado.doses[hoje][chave];
+      const btn = document.createElement("button");
+      btn.className = "dose" + (registrada ? " tomada" : "");
+      btn.textContent = registrada
+        ? "✓ " + med.nome + " das " + hora.replace(":00", "h") + " — tomada às " + registrada
+        : med.nome + " das " + hora.replace(":00", "h") + " — toque quando tomar";
+      btn.addEventListener("click", function () {
+        if (estado.doses[hoje][chave]) {
+          if (!confirm("Desmarcar " + med.nome + " das " + hora.replace(":00", "h") + "?")) return;
+          delete estado.doses[hoje][chave];
+        } else {
+          const agora = new Date();
+          const horaRegistro = String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0");
+          estado.doses[hoje][chave] = horaRegistro;
+          enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome, horarioPrevisto: hora, horarioRegistrado: horaRegistro });
+        }
+        salvar(); desenharDiario();
+      });
+      caixa.appendChild(btn);
+    });
+  });
+  if (estado.medicacoes.length === 0) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma medicação cadastrada. Acrescente em “Minhas medicações”.</p>';
+  }
+  desenharMedicacoes();
+  const ul = document.getElementById("lista-sintomas");
+  ul.innerHTML = "";
+  estado.sintomas.slice(-10).reverse().forEach(function (s) {
+    const li = document.createElement("li");
+    li.textContent = dataBR(s.data) + " " + s.hora + " — " + s.texto;
+    ul.appendChild(li);
+  });
+  if (estado.sintomas.length === 0) {
+    ul.innerHTML = '<li class="vazio">Nenhuma anotação ainda.</li>';
+  }
+}
+document.getElementById("form-sintoma").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const campo = document.getElementById("novo-sintoma");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  const agora = new Date();
+  const anotacao = {
+    id: novoId(), data: hojeISO(),
+    hora: String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0"),
+    texto: texto
+  };
+  estado.sintomas.push(anotacao);
+  campo.value = ""; salvar(); desenharDiario();
+  enfileirar({ tipo: "sintoma", data: anotacao.data, hora: anotacao.hora, texto: texto });
+});
+
+/* ---------- Finanças ---------- */
+function saldos() {
+  const s = { "ITAÚ": 0, "INTER": 0, "PICPAY": 0 };
+  estado.lancamentos.forEach(function (l) { if (s.hasOwnProperty(l.banco)) s[l.banco] += l.valor; });
+  return s;
+}
+function classeBanco(banco) { return banco.replace("Ú", "U"); }
+function desenharFinancas() {
+  const s = saldos();
+  const caixa = document.getElementById("saldos");
+  caixa.innerHTML = "";
+  BANCOS.forEach(function (banco) {
+    const div = document.createElement("div");
+    div.className = "saldo " + classeBanco(banco);
+    const nome = document.createElement("p"); nome.className = "nome";
+    nome.textContent = banco === "ITAÚ" ? "Itaú" : banco === "INTER" ? "Inter" : "PicPay";
+    const valor = document.createElement("p");
+    valor.className = "valor" + (s[banco] < 0 ? " negativo" : "");
+    valor.textContent = reais(s[banco]);
+    div.append(nome, valor);
+    caixa.appendChild(div);
+  });
+  const ul = document.getElementById("lista-lancamentos");
+  ul.innerHTML = "";
+  estado.lancamentos.slice(-15).reverse().forEach(function (l) {
+    const li = document.createElement("li");
+    const tag = document.createElement("span");
+    tag.className = "banco-tag " + classeBanco(l.banco);
+    tag.textContent = l.banco + " ";
+    const texto = document.createElement("span");
+    texto.textContent = dataBR(l.data) + " — " + l.historico;
+    const valor = document.createElement("span");
+    valor.className = "valor-lanc" + (l.valor < 0 ? " negativo" : "");
+    valor.textContent = reais(l.valor);
+    li.append(tag, texto, valor);
+    ul.appendChild(li);
+  });
+  if (estado.lancamentos.length === 0) {
+    ul.innerHTML = '<li class="vazio">Nenhum lançamento ainda. Os saldos começam em zero aqui; sincronize ou lance para começar.</li>';
+  }
+}
+document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
+  document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
+});
+document.getElementById("form-lancamento").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const tipo = document.getElementById("lanc-tipo").value;
+  const banco = document.getElementById("lanc-banco").value;
+  const destino = document.getElementById("lanc-destino").value;
+  const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
+  const historico = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
+  if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
+  if (tipo === "transferencia" && banco === destino) { alert("A transferência precisa ir para outro banco."); return; }
+  const hoje = hojeISO();
+  if (tipo === "entrada") {
+    estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: valor });
+  } else if (tipo === "saida") {
+    estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: -valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: -valor });
+  } else {
+    estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: "Transferência para " + destino + " — " + historico, valor: -valor });
+    estado.lancamentos.push({ id: novoId(), data: hoje, banco: destino, historico: "Transferência de " + banco + " — " + historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco + " → " + destino, historico: historico, valor: valor });
+  }
+  document.getElementById("lanc-valor").value = "";
+  document.getElementById("lanc-historico").value = "";
+  salvar(); desenharFinancas();
+});
+
+/* ---------- backup exportar / importar ---------- */
+document.getElementById("btn-exportar").addEventListener("click", function () {
+  const conteudo = JSON.stringify({ app: "meu-dia-julio", exportadoEm: new Date().toISOString(), estado: estado }, null, 2);
+  const blob = new Blob([conteudo], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "backup-meu-dia-" + hojeISO() + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+document.getElementById("input-importar").addEventListener("change", function (ev) {
+  const arquivo = ev.target.files[0];
+  if (!arquivo) return;
+  arquivo.text().then(function (texto) {
+    try {
+      const dados = JSON.parse(texto);
+      const novo = dados.estado || dados;
+      if (!novo || !Array.isArray(novo.tarefas)) throw new Error("formato");
+      if (!confirm("Importar este backup? Ele substitui os dados que estão neste aparelho.")) return;
+      estado = Object.assign(estadoInicial(), novo);
+      migrarEstado();
+      salvar(); desenharTudo();
+      alert("Backup importado.");
+    } catch (e) {
+      alert("Não consegui ler esse arquivo. Confira se é o backup do app.");
+    }
+  });
+});
+
+/* ---------- configuração do Google ---------- */
+document.getElementById("config-client-id").value = estado.config.clientId || "";
+document.getElementById("form-config").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  estado.config.clientId = document.getElementById("config-client-id").value.trim();
+  salvar();
+  alert(estado.config.clientId ? "Client ID salvo neste aparelho." : "Client ID apagado. O app segue offline.");
+});
+
+/* ---------- sincronização com o Google ----------
+   Só roda com internet, Client ID configurado e o seu toque no botão.
+   Você entra com a sua conta do Google e autoriza; nenhum dado passa
+   por Muse ou por outra IA. As planilhas são as principais:
+   Postagens e Trilha são só leitura aqui; Diário e Finanças recebem
+   os lançamentos da fila por acréscimo (append), sem apagar nada. */
+let tokenGoogle = null;
+
+function pedirToken() {
+  return new Promise(function (resolve, reject) {
+    if (!window.google || !google.accounts || !google.accounts.oauth2) {
+      reject(new Error("A página do Google ainda não carregou. Confira a internet e tente de novo."));
+      return;
+    }
+    const cliente = google.accounts.oauth2.initTokenClient({
+      client_id: estado.config.clientId,
+      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events",
+      callback: function (resposta) {
+        if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; resolve(tokenGoogle); }
+        else reject(new Error("O Google não autorizou. Tente de novo."));
+      }
+    });
+    cliente.requestAccessToken();
+  });
+}
+async function chamarGoogle(url, opcoes) {
+  opcoes = opcoes || {};
+  opcoes.headers = Object.assign({}, opcoes.headers, { Authorization: "Bearer " + tokenGoogle });
+  const resposta = await fetch(url, opcoes);
+  if (!resposta.ok) throw new Error("Google respondeu " + resposta.status + " em " + url.split("?")[0]);
+  return resposta.json();
+}
+function lerPlanilha(id, faixa) {
+  return chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa));
+}
+function acrescentarLinha(id, faixa, valores) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + ":append?valueInputOption=USER_ENTERED",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [valores] }) }
+  );
+}
+
+let listaTarefasId = null;
+async function pegarListaTarefas() {
+  if (listaTarefasId) return listaTarefasId;
+  const listas = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/users/@me/lists");
+  const minha = (listas.items || []).find(l => l.title === "Minhas tarefas");
+  if (!minha) throw new Error("Lista “Minhas tarefas” não encontrada no Google Tarefas.");
+  listaTarefasId = minha.id;
+  return listaTarefasId;
+}
+function criarTarefaGoogle(listaId, corpo, paiGoogleId) {
+  const url = "https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks" +
+    (paiGoogleId ? "?parent=" + encodeURIComponent(paiGoogleId) : "");
+  return chamarGoogle(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+}
+
+async function sincronizar() {
+  const status = document.getElementById("sync-status");
+  if (!navigator.onLine) { status.textContent = "Sem internet agora. A fila continua guardada aqui."; return; }
+  if (!estado.config.clientId) {
+    status.textContent = "Falta configurar o Google: abra “Configurar o Google” aqui embaixo e cole o seu Client ID. O passo a passo está no README.";
+    return;
+  }
+  status.textContent = "Abrindo o login do Google…";
+  try {
+    await pedirToken();
+
+    // 1) Enviar a fila (Diário e Finanças por acréscimo; tarefas novas)
+    const restantes = [];
+    for (const item of estado.fila) {
+      try {
+        if (item.tipo === "dose") {
+          await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G",
+            [dataBR(item.data), item.medicacao || "Carbamazepina", item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"]);
+        } else if (item.tipo === "sintoma") {
+          await acrescentarLinha(FONTES.diario, "Diário de Sintomas!A:D",
+            [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"]);
+        } else if (item.tipo === "financa") {
+          // ATENÇÃO: confira as colunas da guia EXTRATO antes do primeiro uso real
+          // (data, banco, histórico, valor). Veja o README, parte de limites.
+          await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
+            [dataBR(item.data), item.banco, item.historico, item.valor]);
+        } else if (item.tipo === "tarefa-nova") {
+          const listaId = await pegarListaTarefas();
+          const corpo = { title: item.texto };
+          if (item.data) corpo.due = item.data + "T00:00:00.000Z";
+          const criada = await criarTarefaGoogle(listaId, corpo);
+          const local = estado.tarefas.find(t => t.id === item.tarefaId);
+          if (local) local.googleId = criada.id;
+          // subtarefas que já existiam localmente vão vinculadas à tarefa mãe
+          if (local) {
+            for (const sub of (local.subtarefas || [])) {
+              if (!sub.googleId) {
+                const subCriada = await criarTarefaGoogle(listaId,
+                  { title: sub.texto, status: sub.feita ? "completed" : "needsAction" }, criada.id);
+                sub.googleId = subCriada.id;
+              }
+            }
+          }
+        } else if (item.tipo === "subtarefa-nova") {
+          const mae = estado.tarefas.find(t => t.id === item.tarefaId);
+          const sub = mae && (mae.subtarefas || []).find(x => x.id === item.subId);
+          if (sub && sub.googleId) {
+            // já foi enviada junto com a tarefa mãe
+          } else if (mae && mae.googleId) {
+            const listaId = await pegarListaTarefas();
+            const criada = await criarTarefaGoogle(listaId, { title: item.texto }, mae.googleId);
+            if (sub) sub.googleId = criada.id;
+          } else {
+            throw new Error("Tarefa mãe ainda não está no Google Tarefas; subtarefa fica na fila.");
+          }
+        } else if (item.tipo === "tarefa-feita" || item.tipo === "subtarefa-feita") {
+          let googleId = item.googleId;
+          if (!googleId && item.tipo === "tarefa-feita") {
+            const local = estado.tarefas.find(t => t.id === item.tarefaId);
+            googleId = local && local.googleId;
+          }
+          if (!googleId && item.tipo === "subtarefa-feita") {
+            const mae = estado.tarefas.find(t => t.id === item.tarefaId);
+            const sub = mae && (mae.subtarefas || []).find(x => x.id === item.subId);
+            googleId = sub && sub.googleId;
+          }
+          if (googleId) {
+            const listaId = await pegarListaTarefas();
+            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: item.feita ? "completed" : "needsAction" }) });
+          }
+          // sem googleId (nunca sincronizou), a marcação fica só no aparelho — ver README
+        } else if (item.tipo === "compromisso-novo") {
+          const inicio = new Date(item.data + "T" + item.hora + ":00");
+          const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
+          const evento = await chamarGoogle(
+            "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+            { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                summary: item.texto,
+                start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
+              }) });
+          const local = estado.compromissos.find(c => c.id === item.compromissoId);
+          if (local) local.googleId = evento.id;
+        }
+      } catch (e) {
+        restantes.push(item);
+      }
+    }
+    estado.fila = restantes;
+
+    // 2) Trazer o que está nas fontes principais
+    // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
+    try {
+      const r = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+      const linhas = (r.values || []).filter(l => l[1]);
+      if (linhas.length) {
+        estado.postagens = linhas.map(l => ({
+          id: novoId(), titulo: l[1], data: "", status: (l[3] || "").toUpperCase(), dataTexto: l[2] || ""
+        }));
+      }
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
+    try {
+      const listaId = await pegarListaTarefas();
+      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
+      const itens = r.items || [];
+      if (itens.length) {
+        const maes = itens.filter(t => !t.parent);
+        const vindas = maes.map(function (t) {
+          const anterior = estado.tarefas.find(x => x.googleId === t.id);
+          return {
+            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
+            feita: t.status === "completed",
+            data: t.due ? t.due.slice(0, 10) : hojeISO(),
+            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
+              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
+              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
+                       texto: x.title, feita: x.status === "completed" };
+            })
+          };
+        });
+        // tarefas locais ainda sem googleId (offline, na fila) não somem
+        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
+        estado.tarefas = vindas.concat(locais);
+      }
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Hoje: compromissos de hoje do Google Agenda (calendário principal)
+    try {
+      const hoje = hojeISO();
+      const inicio = new Date(hoje + "T00:00:00");
+      const fim = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
+      const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
+        "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
+        "&timeMax=" + encodeURIComponent(fim.toISOString()) +
+        "&singleEvents=true&orderBy=startTime";
+      const r = await chamarGoogle(url);
+      const vindos = (r.items || []).map(function (ev) {
+        const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
+        const d = quando ? new Date(quando) : null;
+        return {
+          id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
+          data: hoje,
+          hora: ev.start && ev.start.dateTime && d
+            ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+            : "dia todo"
+        };
+      });
+      const locaisHoje = estado.compromissos.filter(c => c.data === hoje && !c.googleId);
+      const outrosDias = estado.compromissos.filter(c => c.data !== hoje);
+      estado.compromissos = outrosDias.concat(vindos, locaisHoje);
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    salvar(); desenharTudo();
+    status.textContent = estado.fila.length === 0
+      ? "Sincronizado. As planilhas continuam sendo as principais."
+      : "Sincronizei o que deu; " + estado.fila.length + " item(ns) ficaram na fila para tentar de novo.";
+  } catch (e) {
+    status.textContent = "Não deu para sincronizar: " + e.message + " Nada foi apagado; a fila continua aqui.";
+  }
+}
+document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
+
+/* ---------- desenho geral ---------- */
+function desenharTudo() {
+  desenharCabecalho();
+  desenharCompromissos();
+  desenharTarefas();
+  desenharPrazos();
+  desenharTrilha();
+  desenharPostagens();
+  desenharDiario();
+  desenharFinancas();
+  desenharFila();
+}
+document.getElementById("nova-tarefa-data").value = hojeISO();
+document.getElementById("compromisso-data").value = hojeISO();
+desenharTudo();
+
+/* ---------- funcionar offline (service worker) ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem instalar */ });
+  });
+}
