@@ -49,6 +49,7 @@ function estadoInicial() {
     ],
     compromissos: [],      // {id,texto,data,hora,googleId} — com hora, vão para o Google Agenda
     blocos: {},            // "2026-12-28": [true,false,false]
+    caixaEntrada: [],      // ideias sem data da guia CAIXA ENTRADA — só leitura
     postagens: [
       { id: novoId(), titulo: "Exemplo: tema a postar", data: "", status: "PROGRAMADO", exemplo: true },
       { id: novoId(), titulo: "Exemplo: tema já postado", data: "", status: "POSTADO", exemplo: true }
@@ -332,6 +333,21 @@ function desenharPostagens() {
   });
   if (!qtdA) aPostar.innerHTML = '<li class="vazio">Nada a postar por aqui. Sincronize para trazer da planilha.</li>';
   if (!qtdP) postados.innerHTML = '<li class="vazio">Nenhum postado por aqui ainda.</li>';
+  const caixa = document.getElementById("lista-caixa-entrada");
+  if (caixa) {
+    caixa.innerHTML = "";
+    (estado.caixaEntrada || []).forEach(function (tema) {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.className = "texto";
+      span.textContent = tema;
+      li.appendChild(span);
+      caixa.appendChild(li);
+    });
+    if (!estado.caixaEntrada || estado.caixaEntrada.length === 0) {
+      caixa.innerHTML = '<li class="vazio">Caixa de entrada vazia por aqui. Sincronize para trazer da planilha.</li>';
+    }
+  }
 }
 
 /* ---------- Diário ---------- */
@@ -803,6 +819,15 @@ async function sincronizar() {
           id: novoId(), titulo: l[1], data: "", status: (l[3] || "").toUpperCase(), dataTexto: l[2] || ""
         }));
       }
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
+    try {
+      const r = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:E");
+      const temas = (r.values || [])
+        .map(function (l) { return (l[0] || "").trim(); })
+        .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
+      if (temas.length) estado.caixaEntrada = temas;
     } catch (e) { /* mantém o que está no aparelho */ }
 
     // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
