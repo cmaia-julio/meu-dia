@@ -1,7 +1,7 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
    Não guarda dados do Google: sincronização só com internet e com o seu toque. */
-const CACHE = "meu-dia-julio-v1";
+const CACHE = "meu-dia-julio-v2";
 const ARQUIVOS = [
   "./",
   "./index.html",
@@ -32,9 +32,14 @@ self.addEventListener("fetch", function (ev) {
   const url = new URL(ev.request.url);
   // Google (login, planilhas, tarefas): sempre rede, nunca cache.
   if (url.hostname.indexOf("google") !== -1 || url.hostname.indexOf("googleapis") !== -1) return;
+  // Com internet, busca a versão nova e guarda; sem internet, usa a guardada.
   ev.respondWith(
-    caches.match(ev.request).then(function (guardado) {
-      return guardado || fetch(ev.request);
+    fetch(ev.request).then(function (resposta) {
+      const copia = resposta.clone();
+      caches.open(CACHE).then(function (cache) { cache.put(ev.request, copia); });
+      return resposta;
+    }).catch(function () {
+      return caches.match(ev.request);
     })
   );
 });
