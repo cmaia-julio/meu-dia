@@ -166,6 +166,25 @@
       </form>
     </div>
     <div class="cartao">
+      <h3>Cartão de crédito</h3>
+      <p id="cartao-resumo" class="ajuda">Sincronize para ver a fatura aberta e o limite disponível da planilha.</p>
+      <form id="form-cartao">
+        <label>Tipo
+          <select id="cartao-tipo">
+            <option value="compra">Compra no cartão</option>
+            <option value="pagamento">Pagamento da fatura</option>
+          </select>
+        </label>
+        <label>Valor (R$)
+          <input id="cartao-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+        </label>
+        <label>O que foi
+          <input id="cartao-historico" type="text" placeholder="Ex.: farmácia, pagamento fatura" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Guardar no cartão</button>
+      </form>
+    </div>
+    <div class="cartao">
       <h3>Últimos lançamentos</h3>
       <ul id="lista-lancamentos" class="lista simples"></ul>
     </div>

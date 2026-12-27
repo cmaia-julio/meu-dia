@@ -60,6 +60,7 @@ function estadoInicial() {
     sintomas: [],
     lancamentos: [],       // {id,data,banco,historico,valor} valor + entra, - sai
     saldosPlanilha: null,  // saldos reais lidos da planilha Finanças — simples na sincronização
+    cartaoPlanilha: null,  // {fatura, limite} lidos da guia CARTÃO DE CRÉDITO na sincronização
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -507,7 +508,29 @@ function desenharFinancas() {
   if (estado.lancamentos.length === 0) {
     ul.innerHTML = '<li class="vazio">Nenhum lançamento ainda. Os saldos começam em zero aqui; sincronize ou lance para começar.</li>';
   }
+  const resumo = document.getElementById("cartao-resumo");
+  if (resumo && estado.cartaoPlanilha) {
+    let fatura = estado.cartaoPlanilha.fatura;
+    estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
+    resumo.textContent = "Fatura aberta: " + reais(fatura) +
+      " · Limite disponível (da planilha): " + reais(estado.cartaoPlanilha.limite);
+  }
 }
+document.getElementById("form-cartao").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const tipo = document.getElementById("cartao-tipo").value;
+  const valor = parseFloat(document.getElementById("cartao-valor").value.replace(",", "."));
+  const historico = document.getElementById("cartao-historico").value.trim() ||
+    (tipo === "compra" ? "Compra no cartão" : "Pagamento da fatura");
+  if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
+  // Na planilha: compra +, pagamento − (guia CARTÃO DE CRÉDITO).
+  enfileirar({ tipo: "cartao", data: hojeISO(), historico: historico,
+    valor: tipo === "compra" ? valor : -valor });
+  document.getElementById("cartao-valor").value = "";
+  document.getElementById("cartao-historico").value = "";
+  salvar(); desenharFinancas();
+  alert("Guardado. Vai para a planilha na próxima sincronização.");
+});
 document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
   document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
 });
@@ -658,6 +681,9 @@ async function sincronizar() {
           // (data, banco, histórico, valor). Veja o README, parte de limites.
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
             [dataBR(item.data), item.banco, item.historico, item.valor]);
+        } else if (item.tipo === "cartao") {
+          await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
+            [dataBR(item.data), item.historico, item.valor]);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
           const corpo = { title: item.texto };
@@ -757,6 +783,18 @@ async function sincronizar() {
       });
       estado.saldosPlanilha = s;
     } catch (e) { /* mantém os saldos que estão no aparelho */ }
+
+    // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO
+    try {
+      const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C");
+      const linhas = r.values || [];
+      let fatura = 0;
+      linhas.slice(5).forEach(function (linha) { fatura += valorPlanilha(linha[2]); });
+      estado.cartaoPlanilha = {
+        fatura: fatura,
+        limite: valorPlanilha(linhas[2] && linhas[2][0])
+      };
+    } catch (e) { /* mantém o que está no aparelho */ }
 
     // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
     try {
