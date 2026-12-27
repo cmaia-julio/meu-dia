@@ -61,6 +61,8 @@ function estadoInicial() {
     lancamentos: [],       // {id,data,banco,historico,valor} valor + entra, - sai
     saldosPlanilha: null,  // saldos reais lidos da planilha Finanças — simples na sincronização
     cartaoPlanilha: null,  // {fatura, limite} lidos da guia CARTÃO DE CRÉDITO na sincronização
+    planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
+    transferenciasPlanilha: null, // {bancos, itens} — só leitura
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -515,6 +517,46 @@ function desenharFinancas() {
     resumo.textContent = "Fatura aberta: " + reais(fatura) +
       " · Limite disponível (da planilha): " + reais(estado.cartaoPlanilha.limite);
   }
+  const plan = estado.planejamentoPlanilha;
+  const planResumo = document.getElementById("planejamento-resumo");
+  const planLista = document.getElementById("lista-planejamento");
+  if (planResumo && plan) {
+    planResumo.textContent = "Entra: " + reais(plan.entra) + " · Sai: " + reais(plan.sai) +
+      " · Sobra: " + reais(plan.sobra) + ". Aqui é só para olhar; lançar continua na planilha.";
+    planLista.innerHTML = "";
+    plan.itens.forEach(function (item) {
+      const li = document.createElement("li");
+      const texto = document.createElement("span");
+      texto.textContent = item.historico;
+      const valor = document.createElement("span");
+      valor.className = "valor-lanc" + (item.valor < 0 ? " negativo" : "");
+      valor.textContent = reais(item.valor);
+      li.append(texto, valor);
+      planLista.appendChild(li);
+    });
+  }
+  const transf = estado.transferenciasPlanilha;
+  const transfResumo = document.getElementById("transferencias-resumo");
+  const transfLista = document.getElementById("lista-transferencias");
+  if (transfResumo && transf) {
+    transfResumo.textContent = transf.bancos.map(function (b) {
+      return b.nome + ": líquido " + reais(b.liquido);
+    }).join(" · ") + ". Líquido positivo recebe, negativo manda. Aqui é só para olhar.";
+    transfLista.innerHTML = "";
+    if (transf.itens.length === 0) {
+      transfLista.innerHTML = '<li class="vazio">Nenhuma transferência programada no planejamento.</li>';
+    }
+    transf.itens.forEach(function (item) {
+      const li = document.createElement("li");
+      const texto = document.createElement("span");
+      texto.textContent = item.rota + " — " + item.historico;
+      const valor = document.createElement("span");
+      valor.className = "valor-lanc";
+      valor.textContent = reais(item.valor);
+      li.append(texto, valor);
+      transfLista.appendChild(li);
+    });
+  }
 }
 document.getElementById("form-cartao").addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -793,6 +835,37 @@ async function sincronizar() {
       estado.cartaoPlanilha = {
         fatura: fatura,
         limite: valorPlanilha(linhas[2] && linhas[2][0])
+      };
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Planejamento e Transferências: só leitura, direto das guias
+    try {
+      const r = await lerPlanilha(FONTES.financas, "PLANEJAMENTO!A:F");
+      const linhas = r.values || [];
+      const totais = linhas[2] || [];
+      estado.planejamentoPlanilha = {
+        entra: valorPlanilha(totais[0]),
+        sai: valorPlanilha(totais[4]),
+        sobra: valorPlanilha(totais[5]),
+        itens: linhas.slice(5)
+          .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
+          .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; })
+      };
+    } catch (e) { /* mantém o que está no aparelho */ }
+    try {
+      const r = await lerPlanilha(FONTES.financas, "TRANSFERÊNCIAS!A:D");
+      const linhas = r.values || [];
+      estado.transferenciasPlanilha = {
+        bancos: linhas.slice(2, 5)
+          .filter(function (l) { return l[0] && l[0].toUpperCase() !== "JOTA"; })
+          .map(function (l) {
+            return { nome: l[0], liquido: valorPlanilha(l[3]) };
+          }),
+        itens: linhas.slice(9)
+          .filter(function (l) { return l[1] && valorPlanilha(l[3]); })
+          .map(function (l) {
+            return { rota: l[1], historico: l[2] || "", valor: valorPlanilha(l[3]) };
+          })
       };
     } catch (e) { /* mantém o que está no aparelho */ }
 
