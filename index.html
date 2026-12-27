@@ -23,6 +23,7 @@
   <button data-tela="postagens">Postagens</button>
   <button data-tela="diario">Diário</button>
   <button data-tela="financas">Finanças</button>
+  <button data-tela="notas">Notas</button>
 </nav>
 
 <main>
@@ -207,6 +208,27 @@
       <ul id="lista-lancamentos" class="lista simples"></ul>
     </div>
     <p class="fonte">Fonte quando sincronizar: planilha Finanças — simples.</p>
+  </section>
+
+  <!-- NOTAS -->
+  <section id="tela-notas" class="tela">
+    <h2>Notas</h2>
+    <p class="ajuda">Escreva aqui, mesmo sem internet. Na sincronização, cada nota vira um documento no seu Google Docs. O Google Keep não tem porta para aplicativos de fora, por isso as notas vão para o Docs.</p>
+    <div class="cartao">
+      <form id="form-nota">
+        <label>Título
+          <input id="nota-titulo" type="text" placeholder="Ex.: ideia para a aula de amanhã" autocomplete="off">
+        </label>
+        <label>Nota
+          <textarea id="nota-texto" rows="6" placeholder="Escreva a nota aqui"></textarea>
+        </label>
+        <button type="submit" class="grande">Guardar nota</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>Minhas notas</h3>
+      <ul id="lista-notas" class="lista simples"></ul>
+    </div>
   </section>
 
   <!-- AJUSTES / BACKUP / SINCRONIZAÇÃO -->

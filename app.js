@@ -98,6 +98,7 @@ function estadoInicial() {
     cartaoPlanilha: null,  // {fatura, limite} lidos da guia CARTÃO DE CRÉDITO na sincronização
     planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
+    notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -715,7 +716,7 @@ function pedirToken() {
     }
     const cliente = google.accounts.oauth2.initTokenClient({
       client_id: estado.config.clientId,
-      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events",
+      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file",
       callback: function (resposta) {
         if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; resolve(tokenGoogle); }
         else reject(new Error("O Google não autorizou. Tente de novo."));
@@ -782,6 +783,19 @@ async function sincronizar() {
           // (data, banco, histórico, valor). Veja o README, parte de limites.
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
             [dataBR(item.data), item.banco, item.historico, item.valor]);
+        } else if (item.tipo === "nota") {
+          const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ title: item.titulo + " — " + dataBR(item.data) })
+          });
+          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + doc.documentId + ":batchUpdate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requests: [{ insertText: {
+              location: { index: 1 }, text: item.texto + "\n"
+            } }] })
+          });
+          const local = (estado.notas || []).find(n => n.id === item.notaId);
+          if (local) local.noDocs = true;
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
             [dataBR(item.data), item.historico, item.valor]);
@@ -1009,8 +1023,40 @@ function desenharTudo() {
   desenharPostagens();
   desenharDiario();
   desenharFinancas();
+  desenharNotas();
   desenharFila();
 }
+
+/* ---------- Notas (Google Docs) ---------- */
+function desenharNotas() {
+  const ul = document.getElementById("lista-notas");
+  if (!ul) return;
+  ul.innerHTML = "";
+  (estado.notas || []).slice().reverse().forEach(function (nota) {
+    const li = document.createElement("li");
+    const texto = document.createElement("span");
+    texto.textContent = dataBR(nota.data) + " — " + nota.titulo +
+      (nota.noDocs ? " (no Google Docs)" : " (esperando sincronizar)");
+    li.appendChild(texto);
+    ul.appendChild(li);
+  });
+  if (!estado.notas || estado.notas.length === 0) {
+    ul.innerHTML = '<li class="vazio">Nenhuma nota ainda.</li>';
+  }
+}
+document.getElementById("form-nota").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const titulo = document.getElementById("nota-titulo").value.trim() || "Nota sem título";
+  const texto = document.getElementById("nota-texto").value.trim();
+  if (!texto) { alert("Escreva a nota antes de guardar."); return; }
+  const nota = { id: novoId(), data: hojeISO(), titulo: titulo, texto: texto, noDocs: false };
+  if (!Array.isArray(estado.notas)) estado.notas = [];
+  estado.notas.push(nota);
+  enfileirar({ tipo: "nota", notaId: nota.id, data: nota.data, titulo: titulo, texto: texto });
+  document.getElementById("nota-titulo").value = "";
+  document.getElementById("nota-texto").value = "";
+  salvar(); desenharNotas(); desenharFila();
+});
 document.getElementById("nova-tarefa-data").value = hojeISO();
 document.getElementById("compromisso-data").value = hojeISO();
 desenharTudo();
