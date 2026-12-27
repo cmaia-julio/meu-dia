@@ -196,12 +196,23 @@
     <div class="cartao">
       <h3>Planejamento</h3>
       <p id="planejamento-resumo" class="ajuda">Sincronize para ver o planejamento da planilha. Aqui é só para olhar; lançar continua na planilha.</p>
-      <ul id="lista-planejamento" class="lista simples"></ul>
+      <div id="tabela-planejamento"></div>
     </div>
     <div class="cartao">
       <h3>Transferências programadas</h3>
       <p id="transferencias-resumo" class="ajuda">Sincronize para ver quanto mandar de um banco para outro. Aqui é só para olhar.</p>
-      <ul id="lista-transferencias" class="lista simples"></ul>
+      <div id="tabela-transferencias"></div>
+    </div>
+    <div class="cartao">
+      <h3>Meus bancos</h3>
+      <p class="ajuda">Inclua ou exclua banco aqui no app. Excluir tira o banco da tela e dos lançamentos novos; não apaga nada da planilha.</p>
+      <ul id="lista-bancos" class="lista simples"></ul>
+      <form id="form-banco">
+        <label>Nome do banco novo
+          <input id="banco-nome" type="text" placeholder="Ex.: Nubank, Caixa" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Incluir banco</button>
+      </form>
     </div>
     <div class="cartao">
       <h3>Últimos lançamentos</h3>

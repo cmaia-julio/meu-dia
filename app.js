@@ -99,6 +99,7 @@ function estadoInicial() {
     planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
+    bancos: ["ITAÚ", "INTER", "PICPAY"], // bancos do app; ele inclui/exclui em Finanças
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -507,13 +508,26 @@ document.getElementById("form-sintoma").addEventListener("submit", function (ev)
 });
 
 /* ---------- Finanças ---------- */
+function bancosAtuais() {
+  if (!Array.isArray(estado.bancos) || estado.bancos.length === 0) {
+    estado.bancos = BANCOS.slice();
+  }
+  return estado.bancos;
+}
+function nomeBanco(banco) {
+  if (banco === "ITAÚ") return "Itaú";
+  if (banco === "INTER") return "Inter";
+  if (banco === "PICPAY") return "PicPay";
+  return banco.charAt(0) + banco.slice(1).toLowerCase();
+}
 function saldos() {
   // Saldo real vem da planilha (lido na sincronização). Por cima dele,
   // só entram os lançamentos ainda na fila, esperando sincronizar,
   // para não contar duas vezes o que já está na planilha.
-  const s = { "ITAÚ": 0, "INTER": 0, "PICPAY": 0 };
+  const s = {};
+  bancosAtuais().forEach(function (b) { s[b] = 0; });
   if (estado.saldosPlanilha) {
-    BANCOS.forEach(function (b) { s[b] = estado.saldosPlanilha[b] || 0; });
+    bancosAtuais().forEach(function (b) { s[b] = estado.saldosPlanilha[b] || 0; });
     estado.fila.forEach(function (item) {
       if (item.tipo !== "financa") return;
       if (item.banco.indexOf("→") >= 0) {
@@ -541,11 +555,11 @@ function desenharFinancas() {
   const s = saldos();
   const caixa = document.getElementById("saldos");
   caixa.innerHTML = "";
-  BANCOS.forEach(function (banco) {
+  bancosAtuais().forEach(function (banco) {
     const div = document.createElement("div");
     div.className = "saldo " + classeBanco(banco);
     const nome = document.createElement("p"); nome.className = "nome";
-    nome.textContent = banco === "ITAÚ" ? "Itaú" : banco === "INTER" ? "Inter" : "PicPay";
+    nome.textContent = nomeBanco(banco);
     const valor = document.createElement("p");
     valor.className = "valor" + (s[banco] < 0 ? " negativo" : "");
     valor.textContent = reais(s[banco]);
@@ -579,45 +593,113 @@ function desenharFinancas() {
   }
   const plan = estado.planejamentoPlanilha;
   const planResumo = document.getElementById("planejamento-resumo");
-  const planLista = document.getElementById("lista-planejamento");
-  if (planResumo && plan) {
-    planResumo.textContent = "Entra: " + reais(plan.entra) + " · Sai: " + reais(plan.sai) +
-      " · Sobra: " + reais(plan.sobra) + ". Aqui é só para olhar; lançar continua na planilha.";
-    planLista.innerHTML = "";
-    plan.itens.forEach(function (item) {
-      const li = document.createElement("li");
-      const texto = document.createElement("span");
-      texto.textContent = item.historico;
-      const valor = document.createElement("span");
-      valor.className = "valor-lanc" + (item.valor < 0 ? " negativo" : "");
-      valor.textContent = reais(item.valor);
-      li.append(texto, valor);
-      planLista.appendChild(li);
-    });
+  const planTabela = document.getElementById("tabela-planejamento");
+  if (planResumo && plan && planTabela) {
+    planResumo.textContent = "Aqui é só para olhar; lançar continua na planilha.";
+    planTabela.innerHTML = "";
+    const tabela = document.createElement("table");
+    tabela.className = "tabela";
+    function linhaPlan(rotulo, valor, total) {
+      const tr = document.createElement("tr");
+      if (total) tr.className = "total";
+      const td1 = document.createElement("td"); td1.textContent = rotulo;
+      const td2 = document.createElement("td");
+      td2.className = "valor" + (valor < 0 ? " negativo" : "");
+      td2.textContent = reais(valor);
+      tr.append(td1, td2);
+      tabela.appendChild(tr);
+    }
+    const cab = document.createElement("tr");
+    const th1 = document.createElement("th"); th1.textContent = "O que foi";
+    const th2 = document.createElement("th"); th2.className = "valor"; th2.textContent = "Valor";
+    cab.append(th1, th2); tabela.appendChild(cab);
+    plan.itens.forEach(function (item) { linhaPlan(item.historico, item.valor, false); });
+    linhaPlan("Total que entra", plan.entra, true);
+    linhaPlan("Total que sai", -Math.abs(plan.sai), true);
+    linhaPlan("Sobra (entra − sai)", plan.sobra, true);
+    planTabela.appendChild(tabela);
   }
   const transf = estado.transferenciasPlanilha;
   const transfResumo = document.getElementById("transferencias-resumo");
-  const transfLista = document.getElementById("lista-transferencias");
-  if (transfResumo && transf) {
-    transfResumo.textContent = transf.bancos.map(function (b) {
-      return b.nome + ": líquido " + reais(b.liquido);
-    }).join(" · ") + ". Líquido positivo recebe, negativo manda. Aqui é só para olhar.";
-    transfLista.innerHTML = "";
-    if (transf.itens.length === 0) {
-      transfLista.innerHTML = '<li class="vazio">Nenhuma transferência programada no planejamento.</li>';
-    }
+  const transfTabela = document.getElementById("tabela-transferencias");
+  if (transfResumo && transf && transfTabela) {
+    transfResumo.textContent = "Líquido positivo recebe, negativo manda. Aqui é só para olhar.";
+    transfTabela.innerHTML = "";
+    const tabela = document.createElement("table");
+    tabela.className = "tabela";
+    const cab = document.createElement("tr");
+    const th1 = document.createElement("th"); th1.textContent = "Banco";
+    const th2 = document.createElement("th"); th2.className = "valor"; th2.textContent = "Líquido";
+    cab.append(th1, th2); tabela.appendChild(cab);
+    transf.bancos.forEach(function (b) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td"); td1.textContent = nomeBanco(b.nome);
+      const td2 = document.createElement("td");
+      td2.className = "valor" + (b.liquido < 0 ? " negativo" : "");
+      td2.textContent = reais(b.liquido);
+      tr.append(td1, td2); tabela.appendChild(tr);
+    });
     transf.itens.forEach(function (item) {
+      const tr = document.createElement("tr");
+      const td1 = document.createElement("td");
+      td1.textContent = item.rota + " — " + item.historico;
+      const td2 = document.createElement("td");
+      td2.className = "valor" + (item.valor < 0 ? " negativo" : "");
+      td2.textContent = reais(item.valor);
+      tr.append(td1, td2); tabela.appendChild(tr);
+    });
+    if (transf.itens.length === 0) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 2;
+      td.textContent = "Nenhuma transferência programada no planejamento.";
+      tr.appendChild(td); tabela.appendChild(tr);
+    }
+    transfTabela.appendChild(tabela);
+  }
+  // Bancos: opções dos formulários e lista com excluir
+  ["lanc-banco", "lanc-destino"].forEach(function (id) {
+    const select = document.getElementById(id);
+    if (!select) return;
+    const atual = select.value;
+    select.innerHTML = "";
+    bancosAtuais().forEach(function (banco) {
+      const op = document.createElement("option");
+      op.value = banco; op.textContent = nomeBanco(banco);
+      select.appendChild(op);
+    });
+    if (bancosAtuais().indexOf(atual) >= 0) select.value = atual;
+  });
+  const listaBancos = document.getElementById("lista-bancos");
+  if (listaBancos) {
+    listaBancos.innerHTML = "";
+    bancosAtuais().forEach(function (banco) {
       const li = document.createElement("li");
       const texto = document.createElement("span");
-      texto.textContent = item.rota + " — " + item.historico;
-      const valor = document.createElement("span");
-      valor.className = "valor-lanc";
-      valor.textContent = reais(item.valor);
-      li.append(texto, valor);
-      transfLista.appendChild(li);
+      texto.textContent = nomeBanco(banco);
+      const excluir = document.createElement("button");
+      excluir.type = "button";
+      excluir.textContent = "Excluir";
+      excluir.addEventListener("click", function () {
+        if (bancosAtuais().length <= 1) { alert("Precisa ficar pelo menos um banco."); return; }
+        if (!confirm("Excluir " + nomeBanco(banco) + " do app? Não apaga nada da planilha.")) return;
+        estado.bancos = bancosAtuais().filter(function (b) { return b !== banco; });
+        salvar(); desenharFinancas();
+      });
+      li.append(texto, excluir);
+      listaBancos.appendChild(li);
     });
   }
 }
+document.getElementById("form-banco").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const nome = document.getElementById("banco-nome").value.trim().toUpperCase();
+  if (!nome) { alert("Escreva o nome do banco."); return; }
+  if (bancosAtuais().indexOf(nome) >= 0) { alert("Esse banco já está no app."); return; }
+  estado.bancos = bancosAtuais().concat([nome]);
+  document.getElementById("banco-nome").value = "";
+  salvar(); desenharFinancas();
+});
 document.getElementById("form-cartao").addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("cartao-tipo").value;
@@ -892,16 +974,20 @@ async function sincronizar() {
     // com valor positivo uma vez só: sai da origem, entra no destino.
     try {
       const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:D");
-      const s = { "ITAÚ": 0, "INTER": 0, "PICPAY": 0 };
+      const s = {};
+      bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).forEach(function (linha) {
         const banco = (linha[1] || "").trim().toUpperCase();
         const valor = valorPlanilha(linha[3]);
         if (!banco || !valor) return;
         if (banco.indexOf("→") >= 0) {
           const partes = banco.split("→").map(function (p) { return p.trim(); });
-          if (s.hasOwnProperty(partes[0])) s[partes[0]] -= Math.abs(valor);
-          if (s.hasOwnProperty(partes[1])) s[partes[1]] += Math.abs(valor);
-        } else if (s.hasOwnProperty(banco)) {
+          if (!s.hasOwnProperty(partes[0])) s[partes[0]] = 0;
+          if (!s.hasOwnProperty(partes[1])) s[partes[1]] = 0;
+          s[partes[0]] -= Math.abs(valor);
+          s[partes[1]] += Math.abs(valor);
+        } else {
+          if (!s.hasOwnProperty(banco)) s[banco] = 0;
           s[banco] += valor;
         }
       });

@@ -143,3 +143,10 @@ input[type="date"], input[type="time"] {
 .form-subtarefa button { padding: 12px; border-radius: 10px; font-weight: 700; cursor: pointer; min-height: 52px; }
 .vencida { color: var(--vermelho); }
 .cartao.vencida-cartao { border: 2px solid var(--vermelho); background: #fef2f2; }
+
+table.tabela { width: 100%; border-collapse: collapse; margin: 10px 0; font-size: 17px; }
+table.tabela th, table.tabela td { border: 1px solid var(--borda); padding: 10px; text-align: left; }
+table.tabela th { background: var(--verde); color: #fff; }
+table.tabela td.valor, table.tabela th.valor { text-align: right; white-space: nowrap; }
+table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
+.negativo { color: var(--vermelho); font-weight: 700; }
