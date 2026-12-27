@@ -24,6 +24,40 @@ const MATERIAS = {
   6: "Concursos Gerais Extra-PND"
 };
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const INDICACOES = {
+  0: ["Descanso. Sem estudo programado, sem reposição."],
+  1: [
+    "LDB (Lei 9.394/1996) na lei seca: princípios, organização, educação básica, profissionais. Gestão democrática, 800h/200 dias, art. 26-A.",
+    "BNCC: 10 competências gerais e a área de Linguagens — campos de atuação e os 4 eixos de Língua Portuguesa. BNCC é referência, não currículo.",
+    "Constituição arts. 205–214, PNE e Fundeb, avaliação (diagnóstica, formativa, somativa), inclusão e diversidade, Saeb/Ideb.",
+    "Freire, Bourdieu, Durkheim; currículo e interdisciplinaridade; tecnologias e IA na educação."
+  ],
+  2: [
+    "Interpretação e inferências; gêneros e tipologia textual; coesão e coerência.",
+    "Morfologia e sintaxe a serviço do sentido; concordância, regência e crase; pontuação e reescrita.",
+    "Fonética, ortografia e acentuação — os casos que mais caem."
+  ],
+  3: [
+    "Saussure: língua x fala, signo; linguagem como interação (a concepção da BNCC).",
+    "Variação linguística e preconceito linguístico (Bagno): adequação, não certo/errado.",
+    "Bakhtin: dialogismo, polifonia, gêneros do discurso; letramentos e multiletramentos (Soares)."
+  ],
+  4: [
+    "Teoria: eu lírico, narrador, figuras de linguagem pelo efeito.",
+    "Realismo, Naturalismo (O Cortiço) e Modernismo; Romantismo com texto na mão.",
+    "Contemporânea e letramento literário (Cosson); portuguesa, afro-brasileira e indígena (Evaristo, Munduruku)."
+  ],
+  5: [
+    "Os 4 eixos da BNCC em aula; gramática a partir do texto e de volta ao texto.",
+    "Sequência didática (Dolz): situação, produção inicial, módulos, produção final.",
+    "Discursiva PND: tese clara, dois argumentos com repertório, conclusão com proposta — um tema por semana, cronometrado."
+  ],
+  6: [
+    "ECA e DCNs; tendências pedagógicas e PPP (Saviani).",
+    "Legislação de PE/Recife e estatuto do magistério quando sair edital.",
+    "Raciocínio lógico e informática; prova didática e organização de títulos/Lattes."
+  ]
+};
 
 function hojeISO() {
   const d = new Date();
@@ -286,6 +320,15 @@ function desenharTrilha() {
   document.getElementById("horario-estudo").textContent =
     dia === 0 ? "Hoje é domingo: descanso, sem estudo programado."
               : "Estudo das 15h às 16h30, leitura lenta, síntese com as suas palavras.";
+  const indicacao = document.getElementById("indicacao-hoje");
+  if (indicacao) {
+    indicacao.innerHTML = "";
+    (INDICACOES[dia] || []).forEach(function (item) {
+      const li = document.createElement("li");
+      li.textContent = item;
+      indicacao.appendChild(li);
+    });
+  }
   const ul = document.getElementById("semana-estudos");
   ul.innerHTML = "";
   [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
