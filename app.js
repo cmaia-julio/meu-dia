@@ -100,6 +100,7 @@ function estadoInicial() {
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     bancos: ["ITAÚ", "INTER", "PICPAY"], // bancos do app; ele inclui/exclui em Finanças
+    chequePlanilha: null,  // {limite, usado, sobrou} do EXTRATO
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -590,6 +591,21 @@ function desenharFinancas() {
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
     resumo.textContent = "Fatura aberta: " + reais(fatura) +
       " · Limite disponível (da planilha): " + reais(estado.cartaoPlanilha.limite);
+    const campoLimite = document.getElementById("limite-cartao");
+    if (campoLimite && document.activeElement !== campoLimite) {
+      campoLimite.value = estado.cartaoPlanilha.limite.toFixed(2);
+    }
+  }
+  const chequeResumo = document.getElementById("cheque-resumo");
+  if (chequeResumo && estado.chequePlanilha) {
+    const c = estado.chequePlanilha;
+    chequeResumo.textContent = "Cheque especial: limite " + reais(c.limite) +
+      " − usado " + reais(c.usado) + " = sobrou " + reais(c.sobrou) + ".";
+    chequeResumo.className = "ajuda" + (c.sobrou < 0 ? " negativo" : "");
+    const campoCheque = document.getElementById("limite-cheque");
+    if (campoCheque && document.activeElement !== campoCheque) {
+      campoCheque.value = c.limite.toFixed(2);
+    }
   }
   const plan = estado.planejamentoPlanilha;
   const planResumo = document.getElementById("planejamento-resumo");
@@ -715,6 +731,24 @@ document.getElementById("form-cartao").addEventListener("submit", function (ev) 
   salvar(); desenharFinancas();
   alert("Guardado. Vai para a planilha na próxima sincronização.");
 });
+document.getElementById("form-limites").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const limiteCartao = parseFloat(document.getElementById("limite-cartao").value.replace(",", "."));
+  const limiteCheque = parseFloat(document.getElementById("limite-cheque").value.replace(",", "."));
+  if (!isNaN(limiteCartao) && limiteCartao >= 0) {
+    enfileirar({ tipo: "limite-cartao", valor: limiteCartao });
+    if (estado.cartaoPlanilha) estado.cartaoPlanilha.limite = limiteCartao;
+  }
+  if (!isNaN(limiteCheque) && limiteCheque >= 0) {
+    enfileirar({ tipo: "limite-cheque", valor: limiteCheque });
+    if (estado.chequePlanilha) {
+      estado.chequePlanilha.limite = limiteCheque;
+      estado.chequePlanilha.sobrou = limiteCheque - estado.chequePlanilha.usado;
+    }
+  }
+  salvar(); desenharFinancas(); desenharFila();
+  alert("Limites guardados. Vão para as células da planilha na próxima sincronização.");
+});
 document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
   document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
 });
@@ -817,6 +851,12 @@ async function chamarGoogle(url, opcoes) {
 function lerPlanilha(id, faixa) {
   return chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa));
 }
+function gravarCelula(id, faixa, valor) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + "?valueInputOption=USER_ENTERED",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [[valor]] }) }
+  );
+}
 function acrescentarLinha(id, faixa, valores) {
   return chamarGoogle(
     "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + ":append?valueInputOption=USER_ENTERED",
@@ -878,6 +918,10 @@ async function sincronizar() {
           });
           const local = (estado.notas || []).find(n => n.id === item.notaId);
           if (local) local.noDocs = true;
+        } else if (item.tipo === "limite-cartao") {
+          await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
+        } else if (item.tipo === "limite-cheque") {
+          await gravarCelula(FONTES.financas, "EXTRATO!F3", item.valor);
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
             [dataBR(item.data), item.historico, item.valor]);
@@ -973,7 +1017,7 @@ async function sincronizar() {
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
     try {
-      const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:D");
+      const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).forEach(function (linha) {
@@ -992,6 +1036,12 @@ async function sincronizar() {
         }
       });
       estado.saldosPlanilha = s;
+      const cab = (r.values || [])[2] || [];
+      estado.chequePlanilha = {
+        usado: valorPlanilha(cab[4]),
+        limite: valorPlanilha(cab[5]),
+        sobrou: valorPlanilha(cab[6])
+      };
     } catch (e) { /* mantém os saldos que estão no aparelho */ }
 
     // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO

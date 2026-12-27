@@ -177,6 +177,16 @@
     <div class="cartao">
       <h3>Cartão de crédito</h3>
       <p id="cartao-resumo" class="ajuda">Sincronize para ver a fatura aberta e o limite disponível da planilha.</p>
+      <form id="form-limites">
+        <label>Limite disponível do cartão (R$) — manual
+          <input id="limite-cartao" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+        </label>
+        <label>Limite do cheque especial (R$) — manual
+          <input id="limite-cheque" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+        </label>
+        <p id="cheque-resumo" class="ajuda"></p>
+        <button type="submit" class="grande">Guardar limites</button>
+      </form>
       <form id="form-cartao">
         <label>Tipo
           <select id="cartao-tipo">
