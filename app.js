@@ -9,13 +9,18 @@ const FONTES = {
   trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
-  financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI",    // Finanças — simples
+  financas: "1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik",    // Finanças — mês a mês (28/12/2026)
   solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
   orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
   ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
   pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
 };
 const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
+const MESES_GUIA = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+function guiaDoMes() {
+  const d = new Date();
+  return MESES_GUIA[d.getMonth()] + "/" + d.getFullYear();
+}
 const CHAVE = "meu-dia-julio-v1";
 
 const MATERIAS = {
@@ -1179,7 +1184,7 @@ async function sincronizar() {
         } else if (item.tipo === "financa") {
           // ATENÇÃO: confira as colunas da guia EXTRATO antes do primeiro uso real
           // (data, banco, histórico, valor). Veja o README, parte de limites.
-          await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
+          await acrescentarLinha(FONTES.financas, guiaDoMes() + "!A:D",
             [dataBR(item.data), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
           // Todas as notas vão para o documento NOTAS dele no Google Docs.
@@ -1251,14 +1256,14 @@ async function sincronizar() {
             if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
           }
         } else if (item.tipo === "limite-cartao") {
-          await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
+          await gravarCelula(FONTES.financas, guiaDoMes() + "!E3", item.valor);
         } else if (item.tipo === "limite-cheque") {
           await gravarCelula(FONTES.financas, "EXTRATO!F3", item.valor);
         } else if (item.tipo === "parcelamento-novo") {
           await acrescentarLinha(FONTES.financas, "PARCELAMENTOS!A:D",
             [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
         } else if (item.tipo === "cartao") {
-          await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
+          await acrescentarLinha(FONTES.financas, guiaDoMes() + "!F:H",
             [dataBR(item.data), item.historico, item.valor]);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
@@ -1416,7 +1421,7 @@ async function sincronizar() {
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
+      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:H");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).slice(5).forEach(function (linha) { // lançamentos a partir da linha 6; cabeçalho fora
@@ -1439,28 +1444,21 @@ async function sincronizar() {
         .filter(function (l) { return l[0] && l[2]; })
         .slice(-8).reverse()
         .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
-      const cab = (r.values || [])[2] || [];
-      estado.chequePlanilha = {
-        usado: valorPlanilha(cab[4]),
-        limite: valorPlanilha(cab[5]),
-        sobrou: valorPlanilha(cab[6])
-      };
+      estado.chequePlanilha = { usado: 0, limite: 0, sobrou: 0 };
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C");
+      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:H");
       const linhas = r.values || [];
-      let fatura = 0;
-      linhas.slice(4).forEach(function (linha) { fatura += valorPlanilha(linha[2]); }); // lançamentos a partir da linha 5
       estado.cartaoPlanilha = {
-        fatura: fatura,
-        limite: valorPlanilha(linhas[2] && linhas[2][0])
+        fatura: valorPlanilha(linhas[2] && linhas[2][3]),
+        limite: valorPlanilha(linhas[2] && linhas[2][4])
       };
-      estado.ultimosCartao = linhas.slice(4)
-        .filter(function (l) { return l[0] && l[1]; })
+      estado.ultimosCartao = linhas.slice(5)
+        .filter(function (l) { return l[5] && l[6]; })
         .slice(-8).reverse()
-        .map(function (l) { return { data: l[0], historico: l[1], valor: valorPlanilha(l[2]) }; });
+        .map(function (l) { return { data: l[5], historico: l[6], valor: valorPlanilha(l[7]) }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias
