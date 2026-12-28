@@ -1552,7 +1552,7 @@ function desenharResumo() {
   const total = Object.values(saldos).reduce((a,b)=>a+b,0);
   const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
   const linhas = [
-    "Tarefas de hoje: " + tarefasHoje + (tarefasVencidas ? " · vencidas: " + tarefasVencidas : " · nenhuma vencida"),
+    "Tarefas de hoje: " + tarefasHoje + (tarefasVencidas ? " · atrasadas: " + tarefasVencidas : ""),
     proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
     "Saldo geral (planilha): R$ " + total.toFixed(2).replace(".", ","),
     ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
