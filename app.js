@@ -177,6 +177,13 @@ window.addEventListener("online", desenharCabecalho);
 window.addEventListener("offline", desenharCabecalho);
 
 function desenharFila() {
+  const topo = document.getElementById("fila-topo");
+  if (topo) {
+    topo.textContent = estado.fila.length === 0
+      ? "✓ Sincronização em dia — nada pendente."
+      : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização. Toque em ⟳ Sincronizar.";
+    topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
+  }
   const el = document.getElementById("fila-status");
   el.textContent = estado.fila.length === 0
     ? "Nada esperando sincronização."
