@@ -32,7 +32,7 @@
 <main>
   <!-- HOJE -->
   <section id="tela-hoje" class="tela ativa">
-    <h2>Hoje</h2>
+    <h2>Hoje — sua agenda</h2>
     <div class="cartao destaque">
       <h3>Compromissos de hoje (com hora)</h3>
       <ul id="lista-compromissos" class="lista simples"></ul>
@@ -60,7 +60,12 @@
       <button type="submit" class="grande">Adicionar tarefa</button>
     </form>
     <div id="lista-tarefas"></div>
-    <p class="fonte">Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora).</p>
+    <div class="cartao">
+      <h3>Próximos dias</h3>
+      <p class="ajuda">Compromissos do Google Agenda e tarefas do Google Tarefas dos próximos 30 dias, em ordem de data.</p>
+      <ul id="lista-proximos" class="lista simples"></ul>
+    </div>
+    <p class="fonte">Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
   </section>
 
   <!-- PRAZOS -->

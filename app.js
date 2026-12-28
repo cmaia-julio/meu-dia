@@ -196,11 +196,41 @@ function desenharCompromissos() {
   ul.innerHTML = "";
   if (!deHoje.length) {
     ul.innerHTML = '<li class="vazio">Nenhum compromisso com hora hoje. Sincronize para trazer do Google Agenda.</li>';
-    return;
   }
   deHoje.forEach(function (c) {
     const li = document.createElement("li");
     li.textContent = c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)");
+    ul.appendChild(li);
+  });
+  desenharProximos();
+}
+function desenharProximos() {
+  const ul = document.getElementById("lista-proximos");
+  if (!ul) return;
+  const hoje = hojeISO();
+  const itens = [];
+  estado.compromissos
+    .filter(c => c.data > hoje)
+    .forEach(c => itens.push({ data: c.data, texto: c.hora + " — " + c.texto }));
+  estado.tarefas
+    .filter(t => !t.feita && t.data && t.data > hoje && !t.exemplo)
+    .forEach(t => itens.push({ data: t.data, texto: t.texto + " (tarefa)" }));
+  itens.sort((a, b) => a.data.localeCompare(b.data) || a.texto.localeCompare(b.texto));
+  ul.innerHTML = "";
+  if (!itens.length) {
+    ul.innerHTML = '<li class="vazio">Nada nos próximos dias. Sincronize para trazer do Google Agenda e do Google Tarefas.</li>';
+    return;
+  }
+  let dataAtual = "";
+  itens.forEach(function (item) {
+    if (item.data !== dataAtual) {
+      dataAtual = item.data;
+      const cab = document.createElement("li");
+      cab.innerHTML = "<strong>" + dataBR(item.data) + "</strong>";
+      ul.appendChild(cab);
+    }
+    const li = document.createElement("li");
+    li.textContent = item.texto;
     ul.appendChild(li);
   });
 }
@@ -1148,11 +1178,11 @@ async function sincronizar() {
       }
     } catch (e) { /* mantém o que está no aparelho */ }
 
-    // Hoje: compromissos de hoje do Google Agenda (calendário principal)
+    // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
     try {
       const hoje = hojeISO();
       const inicio = new Date(hoje + "T00:00:00");
-      const fim = new Date(inicio.getTime() + 24 * 60 * 60 * 1000);
+      const fim = new Date(inicio.getTime() + 31 * 24 * 60 * 60 * 1000);
       const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
         "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
         "&timeMax=" + encodeURIComponent(fim.toISOString()) +
@@ -1163,15 +1193,14 @@ async function sincronizar() {
         const d = quando ? new Date(quando) : null;
         return {
           id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
-          data: hoje,
+          data: d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
           hora: ev.start && ev.start.dateTime && d
             ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
             : "dia todo"
         };
       });
-      const locaisHoje = estado.compromissos.filter(c => c.data === hoje && !c.googleId);
-      const outrosDias = estado.compromissos.filter(c => c.data !== hoje);
-      estado.compromissos = outrosDias.concat(vindos, locaisHoje);
+      const locais = estado.compromissos.filter(c => !c.googleId);
+      estado.compromissos = vindos.concat(locais);
     } catch (e) { /* mantém o que está no aparelho */ }
 
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
