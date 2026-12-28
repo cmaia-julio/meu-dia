@@ -1383,7 +1383,7 @@ async function sincronizar() {
       const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C");
       const linhas = r.values || [];
       let fatura = 0;
-      linhas.slice(5).forEach(function (linha) { fatura += valorPlanilha(linha[2]); });
+      linhas.slice(4).forEach(function (linha) { fatura += valorPlanilha(linha[2]); }); // lançamentos a partir da linha 5
       estado.cartaoPlanilha = {
         fatura: fatura,
         limite: valorPlanilha(linhas[2] && linhas[2][0])
