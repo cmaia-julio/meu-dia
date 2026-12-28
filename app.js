@@ -141,14 +141,23 @@ function enfileirar(item) {
 }
 
 /* ---------- navegação ---------- */
+function abrirTela(nome) {
+  const btn = document.querySelector('#menu button[data-tela="' + nome + '"]');
+  const tela = document.getElementById("tela-" + nome);
+  if (!btn || !tela) return;
+  document.querySelectorAll("#menu button").forEach(b => b.classList.remove("ativo"));
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  btn.classList.add("ativo");
+  tela.classList.add("ativa");
+  try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
+}
 document.querySelectorAll("#menu button").forEach(function (btn) {
-  btn.addEventListener("click", function () {
-    document.querySelectorAll("#menu button").forEach(b => b.classList.remove("ativo"));
-    document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
-    btn.classList.add("ativo");
-    document.getElementById("tela-" + btn.dataset.tela).classList.add("ativa");
-  });
+  btn.addEventListener("click", function () { abrirTela(btn.dataset.tela); });
 });
+try {
+  const ultima = localStorage.getItem("meu-dia-ultima-tela");
+  if (ultima) abrirTela(ultima);
+} catch (e) {}
 
 /* ---------- cabeçalho e rede ---------- */
 function desenharCabecalho() {
