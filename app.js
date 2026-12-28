@@ -764,6 +764,27 @@ function desenharFinancas() {
   const s = saldos();
   const caixa = document.getElementById("saldos");
   caixa.innerHTML = "";
+  // Resumo grande: saldo geral + fatura, pra bater o olho e entender
+  let geral = 0;
+  bancosAtuais().forEach(function (b) { geral += s[b] || 0; });
+  const resumoTopo = document.createElement("div");
+  resumoTopo.className = "resumo-financas";
+  let faturaTxt = "";
+  if (estado.cartaoPlanilha) {
+    let fatura = estado.cartaoPlanilha.fatura;
+    estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
+    faturaTxt = '<div class="resumo-linha"><span>Fatura do cartão</span><strong>' + reais(fatura) + '</strong></div>' +
+      '<div class="resumo-linha"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></div>';
+  }
+  let chequeTxt = "";
+  if (estado.chequePlanilha) {
+    chequeTxt = '<div class="resumo-linha"><span>Cheque especial que sobrou</span><strong' +
+      (estado.chequePlanilha.sobrou < 0 ? ' class="negativo"' : '') + '>' + reais(estado.chequePlanilha.sobrou) + '</strong></div>';
+  }
+  resumoTopo.innerHTML = '<p class="resumo-rotulo">Saldo geral</p>' +
+    '<p class="resumo-valor' + (geral < 0 ? ' negativo' : '') + '">' + reais(geral) + '</p>' +
+    faturaTxt + chequeTxt;
+  caixa.appendChild(resumoTopo);
   bancosAtuais().forEach(function (banco) {
     const div = document.createElement("div");
     div.className = "saldo " + classeBanco(banco);
@@ -797,8 +818,8 @@ function desenharFinancas() {
   if (resumo && estado.cartaoPlanilha) {
     let fatura = estado.cartaoPlanilha.fatura;
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
-    resumo.textContent = "Fatura aberta: " + reais(fatura) +
-      " · Limite disponível (da planilha): " + reais(estado.cartaoPlanilha.limite);
+    resumo.innerHTML = '<span class="linha-numero"><span>Fatura aberta</span><strong>' + reais(fatura) + '</strong></span>' +
+      '<span class="linha-numero"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></span>';
     const campoLimite = document.getElementById("limite-cartao");
     if (campoLimite && document.activeElement !== campoLimite) {
       campoLimite.value = estado.cartaoPlanilha.limite.toFixed(2);
@@ -807,8 +828,9 @@ function desenharFinancas() {
   const chequeResumo = document.getElementById("cheque-resumo");
   if (chequeResumo && estado.chequePlanilha) {
     const c = estado.chequePlanilha;
-    chequeResumo.textContent = "Cheque especial: limite " + reais(c.limite) +
-      " − usado " + reais(c.usado) + " = sobrou " + reais(c.sobrou) + ".";
+    chequeResumo.innerHTML = '<span class="linha-numero"><span>Cheque especial — limite</span><strong>' + reais(c.limite) + '</strong></span>' +
+      '<span class="linha-numero"><span>usado</span><strong>' + reais(c.usado) + '</strong></span>' +
+      '<span class="linha-numero"><span>sobrou</span><strong>' + reais(c.sobrou) + '</strong></span>';
     chequeResumo.className = "ajuda" + (c.sobrou < 0 ? " negativo" : "");
     const campoCheque = document.getElementById("limite-cheque");
     if (campoCheque && document.activeElement !== campoCheque) {

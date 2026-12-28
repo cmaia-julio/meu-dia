@@ -174,3 +174,21 @@ table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
 .editor-campo input, .editor-campo select { display: block; width: 100%; padding: 10px; margin-top: 4px; font-size: 1rem; }
 
 .adiar { margin-left: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--verde); background: transparent; color: var(--verde); font-size: 0.95em; cursor: pointer; }
+
+/* Finanças: resumo grande e números alinhados (28/12/2026) */
+.resumo-financas { grid-column: 1 / -1; background: var(--verde); color: #fff;
+  border-radius: 16px; padding: 18px 20px; box-shadow: 0 4px 14px rgba(20,83,45,.25); }
+.resumo-rotulo { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; opacity: .85; }
+.resumo-valor { margin: 2px 0 10px; font-size: 40px; font-weight: 800; line-height: 1.1; }
+.resumo-valor.negativo { color: #fecaca; }
+.resumo-linha { display: flex; justify-content: space-between; gap: 12px;
+  padding: 7px 0; border-top: 1px solid rgba(255,255,255,.35); font-size: 18px; }
+.resumo-linha strong { font-size: 20px; white-space: nowrap; }
+.resumo-linha strong.negativo { color: #fecaca; }
+.linha-numero { display: flex; justify-content: space-between; gap: 12px;
+  padding: 6px 0; border-bottom: 1px dashed var(--borda); font-size: 18px; }
+.linha-numero strong { font-size: 20px; white-space: nowrap; }
+.saldo { box-shadow: 0 3px 10px rgba(0,0,0,.12); }
+.cartao { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+.cartao h3 { margin-top: 2px; color: var(--verde); }
