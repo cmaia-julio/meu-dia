@@ -61,6 +61,10 @@ const INDICACOES = {
   ]
 };
 
+function horaAgora() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
 function hojeISO() {
   const d = new Date();
   return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
@@ -990,7 +994,7 @@ document.getElementById("form-cartao").addEventListener("submit", function (ev) 
     (tipo === "compra" ? "Compra no cartão" : "Pagamento da fatura");
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
   // Na planilha: compra +, pagamento − (guia CARTÃO DE CRÉDITO).
-  enfileirar({ tipo: "cartao", data: hojeISO(), historico: historico,
+  enfileirar({ tipo: "cartao", data: hojeISO(), hora: horaAgora(), historico: historico,
     valor: tipo === "compra" ? valor : -valor });
   document.getElementById("cartao-valor").value = "";
   document.getElementById("cartao-historico").value = "";
@@ -1030,14 +1034,14 @@ document.getElementById("form-lancamento").addEventListener("submit", function (
   const hoje = hojeISO();
   if (tipo === "entrada") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco, historico: historico, valor: valor });
   } else if (tipo === "saida") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: -valor });
-    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: -valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco, historico: historico, valor: -valor });
   } else {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: "Transferência para " + destino + " — " + historico, valor: -valor });
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: destino, historico: "Transferência de " + banco + " — " + historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, banco: banco + " → " + destino, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco + " → " + destino, historico: historico, valor: valor });
   }
   document.getElementById("lanc-valor").value = "";
   document.getElementById("lanc-historico").value = "";
@@ -1176,7 +1180,7 @@ async function sincronizar() {
           // ATENÇÃO: confira as colunas da guia EXTRATO antes do primeiro uso real
           // (data, banco, histórico, valor). Veja o README, parte de limites.
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
-            [dataBR(item.data), item.banco, item.historico, item.valor]);
+            [dataBR(item.data) + (item.hora ? " " + item.hora : ""), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
           // Todas as notas vão para o documento NOTAS dele no Google Docs.
           const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
@@ -1255,7 +1259,7 @@ async function sincronizar() {
             [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
-            [dataBR(item.data), item.historico, item.valor]);
+            [dataBR(item.data) + (item.hora ? " " + item.hora : ""), item.historico, item.valor]);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
           const corpo = { title: item.texto };
