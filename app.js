@@ -796,7 +796,10 @@ function desenharFinancas() {
     if (!itens || !itens.length) return "";
     let html = '<p class="ultimos-titulo">' + titulo + '</p>';
     itens.forEach(function (l) {
-      html += '<div class="resumo-linha"><span>' + l.data + ' — ' +
+      let quando = String(l.data || "");
+      const m = quando.match(/^(\d{2}\/\d{2}\/\d{4})\s+(\d{1,2}:\d{2})$/);
+      if (m) quando = m[2] + " · " + m[1];
+      html += '<div class="resumo-linha"><span>' + quando + ' — ' +
         (comBanco && l.banco ? l.banco + ' · ' : '') + l.historico + '</span>' +
         '<strong' + (l.valor < 0 ? ' class="negativo"' : '') + '>' + reais(l.valor) + '</strong></div>';
     });
@@ -1187,7 +1190,7 @@ async function sincronizar() {
           // ATENÇÃO: confira as colunas da guia EXTRATO antes do primeiro uso real
           // (data, banco, histórico, valor). Veja o README, parte de limites.
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
-            [dataBR(item.data) + (item.hora ? " " + item.hora : ""), item.banco, item.historico, item.valor]);
+            [(item.hora ? item.hora + " · " : "") + dataBR(item.data), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
           // Todas as notas vão para o documento NOTAS dele no Google Docs.
           const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
@@ -1266,7 +1269,7 @@ async function sincronizar() {
             [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
-            [dataBR(item.data) + (item.hora ? " " + item.hora : ""), item.historico, item.valor]);
+            [(item.hora ? item.hora + " · " : "") + dataBR(item.data), item.historico, item.valor]);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
           const corpo = { title: item.texto };
