@@ -1219,35 +1219,9 @@ async function sincronizar() {
     }
     estado.fila = restantes;
 
-    // 2) Trazer das fontes: primeiro o rápido (calendário, tarefas, finanças, postagens),
-    // em paralelo; o resto vem depois, sem travar a tela.
-    await Promise.all([
-    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
-    (async function () { try {
-      const listaId = await pegarListaTarefas();
-      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
-      const itens = r.items || [];
-      if (itens.length) {
-        const maes = itens.filter(t => !t.parent);
-        const vindas = maes.map(function (t) {
-          const anterior = estado.tarefas.find(x => x.googleId === t.id);
-          return {
-            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
-            feita: t.status === "completed",
-            data: t.due ? t.due.slice(0, 10) : hojeISO(),
-            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
-              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
-              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
-                       texto: x.title, feita: x.status === "completed" };
-            })
-          };
-        });
-        // tarefas locais ainda sem googleId (offline, na fila) não somem
-        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
-        estado.tarefas = vindas.concat(locais);
-      }
-    } catch (e) { falhas.push(e.message); } })()
-,
+    // 2) Trazer das fontes um por um, na ordem do Júlio:
+    // calendário e tarefas primeiro, finanças, postagens; o resto depois.
+    for (const passo of [
     // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
     (async function () { try {
       const hoje = hojeISO();
@@ -1273,6 +1247,32 @@ async function sincronizar() {
       });
       const locais = estado.compromissos.filter(c => !c.googleId);
       estado.compromissos = vindos.concat(locais);
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
+    (async function () { try {
+      const listaId = await pegarListaTarefas();
+      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
+      const itens = r.items || [];
+      if (itens.length) {
+        const maes = itens.filter(t => !t.parent);
+        const vindas = maes.map(function (t) {
+          const anterior = estado.tarefas.find(x => x.googleId === t.id);
+          return {
+            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
+            feita: t.status === "completed",
+            data: t.due ? t.due.slice(0, 10) : hojeISO(),
+            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
+              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
+              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
+                       texto: x.title, feita: x.status === "completed" };
+            })
+          };
+        });
+        // tarefas locais ainda sem googleId (offline, na fila) não somem
+        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
+        estado.tarefas = vindas.concat(locais);
+      }
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
@@ -1353,10 +1353,9 @@ async function sincronizar() {
       estado.caixaEntrada = temas; // última versão manda, mesmo vazia
     } catch (e) { falhas.push(e.message); } })()
 ,
-    ]);
-    salvar(); desenharTudo();
+    ]) { await passo; salvar(); desenharTudo(); }
     status.textContent = "Parte principal sincronizada. Trazendo o resto…";
-    await Promise.all([
+    for (const passo of [
     // Onde parei: leituras registradas (só leitura)
     (async function () { try {
       const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
@@ -1433,7 +1432,7 @@ async function sincronizar() {
         });
     } catch (e) { falhas.push(e.message); } })()
 ,
-    ]);
+    ]) { await passo; }
     estado.ultimaSync = new Date().toISOString();
     salvar(); desenharTudo();
     const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
