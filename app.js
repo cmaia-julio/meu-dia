@@ -1682,3 +1682,61 @@ if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem instalar */ });
   });
 }
+
+// Cronômetro Pomodoro: 30 min foco, 5 min pausa, 3 blocos.
+(function () {
+  var tempo = document.getElementById("pomodoro-tempo");
+  var fase = document.getElementById("pomodoro-fase");
+  if (!tempo) return;
+  var FOCO = 30 * 60, PAUSA = 5 * 60;
+  var restante = FOCO, bloco = 1, emPausa = false, timer = null;
+  function mostrar() {
+    var m = Math.floor(restante / 60), seg = restante % 60;
+    tempo.textContent = (m < 10 ? "0" : "") + m + ":" + (seg < 10 ? "0" : "") + seg;
+  }
+  function apitar() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.start(); o.stop(ctx.currentTime + 0.6);
+    } catch (e) { /* sem som, sem problema */ }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function tick() {
+    restante--;
+    if (restante < 0) {
+      apitar();
+      if (!emPausa && bloco < 3) {
+        emPausa = true; restante = PAUSA;
+        fase.textContent = "Pausa de 5 minutos. Respira, levanta, bebe água.";
+      } else if (emPausa) {
+        emPausa = false; bloco++; restante = FOCO;
+        fase.textContent = "Bloco " + bloco + " de 3 — foco.";
+      } else {
+        parar();
+        fase.textContent = "Estudo do dia feito. Três blocos completos. 🎉";
+        restante = 0;
+      }
+    }
+    mostrar();
+  }
+  function parar() { if (timer) { clearInterval(timer); timer = null; } }
+  document.getElementById("pomodoro-iniciar").addEventListener("click", function () {
+    if (timer) return;
+    if (restante === 0) { restante = FOCO; bloco = 1; emPausa = false; }
+    fase.textContent = emPausa ? "Pausa de 5 minutos." : "Bloco " + bloco + " de 3 — foco.";
+    timer = setInterval(tick, 1000);
+  });
+  document.getElementById("pomodoro-pausar").addEventListener("click", function () {
+    parar();
+    fase.textContent = "Pausado. Quando voltar, toca em Começar.";
+  });
+  document.getElementById("pomodoro-zerar").addEventListener("click", function () {
+    parar(); restante = FOCO; bloco = 1; emPausa = false;
+    fase.textContent = "Pronto para começar";
+    mostrar();
+  });
+  mostrar();
+})();
