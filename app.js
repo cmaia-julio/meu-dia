@@ -16,10 +16,9 @@ const FONTES = {
   pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
 };
 const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
-const MESES_GUIA = ["jan","fev","mar","abr","mai","jun","jul","ago","set","out","nov","dez"];
+const MESES_GUIA = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dez/2026"];
 function guiaDoMes() {
-  const d = new Date();
-  return MESES_GUIA[d.getMonth()] + "/" + d.getFullYear();
+  return MESES_GUIA[new Date().getMonth()];
 }
 const CHAVE = "meu-dia-julio-v1";
 
