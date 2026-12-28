@@ -306,7 +306,7 @@ function cartaoTarefa(t) {
   check.type = "checkbox"; check.checked = !!t.feita;
   check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
   check.addEventListener("change", function () {
-    t.feita = check.checked; salvar(); desenharTarefas(); desenharPrazos();
+    t.feita = check.checked; salvar(); desenharTarefas(); desenharPrazos(); desenharResumo();
     enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita, googleId: t.googleId || null });
   });
   const span = document.createElement("span");
