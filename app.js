@@ -765,6 +765,7 @@ function valorPlanilha(texto) {
 }
 function classeBanco(banco) { return banco.replace("Ú", "U"); }
 function desenharFinancas() {
+  preencherHorasLancamento();
   const s = saldos();
   const caixa = document.getElementById("saldos");
   caixa.innerHTML = "";
@@ -986,6 +987,12 @@ document.getElementById("form-banco").addEventListener("submit", function (ev) {
   document.getElementById("banco-nome").value = "";
   salvar(); desenharFinancas();
 });
+function preencherHorasLancamento() {
+  ["lanc-hora", "cartao-hora"].forEach(function (id) {
+    const campo = document.getElementById(id);
+    if (campo && !campo.value) campo.value = horaAgora();
+  });
+}
 document.getElementById("form-cartao").addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("cartao-tipo").value;
@@ -994,7 +1001,7 @@ document.getElementById("form-cartao").addEventListener("submit", function (ev) 
     (tipo === "compra" ? "Compra no cartão" : "Pagamento da fatura");
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
   // Na planilha: compra +, pagamento − (guia CARTÃO DE CRÉDITO).
-  enfileirar({ tipo: "cartao", data: hojeISO(), hora: horaAgora(), historico: historico,
+  enfileirar({ tipo: "cartao", data: hojeISO(), hora: document.getElementById("cartao-hora").value || horaAgora(), historico: historico,
     valor: tipo === "compra" ? valor : -valor });
   document.getElementById("cartao-valor").value = "";
   document.getElementById("cartao-historico").value = "";
@@ -1034,14 +1041,14 @@ document.getElementById("form-lancamento").addEventListener("submit", function (
   const hoje = hojeISO();
   if (tipo === "entrada") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco, historico: historico, valor: valor });
   } else if (tipo === "saida") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: -valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco, historico: historico, valor: -valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco, historico: historico, valor: -valor });
   } else {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: "Transferência para " + destino + " — " + historico, valor: -valor });
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: destino, historico: "Transferência de " + banco + " — " + historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: horaAgora(), banco: banco + " → " + destino, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco + " → " + destino, historico: historico, valor: valor });
   }
   document.getElementById("lanc-valor").value = "";
   document.getElementById("lanc-historico").value = "";
