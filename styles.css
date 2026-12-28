@@ -192,3 +192,43 @@ table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
 .saldo { box-shadow: 0 3px 10px rgba(0,0,0,.12); }
 .cartao { box-shadow: 0 2px 8px rgba(0,0,0,.06); }
 .cartao h3 { margin-top: 2px; color: var(--verde); }
+
+/* Grau geral de beleza — 28/12/2026: olhar e dizer "que negócio lindo" */
+body { background: linear-gradient(180deg, #ecfdf5 0, #fafaf7 260px); }
+header h1 { font-size: 40px; letter-spacing: -.02em; }
+#data-hoje { font-size: 20px; color: #374151; }
+#pendentes { background: #fff; border: 1px solid var(--borda); border-radius: 999px;
+  display: inline-block; padding: 6px 16px; box-shadow: 0 2px 6px rgba(0,0,0,.06); }
+nav#menu button { border: none; border-radius: 16px; font-size: 18px;
+  box-shadow: 0 3px 10px rgba(20,83,45,.14); transition: transform .12s ease, box-shadow .12s ease; }
+nav#menu button:active { transform: scale(.97); }
+nav#menu button.ativo { background: linear-gradient(135deg, #166534, #14532d);
+  box-shadow: 0 6px 16px rgba(20,83,45,.35); }
+h2 { font-size: 30px; color: var(--verde); letter-spacing: -.01em; }
+.cartao { border: none; border-radius: 18px; padding: 20px;
+  box-shadow: 0 4px 16px rgba(0,0,0,.07); }
+.cartao.destaque { background: linear-gradient(135deg, #dcfce7, #bbf7d0); border: none; }
+.lista li { border: none; border-radius: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.05); }
+.lista li.hoje-semana { background: linear-gradient(135deg, #dcfce7, #bbf7d0); }
+button.grande, .botao-arquivo { border-radius: 14px;
+  background: linear-gradient(135deg, #166534, #14532d);
+  box-shadow: 0 4px 12px rgba(20,83,45,.3); }
+button.grande:active { transform: scale(.98); }
+input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
+  border-radius: 12px; border-color: #cbd5e1; background: #fcfcfb; }
+input:focus, select:focus, textarea:focus { outline: 3px solid #86efac; border-color: var(--verde); }
+.dose { border: none; border-radius: 16px; box-shadow: 0 3px 10px rgba(20,83,45,.15); }
+.dose.tomada { background: linear-gradient(135deg, #16a34a, #14532d); }
+.saldo { border-radius: 16px; }
+.saldo.ITAU { background: linear-gradient(135deg, #fb923c, #ea580c); }
+.saldo.INTER { background: linear-gradient(135deg, #3b82f6, #1d4ed8); }
+.saldo.PICPAY { background: linear-gradient(135deg, #22c55e, #15803d); }
+.resumo-financas { background: linear-gradient(135deg, #166534, #052e16); border-radius: 18px; }
+.solicitacao, .lista .cartao-item { border: none; border-radius: 16px;
+  box-shadow: 0 3px 12px rgba(0,0,0,.07); padding: 16px; }
+.selo, .solicitacao .sol-status { font-size: 15px; padding: 3px 12px; }
+.link-fonte { background: linear-gradient(135deg, #166534, #14532d);
+  box-shadow: 0 3px 8px rgba(20,83,45,.25); padding: 10px 18px; }
+table.tabela th { background: linear-gradient(135deg, #166534, #14532d); border: none; }
+table.tabela td { border: none; border-bottom: 1px solid #e5e7eb; }
+.adiar { padding: 8px 16px; font-weight: 700; }
