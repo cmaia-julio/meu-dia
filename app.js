@@ -1438,19 +1438,7 @@ async function sincronizar() {
       }));
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // Pedagógico: 4 guias, só leitura
-    (async function () { try {
-      const guias = [["Atividades","atividades"],["Planejamentos","planejamentos"],
-                     ["Planos de Aula","planos"],["Organizações de Aula","organizacoes"]];
-      const ped = {};
-      for (const [guia, chave] of guias) {
-        const r = await lerPlanilha(FONTES.pedagogico, guia + "!A:Z");
-        const vals = (r.values || []).filter(l => l.some(c => String(c).trim()));
-        ped[chave] = vals.slice(0, 60);
-      }
-      estado.pedagogico = ped;
-    } catch (e) { falhas.push(e.message); } })()
-,
+    // Pedagógico retirado da sincronização em 28/12/2026 a pedido do Júlio
     (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "TRANSFERÊNCIAS!A:D");
       const linhas = r.values || [];
