@@ -199,7 +199,7 @@ function desenharCompromissos() {
   }
   deHoje.forEach(function (c) {
     const li = document.createElement("li");
-    li.textContent = c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)");
+    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)");
     ul.appendChild(li);
   });
   desenharProximos();
@@ -1189,12 +1189,14 @@ async function sincronizar() {
         "&singleEvents=true&orderBy=startTime";
       const r = await chamarGoogle(url);
       const vindos = (r.items || []).map(function (ev) {
+        const diaTodo = ev.start && ev.start.date && !ev.start.dateTime;
         const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
-        const d = quando ? new Date(quando) : null;
+        const d = quando && !diaTodo ? new Date(quando) : null;
         return {
           id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
-          data: d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
-          hora: ev.start && ev.start.dateTime && d
+          data: diaTodo ? ev.start.date
+            : d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
+          hora: d
             ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
             : "dia todo"
         };
