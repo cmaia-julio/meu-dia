@@ -916,7 +916,7 @@ function pedirToken() {
         else reject(new Error("O Google não autorizou. Tente de novo."));
       }
     });
-    cliente.requestAccessToken();
+    cliente.requestAccessToken({ prompt: "", hint: "cmaia.julio@gmail.com" });
   });
 }
 async function chamarGoogle(url, opcoes) {
