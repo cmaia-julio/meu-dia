@@ -20,7 +20,7 @@ const MESES_GUIA = ["janeiro","fevereiro","março","abril","maio","junho","julho
 function guiaDoMes() {
   return MESES_GUIA[new Date().getMonth()];
 }
-const CHAVE = "meu-dia-julio-v1";
+const CHAVE = "meu-dia-julio-v2"; // 28/12/2026: finanças zeradas a pedido do Júlio
 
 const MATERIAS = {
   0: "Descanso",
