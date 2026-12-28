@@ -172,3 +172,5 @@ table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
 .editor summary { cursor: pointer; font-weight: 700; color: #14532d; padding: 8px 0; }
 .editor-campo { display: block; margin: 8px 0; font-weight: 600; }
 .editor-campo input, .editor-campo select { display: block; width: 100%; padding: 10px; margin-top: 4px; font-size: 1rem; }
+
+.adiar { margin-left: 6px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--verde); background: transparent; color: var(--verde); font-size: 0.95em; cursor: pointer; }

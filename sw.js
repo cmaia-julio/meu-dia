@@ -1,7 +1,7 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
    Não guarda dados do Google: sincronização só com internet e com o seu toque. */
-const CACHE = "meu-dia-julio-v26";
+const CACHE = "meu-dia-julio-v27";
 const ARQUIVOS = [
   "./",
   "./index.html",

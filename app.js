@@ -136,6 +136,8 @@ function enfileirar(item) {
     if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
     if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
     if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque") return i.tipo;
+    if (i.tipo === "tarefa-adiar") return "tarefa-adiar|" + i.tarefaId;
+    if (i.tipo === "compromisso-adiar") return "compromisso-adiar|" + i.compromissoId;
     return null;
   };
   const minha = chave(item);
@@ -198,6 +200,39 @@ function desenharFila() {
 function ordenarFeitasPorBaixo(lista) {
   return lista.slice().sort(function (a, b) { return (a.feita ? 1 : 0) - (b.feita ? 1 : 0); });
 }
+function pedirNovaData(rotulo, dataAtual) {
+  const resposta = prompt(rotulo + "\nNova data (dia/mês/ano):", dataBR(dataAtual || hojeISO()));
+  if (resposta === null) return null;
+  const m = resposta.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) { alert("Não entendi a data. Escreva assim: 29/12/2026"); return null; }
+  return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+}
+function botaoAdiarTarefa(t) {
+  const b = document.createElement("button");
+  b.className = "adiar"; b.textContent = "Adiar";
+  b.setAttribute("aria-label", "Adiar tarefa: " + t.texto);
+  b.addEventListener("click", function () {
+    const nova = pedirNovaData("Adiar a tarefa “" + t.texto + "” para quando?", t.data);
+    if (!nova) return;
+    t.data = nova;
+    salvar(); desenharTarefas(); desenharPrazos(); desenharCompromissos();
+    enfileirar({ tipo: "tarefa-adiar", tarefaId: t.id, texto: t.texto, data: nova, googleId: t.googleId || null });
+  });
+  return b;
+}
+function botaoAdiarCompromisso(c) {
+  const b = document.createElement("button");
+  b.className = "adiar"; b.textContent = "Adiar";
+  b.setAttribute("aria-label", "Adiar compromisso: " + c.texto);
+  b.addEventListener("click", function () {
+    const nova = pedirNovaData("Adiar o compromisso “" + c.texto + "” (" + c.hora + ") para quando?", c.data);
+    if (!nova) return;
+    c.data = nova;
+    salvar(); desenharCompromissos();
+    enfileirar({ tipo: "compromisso-adiar", compromissoId: c.id, texto: c.texto, data: nova, hora: c.hora, googleId: c.googleId || null });
+  });
+  return b;
+}
 function desenharCompromissos() {
   const ul = document.getElementById("lista-compromissos");
   const hoje = hojeISO();
@@ -210,7 +245,8 @@ function desenharCompromissos() {
   }
   deHoje.forEach(function (c) {
     const li = document.createElement("li");
-    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)");
+    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)") + " ";
+    li.appendChild(botaoAdiarCompromisso(c));
     ul.appendChild(li);
   });
   desenharProximos();
@@ -222,10 +258,10 @@ function desenharProximos() {
   const itens = [];
   estado.compromissos
     .filter(c => c.data > hoje)
-    .forEach(c => itens.push({ data: c.data, texto: c.hora + " — " + c.texto }));
+    .forEach(c => itens.push({ data: c.data, texto: c.hora + " — " + c.texto, compromisso: c }));
   estado.tarefas
     .filter(t => !t.feita && t.data && t.data > hoje && !t.exemplo)
-    .forEach(t => itens.push({ data: t.data, texto: t.texto + " (tarefa)" }));
+    .forEach(t => itens.push({ data: t.data, texto: t.texto + " (tarefa)", tarefa: t }));
   itens.sort((a, b) => a.data.localeCompare(b.data) || a.texto.localeCompare(b.texto));
   ul.innerHTML = "";
   if (!itens.length) {
@@ -241,7 +277,9 @@ function desenharProximos() {
       ul.appendChild(cab);
     }
     const li = document.createElement("li");
-    li.textContent = item.texto;
+    li.textContent = item.texto + " ";
+    if (item.compromisso) li.appendChild(botaoAdiarCompromisso(item.compromisso));
+    if (item.tarefa) li.appendChild(botaoAdiarTarefa(item.tarefa));
     ul.appendChild(li);
   });
 }
@@ -285,7 +323,7 @@ function cartaoTarefa(t) {
     estado.tarefas = estado.tarefas.filter(x => x.id !== t.id);
     salvar(); desenharTarefas(); desenharPrazos();
   });
-  linha.append(check, span, apagar);
+  linha.append(check, span, botaoAdiarTarefa(t), apagar);
   cartao.appendChild(linha);
 
   const ul = document.createElement("ul");
@@ -1204,6 +1242,35 @@ async function sincronizar() {
                 body: JSON.stringify({ status: item.feita ? "completed" : "needsAction" }) });
           }
           // sem googleId (nunca sincronizou), a marcação fica só no aparelho — ver README
+        } else if (item.tipo === "tarefa-adiar") {
+          let googleId = item.googleId;
+          if (!googleId) {
+            const local = estado.tarefas.find(t => t.id === item.tarefaId);
+            googleId = local && local.googleId;
+          }
+          if (googleId) {
+            const listaId = await pegarListaTarefas();
+            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ due: item.data + "T00:00:00.000Z" }) });
+          }
+        } else if (item.tipo === "compromisso-adiar") {
+          let googleId = item.googleId;
+          if (!googleId) {
+            const local = estado.compromissos.find(c => c.id === item.compromissoId);
+            googleId = local && local.googleId;
+          }
+          if (googleId) {
+            const inicio = new Date(item.data + "T" + item.hora + ":00");
+            const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
+            await chamarGoogle(
+              "https://www.googleapis.com/calendar/v3/calendars/primary/events/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                  end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
+                }) });
+          }
         } else if (item.tipo === "compromisso-novo") {
           const inicio = new Date(item.data + "T" + item.hora + ":00");
           const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
