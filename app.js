@@ -20,44 +20,44 @@ const CHAVE = "meu-dia-julio-v1";
 
 const MATERIAS = {
   0: "Descanso",
-  1: "Formação Geral Docente",
-  2: "Língua Portuguesa e Gramática",
-  3: "Linguística e Análise do Discurso",
-  4: "Literatura e Teoria Literária",
-  5: "Ensino de Letras e Discursiva",
-  6: "Concursos Gerais Extra-PND"
+  1: "Conhecimentos Pedagógicos e Didática",
+  2: "Linguística e Análise Textual",
+  3: "Legislação Educacional",
+  4: "Gramática Normativa e Análise Linguística",
+  5: "Literatura Brasileira e Metodologia do Ensino",
+  6: "Discursiva / Redação e Revisão"
 };
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 const INDICACOES = {
-  0: ["Descanso. Sem estudo programado, sem reposição."],
+  0: ["Descanso / lazer. Mini-simulado só a cada 15 dias, se você quiser."],
   1: [
     "Segunda é só Formação Geral: BNCC, PND e LDB. Nada além disso.",
-    "Um de cada vez, leitura lenta, síntese com as suas palavras. Sem cobrança: o que couber nas 1h30 é o que vale."
+    "Tendências pedagógicas, teorias da aprendizagem, avaliação formativa, metodologias ativas.",
+    "Questões de Didática / Formação Geral Docente. Sem cobrança: o que couber nas 1h30 é o que vale."
   ],
   2: [
-    "Interpretação e inferências; gêneros e tipologia textual; coesão e coerência.",
-    "Morfologia e sintaxe a serviço do sentido; concordância, regência e crase; pontuação e reescrita.",
-    "Fonética, ortografia e acentuação — os casos que mais caem."
+    "Coesão, coerência, gêneros e tipos textuais.",
+    "Variação linguística e intertextualidade.",
+    "Questões de leitura, interpretação e ensino de língua."
   ],
   3: [
-    "Saussure: língua x fala, signo; linguagem como interação (a concepção da BNCC).",
-    "Variação linguística e preconceito linguístico (Bagno): adequação, não certo/errado.",
-    "Bakhtin: dialogismo, polifonia, gêneros do discurso; letramentos e multiletramentos (Soares)."
+    "Constituição Federal, LDB, ECA, PNE.",
+    "BNCC, com foco nas competências de Linguagens.",
+    "Questões de legislação, foco em lei seca."
   ],
   4: [
-    "Teoria: eu lírico, narrador, figuras de linguagem pelo efeito.",
-    "Realismo, Naturalismo (O Cortiço) e Modernismo; Romantismo com texto na mão.",
-    "Contemporânea e letramento literário (Cosson); portuguesa, afro-brasileira e indígena (Evaristo, Munduruku)."
+    "Morfossintaxe, concordância, regência e crase.",
+    "Pontuação, ortografia e acentuação.",
+    "Questões da banca alvo (FGV, FCC, Quadrix)."
   ],
   5: [
-    "Os 4 eixos da BNCC em aula; gramática a partir do texto e de volta ao texto.",
-    "Sequência didática (Dolz): situação, produção inicial, módulos, produção final.",
-    "Discursiva PND: tese clara, dois argumentos com repertório, conclusão com proposta — um tema por semana, cronometrado."
+    "Movimentos literários, autores canônicos e contemporâneos.",
+    "Letramento literário e metodologia do ensino.",
+    "Questões mistas: específica de Letras + pedagógica."
   ],
   6: [
-    "ECA e DCNs; tendências pedagógicas e PPP (Saviani).",
-    "Legislação de PE/Recife e estatuto do magistério quando sair edital.",
-    "Raciocínio lógico e informática; prova didática e organização de títulos/Lattes."
+    "Treino de 1 questão discursiva: ensino de língua/literatura e prática docente.",
+    "Revisão geral da semana: resumos, mapas mentais e caderno de erros."
   ]
 };
 
