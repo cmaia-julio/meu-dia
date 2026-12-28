@@ -129,6 +129,13 @@ function migrarEstado() {
 migrarEstado();
 function salvar() { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
 function enfileirar(item) {
+  if (item.tipo === "dose") {
+    const jaTem = estado.fila.some(function (i) {
+      return i.tipo === "dose" && i.data === item.data &&
+        i.medicacao === item.medicacao && i.horarioPrevisto === item.horarioPrevisto;
+    });
+    if (jaTem) return;
+  }
   estado.fila.push(Object.assign({ id: novoId(), criadoEm: new Date().toISOString() }, item));
   salvar(); desenharFila();
 }
