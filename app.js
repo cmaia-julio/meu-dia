@@ -906,14 +906,16 @@ async function sincronizar() {
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
             [dataBR(item.data), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
-          const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ title: item.titulo + " — " + dataBR(item.data) })
-          });
-          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + doc.documentId + ":batchUpdate", {
+          // Todas as notas vão para o documento ANOTAÇÕES dele no Google Docs.
+          const docId = "11e3aSi4eotCWEyAGGt1OT4DLGhAt5O13tk7NAA0jIRQ";
+          const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId, {});
+          const conteudo = (doc.body && doc.body.content) || [];
+          const fim = conteudo.length ? (conteudo[conteudo.length - 1].endIndex || 2) : 2;
+          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
             method: "POST", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ requests: [{ insertText: {
-              location: { index: 1 }, text: item.texto + "\n"
+              location: { index: Math.max(1, fim - 1) },
+              text: "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n"
             } }] })
           });
           const local = (estado.notas || []).find(n => n.id === item.notaId);
@@ -1139,6 +1141,19 @@ async function sincronizar() {
       estado.compromissos = outrosDias.concat(vindos, locaisHoje);
     } catch (e) { /* mantém o que está no aparelho */ }
 
+    // Documento ANOTAÇÕES: traz o texto para mostrar no botão Anotações
+    try {
+      const doc = await chamarGoogle(
+        "https://docs.googleapis.com/v1/documents/11e3aSi4eotCWEyAGGt1OT4DLGhAt5O13tk7NAA0jIRQ", {});
+      let texto = "";
+      ((doc.body && doc.body.content) || []).forEach(function (bloco) {
+        ((bloco.paragraph && bloco.paragraph.elements) || []).forEach(function (el) {
+          if (el.textRun && el.textRun.content) texto += el.textRun.content;
+        });
+      });
+      estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
+    } catch (e) { /* mantém o que está no aparelho */ }
+
     salvar(); desenharTudo();
     status.textContent = estado.fila.length === 0
       ? "Sincronizado. As planilhas continuam sendo as principais."
@@ -1165,6 +1180,8 @@ function desenharTudo() {
 
 /* ---------- Notas (Google Docs) ---------- */
 function desenharNotas() {
+  const doc = document.getElementById("anotacoes-doc");
+  if (doc && estado.anotacoesDoc) doc.textContent = estado.anotacoesDoc;
   const ul = document.getElementById("lista-notas");
   if (!ul) return;
   ul.innerHTML = "";
