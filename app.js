@@ -1315,11 +1315,13 @@ async function sincronizar() {
   }
 }
 document.getElementById("btn-sincronizar-topo").addEventListener("click", function () {
-  document.getElementById("btn-sincronizar").click();
+  const b = document.getElementById("btn-sincronizar-topo");
+  b.textContent = "⟳ Sincronizando…";
+  sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
 });
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
 window.addEventListener("online", function () { if (estado.config.clientId) sincronizar(); });
-setTimeout(function () { if (navigator.onLine && estado.config.clientId) sincronizar(); }, 1500);
+setTimeout(function () { if (navigator.onLine && estado.config.clientId && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 120000)) sincronizar(); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
