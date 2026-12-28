@@ -785,6 +785,21 @@ function desenharFinancas() {
     '<p class="resumo-valor' + (geral < 0 ? ' negativo' : '') + '">' + reais(geral) + '</p>' +
     faturaTxt + chequeTxt;
   caixa.appendChild(resumoTopo);
+  const ultimos = document.createElement("div");
+  ultimos.className = "ultimos-topo";
+  function blocoUltimos(titulo, itens, comBanco) {
+    if (!itens || !itens.length) return "";
+    let html = '<p class="ultimos-titulo">' + titulo + '</p>';
+    itens.forEach(function (l) {
+      html += '<div class="resumo-linha"><span>' + l.data + ' — ' +
+        (comBanco && l.banco ? l.banco + ' · ' : '') + l.historico + '</span>' +
+        '<strong' + (l.valor < 0 ? ' class="negativo"' : '') + '>' + reais(l.valor) + '</strong></div>';
+    });
+    return html;
+  }
+  ultimos.innerHTML = blocoUltimos("Últimos lançamentos", estado.ultimosExtrato, true) +
+    blocoUltimos("Últimos do cartão de crédito", estado.ultimosCartao, false);
+  if (ultimos.innerHTML) caixa.appendChild(ultimos);
   bancosAtuais().forEach(function (banco) {
     const div = document.createElement("div");
     div.className = "saldo " + classeBanco(banco);
@@ -1392,6 +1407,10 @@ async function sincronizar() {
         }
       });
       estado.saldosPlanilha = s;
+      estado.ultimosExtrato = (r.values || []).slice(5)
+        .filter(function (l) { return l[0] && l[2]; })
+        .slice(-8).reverse()
+        .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
       const cab = (r.values || [])[2] || [];
       estado.chequePlanilha = {
         usado: valorPlanilha(cab[4]),
@@ -1410,6 +1429,10 @@ async function sincronizar() {
         fatura: fatura,
         limite: valorPlanilha(linhas[2] && linhas[2][0])
       };
+      estado.ultimosCartao = linhas.slice(4)
+        .filter(function (l) { return l[0] && l[1]; })
+        .slice(-8).reverse()
+        .map(function (l) { return { data: l[0], historico: l[1], valor: valorPlanilha(l[2]) }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias
@@ -1451,6 +1474,24 @@ async function sincronizar() {
     status.textContent = "Parte principal sincronizada. Trazendo o resto…";
     for (const passo of [
     // Onde parei: leituras registradas (só leitura)
+    // Diário: doses de hoje da planilha — o que foi registrado no chat aparece aqui
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.diario, "Registro de Medicação!A:G");
+      const hojeBR = dataBR(hojeISO());
+      const hoje = hojeISO();
+      if (!estado.doses[hoje]) estado.doses[hoje] = {};
+      (r.values || []).forEach(function (linha) {
+        if ((linha[1] || "").trim() !== hojeBR) return;
+        const nome = (linha[2] || "").trim().toLowerCase();
+        const previsto = (linha[3] || "").trim();
+        const registrado = (linha[4] || "").trim();
+        if (!nome || !previsto || !registrado) return;
+        const med = estado.medicacoes.find(function (m) { return m.nome.toLowerCase() === nome; });
+        const chave = (med ? med.id : nome) + "|" + previsto;
+        if (!estado.doses[hoje][chave]) estado.doses[hoje][chave] = registrado;
+      });
+    } catch (e) { falhas.push(e.message); } })()
+,
     (async function () { try {
       const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
       const linhas = (r.values || []).filter(l => l[0] && /\d{2}\/\d{2}\/\d{4}/.test(l[0]));

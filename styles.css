@@ -232,3 +232,12 @@ input:focus, select:focus, textarea:focus { outline: 3px solid #86efac; border-c
 table.tabela th { background: linear-gradient(135deg, #166534, #14532d); border: none; }
 table.tabela td { border: none; border-bottom: 1px solid #e5e7eb; }
 .adiar { padding: 8px 16px; font-weight: 700; }
+
+/* Últimos lançamentos no topo das Finanças + Diário bonito (28/12/2026) */
+.ultimos-topo { grid-column: 1 / -1; background: #fff; border-radius: 18px;
+  padding: 16px 20px; box-shadow: 0 4px 16px rgba(0,0,0,.07); }
+.ultimos-titulo { margin: 6px 0 2px; font-weight: 800; color: var(--verde); font-size: 19px; }
+.ultimos-topo .resumo-linha { border-top: 1px dashed var(--borda); font-size: 17px; }
+.ultimos-topo .resumo-linha strong { font-size: 18px; }
+.ultimos-topo .resumo-linha strong.negativo { color: var(--vermelho); }
+.dose { display: block; width: 100%; }
