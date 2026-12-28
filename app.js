@@ -1219,55 +1219,66 @@ async function sincronizar() {
     }
     estado.fila = restantes;
 
-    // 2) Trazer o que está nas fontes principais
-    // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
-    try {
-      const r = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
-      const linhas = (r.values || []).filter(l => l[1]);
-      if (linhas.length) {
-        estado.postagens = linhas.map(l => ({
-          id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
-          status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
-        }));
+    // 2) Trazer das fontes: primeiro o rápido (calendário, tarefas, finanças, postagens),
+    // em paralelo; o resto vem depois, sem travar a tela.
+    await Promise.all([
+    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
+    (async function () { try {
+      const listaId = await pegarListaTarefas();
+      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
+      const itens = r.items || [];
+      if (itens.length) {
+        const maes = itens.filter(t => !t.parent);
+        const vindas = maes.map(function (t) {
+          const anterior = estado.tarefas.find(x => x.googleId === t.id);
+          return {
+            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
+            feita: t.status === "completed",
+            data: t.due ? t.due.slice(0, 10) : hojeISO(),
+            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
+              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
+              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
+                       texto: x.title, feita: x.status === "completed" };
+            })
+          };
+        });
+        // tarefas locais ainda sem googleId (offline, na fila) não somem
+        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
+        estado.tarefas = vindas.concat(locais);
       }
-    } catch (e) { falhas.push(e.message); }
-
-    // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
-    try {
-      const r = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:E");
-      const temas = (r.values || [])
-        .map(function (l) { return (l[0] || "").trim(); })
-        .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
-      estado.caixaEntrada = temas; // última versão manda, mesmo vazia
-    } catch (e) { falhas.push(e.message); }
-
-    // Onde parei: leituras registradas (só leitura)
-    try {
-      const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
-      const linhas = (r.values || []).filter(l => l[0] && /\d{2}\/\d{2}\/\d{4}/.test(l[0]));
-      if (linhas.length) estado.ondeParei = linhas.map(l => ({
-        data: l[0], historico: l[1] || "", inicio: l[2] || "", fim: l[3] || "",
-        minutos: l[4] || "", referencia: l[5] || "", obs: l[6] || ""
-      }));
-    } catch (e) { falhas.push(e.message); }
-
-    // Pedagógico: 4 guias, só leitura
-    try {
-      const guias = [["Atividades","atividades"],["Planejamentos","planejamentos"],
-                     ["Planos de Aula","planos"],["Organizações de Aula","organizacoes"]];
-      const ped = {};
-      for (const [guia, chave] of guias) {
-        const r = await lerPlanilha(FONTES.pedagogico, guia + "!A:Z");
-        const vals = (r.values || []).filter(l => l.some(c => String(c).trim()));
-        ped[chave] = vals.slice(0, 60);
-      }
-      estado.pedagogico = ped;
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
+    (async function () { try {
+      const hoje = hojeISO();
+      const inicio = new Date(hoje + "T00:00:00");
+      const fim = new Date(inicio.getTime() + 31 * 24 * 60 * 60 * 1000);
+      const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
+        "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
+        "&timeMax=" + encodeURIComponent(fim.toISOString()) +
+        "&singleEvents=true&orderBy=startTime";
+      const r = await chamarGoogle(url);
+      const vindos = (r.items || []).map(function (ev) {
+        const diaTodo = ev.start && ev.start.date && !ev.start.dateTime;
+        const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
+        const d = quando && !diaTodo ? new Date(quando) : null;
+        return {
+          id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
+          data: diaTodo ? ev.start.date
+            : d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
+          hora: d
+            ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+            : "dia todo"
+        };
+      });
+      const locais = estado.compromissos.filter(c => !c.googleId);
+      estado.compromissos = vindos.concat(locais);
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
-    try {
+    (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
@@ -1293,10 +1304,10 @@ async function sincronizar() {
         limite: valorPlanilha(cab[5]),
         sobrou: valorPlanilha(cab[6])
       };
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO
-    try {
+    (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C");
       const linhas = r.values || [];
       let fatura = 0;
@@ -1305,10 +1316,10 @@ async function sincronizar() {
         fatura: fatura,
         limite: valorPlanilha(linhas[2] && linhas[2][0])
       };
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Planejamento e Transferências: só leitura, direto das guias
-    try {
+    (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "PLANEJAMENTO!A:F");
       const linhas = r.values || [];
       const totais = linhas[2] || [];
@@ -1320,8 +1331,56 @@ async function sincronizar() {
           .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
           .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; })
       };
-    } catch (e) { falhas.push(e.message); }
-    try {
+    } catch (e) { falhas.push(e.message); } })(),
+    // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+      const linhas = (r.values || []).filter(l => l[1]);
+      if (linhas.length) {
+        estado.postagens = linhas.map(l => ({
+          id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
+          status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
+        }));
+      }
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:E");
+      const temas = (r.values || [])
+        .map(function (l) { return (l[0] || "").trim(); })
+        .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
+      estado.caixaEntrada = temas; // última versão manda, mesmo vazia
+    } catch (e) { falhas.push(e.message); } })()
+,
+    ]);
+    salvar(); desenharTudo();
+    status.textContent = "Parte principal sincronizada. Trazendo o resto…";
+    await Promise.all([
+    // Onde parei: leituras registradas (só leitura)
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
+      const linhas = (r.values || []).filter(l => l[0] && /\d{2}\/\d{2}\/\d{4}/.test(l[0]));
+      if (linhas.length) estado.ondeParei = linhas.map(l => ({
+        data: l[0], historico: l[1] || "", inicio: l[2] || "", fim: l[3] || "",
+        minutos: l[4] || "", referencia: l[5] || "", obs: l[6] || ""
+      }));
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Pedagógico: 4 guias, só leitura
+    (async function () { try {
+      const guias = [["Atividades","atividades"],["Planejamentos","planejamentos"],
+                     ["Planos de Aula","planos"],["Organizações de Aula","organizacoes"]];
+      const ped = {};
+      for (const [guia, chave] of guias) {
+        const r = await lerPlanilha(FONTES.pedagogico, guia + "!A:Z");
+        const vals = (r.values || []).filter(l => l.some(c => String(c).trim()));
+        ped[chave] = vals.slice(0, 60);
+      }
+      estado.pedagogico = ped;
+    } catch (e) { falhas.push(e.message); } })()
+,
+    (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "TRANSFERÊNCIAS!A:D");
       const linhas = r.values || [];
       estado.transferenciasPlanilha = {
@@ -1336,63 +1395,10 @@ async function sincronizar() {
             return { rota: l[1], historico: l[2] || "", valor: valorPlanilha(l[3]) };
           })
       };
-    } catch (e) { falhas.push(e.message); }
-
-    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
-    try {
-      const listaId = await pegarListaTarefas();
-      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
-      const itens = r.items || [];
-      if (itens.length) {
-        const maes = itens.filter(t => !t.parent);
-        const vindas = maes.map(function (t) {
-          const anterior = estado.tarefas.find(x => x.googleId === t.id);
-          return {
-            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
-            feita: t.status === "completed",
-            data: t.due ? t.due.slice(0, 10) : hojeISO(),
-            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
-              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
-              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
-                       texto: x.title, feita: x.status === "completed" };
-            })
-          };
-        });
-        // tarefas locais ainda sem googleId (offline, na fila) não somem
-        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
-        estado.tarefas = vindas.concat(locais);
-      }
-    } catch (e) { falhas.push(e.message); }
-
-    // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
-    try {
-      const hoje = hojeISO();
-      const inicio = new Date(hoje + "T00:00:00");
-      const fim = new Date(inicio.getTime() + 31 * 24 * 60 * 60 * 1000);
-      const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
-        "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
-        "&timeMax=" + encodeURIComponent(fim.toISOString()) +
-        "&singleEvents=true&orderBy=startTime";
-      const r = await chamarGoogle(url);
-      const vindos = (r.items || []).map(function (ev) {
-        const diaTodo = ev.start && ev.start.date && !ev.start.dateTime;
-        const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
-        const d = quando && !diaTodo ? new Date(quando) : null;
-        return {
-          id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
-          data: diaTodo ? ev.start.date
-            : d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
-          hora: d
-            ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
-            : "dia todo"
-        };
-      });
-      const locais = estado.compromissos.filter(c => !c.googleId);
-      estado.compromissos = vindos.concat(locais);
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
-    try {
+    (async function () { try {
       const doc = await chamarGoogle(
         "https://docs.googleapis.com/v1/documents/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0", {});
       let texto = "";
@@ -1402,10 +1408,10 @@ async function sincronizar() {
         });
       });
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
-    try {
+    (async function () { try {
       const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
       estado.solicitacoesPlanilha = (r.values || []).slice(4)
         .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
@@ -1414,10 +1420,10 @@ async function sincronizar() {
             tipo: linha[3] || "", resposta: linha[4] || "", resumo: linha[5] || "",
             respondida: linha[6] || "", dataResposta: linha[7] || "" };
         });
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Orçamentos: guia Orçamentos da planilha Orçamentos
-    try {
+    (async function () { try {
       const r = await lerPlanilha(FONTES.orcamentos, "Orçamentos!A:F");
       estado.orcamentosPlanilha = (r.values || []).slice(2)
         .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
@@ -1425,8 +1431,9 @@ async function sincronizar() {
           return { data: linha[0] || "", oque: linha[1] || "", onde: linha[2] || "",
             valor: valorPlanilha(linha[3]), status: linha[4] || "", obs: linha[5] || "" };
         });
-    } catch (e) { falhas.push(e.message); }
-
+    } catch (e) { falhas.push(e.message); } })()
+,
+    ]);
     estado.ultimaSync = new Date().toISOString();
     salvar(); desenharTudo();
     const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
