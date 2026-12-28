@@ -25,6 +25,7 @@
   <button data-tela="financas">Finanças</button>
   <button data-tela="notas">Notas</button>
   <button data-tela="solicitacoes">Minhas solicitações</button>
+  <button data-tela="orcamentos">Orçamentos</button>
 </nav>
 
 <main>
@@ -286,6 +287,41 @@
           <textarea id="sol-resumo" rows="3" placeholder="O que você solicitou"></textarea>
         </label>
         <button type="submit" class="grande">Guardar solicitação</button>
+      </form>
+    </div>
+  </section>
+
+  <!-- ORÇAMENTOS -->
+  <section id="tela-orcamentos" class="tela">
+    <h2>Orçamentos</h2>
+    <p class="ajuda">Sincroniza com a planilha Orçamentos. A planilha continua sendo a principal.</p>
+    <div class="cartao">
+      <div id="tabela-orcamentos"><p class="ajuda">Sincronize para ver seus orçamentos aqui.</p></div>
+    </div>
+    <div class="cartao">
+      <h3>Novo orçamento</h3>
+      <form id="form-orcamento">
+        <label>O que
+          <input id="orc-oque" type="text" placeholder="Ex.: conserto do celular" autocomplete="off">
+        </label>
+        <label>Onde
+          <input id="orc-onde" type="text" placeholder="Ex.: loja, nome da pessoa" autocomplete="off">
+        </label>
+        <label>Valor (R$)
+          <input id="orc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
+        </label>
+        <label>Status
+          <select id="orc-status">
+            <option>Aguardando</option>
+            <option>Aprovado</option>
+            <option>Recusado</option>
+            <option>Feito</option>
+          </select>
+        </label>
+        <label>Observação
+          <input id="orc-obs" type="text" placeholder="Ex.: prazo, garantia" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Guardar orçamento</button>
       </form>
     </div>
   </section>

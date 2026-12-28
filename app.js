@@ -10,7 +10,8 @@ const FONTES = {
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
   financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI",    // Finanças — simples
-  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js" // MINHAS SOLICITAÇÕES
+  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
+  orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0" // Orçamentos
 };
 const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
 const CHAVE = "meu-dia-julio-v1";
@@ -933,6 +934,9 @@ async function sincronizar() {
         } else if (item.tipo === "solicitacao") {
           await acrescentarLinha(FONTES.solicitacoes, "Solicitações!B:I",
             [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, "", item.resumo, "Não", ""]);
+        } else if (item.tipo === "orcamento") {
+          await acrescentarLinha(FONTES.orcamentos, "Orçamentos!A:F",
+            [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
         } else if (item.tipo === "limite-cartao") {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {
@@ -1179,6 +1183,17 @@ async function sincronizar() {
         });
     } catch (e) { /* mantém o que está no aparelho */ }
 
+    // Orçamentos: guia Orçamentos da planilha Orçamentos
+    try {
+      const r = await lerPlanilha(FONTES.orcamentos, "Orçamentos!A:F");
+      estado.orcamentosPlanilha = (r.values || []).slice(2)
+        .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
+        .map(function (linha) {
+          return { data: linha[0] || "", oque: linha[1] || "", onde: linha[2] || "",
+            valor: valorPlanilha(linha[3]), status: linha[4] || "", obs: linha[5] || "" };
+        });
+    } catch (e) { /* mantém o que está no aparelho */ }
+
     salvar(); desenharTudo();
     status.textContent = estado.fila.length === 0
       ? "Sincronizado. As planilhas continuam sendo as principais."
@@ -1229,6 +1244,46 @@ document.getElementById("form-solicitacao").addEventListener("submit", function 
   salvar(); desenharFila();
   alert("Guardado. Vai para a planilha MINHAS SOLICITAÇÕES na próxima sincronização.");
 });
+function desenharOrcamentos() {
+  const caixa = document.getElementById("tabela-orcamentos");
+  if (!caixa || !estado.orcamentosPlanilha) return;
+  caixa.innerHTML = "";
+  if (estado.orcamentosPlanilha.length === 0) {
+    caixa.innerHTML = '<p class="ajuda">Nenhum orçamento na planilha ainda.</p>';
+    return;
+  }
+  const tabela = document.createElement("table");
+  tabela.className = "tabela";
+  const cab = document.createElement("tr");
+  ["Data", "O que", "Onde", "Valor", "Status"].forEach(function (titulo) {
+    const th = document.createElement("th"); th.textContent = titulo; cab.appendChild(th);
+  });
+  tabela.appendChild(cab);
+  estado.orcamentosPlanilha.forEach(function (orc) {
+    const tr = document.createElement("tr");
+    [orc.data, orc.oque, orc.onde, reais(orc.valor), orc.status].forEach(function (valor) {
+      const td = document.createElement("td"); td.textContent = valor || ""; tr.appendChild(td);
+    });
+    tabela.appendChild(tr);
+  });
+  caixa.appendChild(tabela);
+}
+document.getElementById("form-orcamento").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const oque = document.getElementById("orc-oque").value.trim();
+  const valor = parseFloat(document.getElementById("orc-valor").value.replace(",", "."));
+  if (!oque) { alert("Escreva o que é o orçamento."); return; }
+  enfileirar({ tipo: "orcamento", data: hojeISO(), oque: oque,
+    onde: document.getElementById("orc-onde").value.trim(),
+    valor: isNaN(valor) ? 0 : valor,
+    status: document.getElementById("orc-status").value,
+    obs: document.getElementById("orc-obs").value.trim() });
+  ["orc-oque", "orc-onde", "orc-valor", "orc-obs"].forEach(function (id) {
+    document.getElementById(id).value = "";
+  });
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha Orçamentos na próxima sincronização.");
+});
 function desenharTudo() {
   desenharCabecalho();
   desenharCompromissos();
@@ -1240,6 +1295,7 @@ function desenharTudo() {
   desenharFinancas();
   desenharNotas();
   desenharSolicitacoes();
+  desenharOrcamentos();
   desenharFila();
 }
 
