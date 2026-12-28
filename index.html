@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=7">
+<link rel="stylesheet" href="styles.css?v=10">
 </head>
 <body>
 <header>
@@ -27,6 +27,7 @@
   <button data-tela="notas">Notas</button>
   <button data-tela="solicitacoes">Minhas solicitações</button>
   <button data-tela="orcamentos">Orçamentos</button>
+  <button data-tela="pedagogico">Pedagógico</button>
   <button id="btn-sincronizar-topo" class="sincronizar-topo">⟳ Sincronizar</button>
 </nav>
 
@@ -66,7 +67,7 @@
       <p class="ajuda">Compromissos do Google Agenda e tarefas do Google Tarefas dos próximos 30 dias, em ordem de data.</p>
       <ul id="lista-proximos" class="lista simples"></ul>
     </div>
-    <p class="fonte">Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
+    <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
   </section>
 
   <!-- PRAZOS -->
@@ -74,7 +75,7 @@
     <h2>Prazos</h2>
     <p class="ajuda">Tarefas com data, em ordem. As vencidas aparecem em destaque. Você pode marcar aqui mesmo.</p>
     <div id="lista-prazos"></div>
-    <p class="fonte">Fonte quando sincronizar: Google Tarefas, lista “Minhas tarefas”.</p>
+    <p class="fonte"><a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fonte quando sincronizar: Google Tarefas, lista “Minhas tarefas”.</p>
   </section>
 
   <!-- TRILHA -->
@@ -99,7 +100,12 @@
       <p class="ajuda">Três blocos de 30 minutos, com 5 minutos de pausa entre eles.</p>
       <div id="blocos"></div>
     </div>
-    <p class="fonte">Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
+    <div class="cartao">
+      <h3>Onde parei — leitura</h3>
+      <p class="ajuda">Da planilha ONDE PAREI: suas leituras registradas, a mais recente primeiro.</p>
+      <ul id="lista-onde-parei" class="lista simples"></ul>
+    </div>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8/edit" target="_blank" rel="noopener">Abrir planilha de estudos</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k/edit" target="_blank" rel="noopener">Abrir ONDE PAREI</a><br>Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
   </section>
 
   <!-- POSTAGENS -->
@@ -111,9 +117,15 @@
     <h3>Postados</h3>
     <ul id="lista-postados" class="lista"></ul>
     <h3>Caixa de entrada</h3>
-    <p class="ajuda">Ideias sem data, guardadas na planilha. Aqui é só para olhar.</p>
+    <p class="ajuda">Ideias sem data, guardadas na planilha. Sem compromisso: só entra na programação quando você decidir.</p>
+    <form id="form-caixa">
+      <label>Nova ideia
+        <input id="novo-tema-caixa" type="text" placeholder="Ex.: aprofundar o cavalo que falava inglês" autocomplete="off">
+      </label>
+      <button type="submit" class="grande">Guardar na caixa de entrada</button>
+    </form>
     <ul id="lista-caixa-entrada" class="lista"></ul>
-    <p class="fonte">Fonte quando sincronizar: planilha POSTAGENS (só leitura aqui; quem manda é a planilha).</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q/edit" target="_blank" rel="noopener">Abrir planilha POSTAGENS</a> · <a class="link-fonte" href="https://www.instagram.com/cmaia.letras/" target="_blank" rel="noopener">Abrir @cmaia.letras</a><br>Fonte quando sincronizar: planilha POSTAGENS (só leitura aqui; quem manda é a planilha).</p>
   </section>
 
   <!-- DIÁRIO -->
@@ -143,7 +155,7 @@
       </form>
       <ul id="lista-sintomas" class="lista simples"></ul>
     </div>
-    <p class="fonte">Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir Diário de sintomas</a><br>Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
   </section>
 
   <!-- FINANÇAS -->
@@ -237,12 +249,13 @@
       <h3>Últimos lançamentos</h3>
       <ul id="lista-lancamentos" class="lista simples"></ul>
     </div>
-    <p class="fonte">Fonte quando sincronizar: planilha Finanças — simples.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI/edit" target="_blank" rel="noopener">Abrir Finanças — simples</a><br>Fonte quando sincronizar: planilha Finanças — simples.</p>
   </section>
 
   <!-- NOTAS -->
   <section id="tela-notas" class="tela">
     <h2>Notas</h2>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/document/d/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0/edit" target="_blank" rel="noopener">Abrir documento NOTAS</a></p>
     <p class="ajuda">Escreva aqui, mesmo sem internet. Na sincronização, a nota entra no seu documento NOTAS do Google Docs, com a data. O que você escrever lá também aparece aqui ao sincronizar.</p>
     <div class="cartao">
       <form id="form-nota">
@@ -268,6 +281,7 @@
   <!-- MINHAS SOLICITAÇÕES -->
   <section id="tela-solicitacoes" class="tela">
     <h2>Minhas solicitações</h2>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js/edit" target="_blank" rel="noopener">Abrir MINHAS SOLICITAÇÕES</a></p>
     <p class="ajuda">Sincroniza com a planilha MINHAS SOLICITAÇÕES, guia Solicitações. A planilha continua sendo a principal.</p>
     <div class="cartao">
       <div id="tabela-solicitacoes"><p class="ajuda">Sincronize para ver suas solicitações aqui.</p></div>
@@ -301,6 +315,7 @@
   <!-- ORÇAMENTOS -->
   <section id="tela-orcamentos" class="tela">
     <h2>Orçamentos</h2>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0/edit" target="_blank" rel="noopener">Abrir Orçamentos</a></p>
     <p class="ajuda">Sincroniza com a planilha Orçamentos. A planilha continua sendo a principal.</p>
     <div class="cartao">
       <div id="tabela-orcamentos"><p class="ajuda">Sincronize para ver seus orçamentos aqui.</p></div>
@@ -354,6 +369,16 @@
       </form>
     </details>
   </section>
+  <!-- PEDAGÓGICO -->
+  <section id="tela-pedagogico" class="tela">
+    <h2>Pedagógico</h2>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA/edit" target="_blank" rel="noopener">Abrir planilha Pedagógico</a></p>
+    <p class="ajuda">Da planilha Pedagógico, só para olhar rápido aqui. Quem manda é a planilha.</p>
+    <div class="cartao"><h3>Atividades</h3><ul id="ped-atividades" class="lista"></ul></div>
+    <div class="cartao"><h3>Planejamentos</h3><ul id="ped-planejamentos" class="lista"></ul></div>
+    <div class="cartao"><h3>Planos de Aula</h3><ul id="ped-planos" class="lista"></ul></div>
+    <div class="cartao"><h3>Organização da Aula</h3><ul id="ped-organizacoes" class="lista"></ul></div>
+  </section>
 </main>
 
 <footer>
@@ -361,6 +386,6 @@
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=7"></script>
+<script src="app.js?v=10"></script>
 </body>
 </html>

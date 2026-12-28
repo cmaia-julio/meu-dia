@@ -11,7 +11,9 @@ const FONTES = {
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
   financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI",    // Finanças — simples
   solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
-  orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0" // Orçamentos
+  orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
+  ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
+  pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
 };
 const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
 const CHAVE = "meu-dia-julio-v1";
@@ -103,6 +105,7 @@ function estadoInicial() {
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     bancos: ["ITAÚ", "INTER", "PICPAY"], // bancos do app; ele inclui/exclui em Finanças
     chequePlanilha: null,  // {limite, usado, sobrou} do EXTRATO
+    ondeParei: [], pedagogico: null,
     fila: [],              // lançamentos esperando sincronizar
     config: { clientId: "" }
   };
@@ -423,13 +426,32 @@ function desenharPostagens() {
   aPostar.innerHTML = ""; postados.innerHTML = "";
   let qtdA = 0, qtdP = 0;
   estado.postagens.forEach(function (p) {
+    const postado = String(p.status).toUpperCase().indexOf("POSTADO") === 0;
     const li = document.createElement("li");
-    const span = document.createElement("span");
-    span.className = "texto";
-    span.textContent = (p.data ? dataBR(p.data) + " — " : "") + p.titulo;
-    if (p.exemplo) span.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
-    li.appendChild(span);
-    if (String(p.status).toUpperCase().indexOf("POSTADO") === 0) { postados.appendChild(li); qtdP++; }
+    li.className = "cartao-item";
+    const topo = document.createElement("div");
+    topo.className = "cartao-topo";
+    const quando = document.createElement("strong");
+    const dataMostra = p.dataTexto || (p.data ? dataBR(p.data) : "");
+    quando.textContent = postado
+      ? "Postado em " + (dataMostra || "data não anotada")
+      : "Programado para " + (dataMostra || "sem data") + (p.hora ? " às " + p.hora : "");
+    const selo = document.createElement("span");
+    selo.className = "selo " + (postado ? "selo-ok" : "selo-espera");
+    selo.textContent = p.status || (postado ? "POSTADO" : "A POSTAR");
+    topo.append(quando, selo);
+    const titulo = document.createElement("div");
+    titulo.className = "cartao-titulo";
+    titulo.textContent = p.titulo;
+    if (p.exemplo) titulo.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
+    li.append(topo, titulo);
+    if (p.disciplina) {
+      const disc = document.createElement("div");
+      disc.className = "cartao-linha";
+      disc.textContent = "Disciplina: " + p.disciplina;
+      li.appendChild(disc);
+    }
+    if (postado) { postados.appendChild(li); qtdP++; }
     else { aPostar.appendChild(li); qtdA++; }
   });
   if (!qtdA) aPostar.innerHTML = '<li class="vazio">Nada a postar por aqui. Sincronize para trazer da planilha.</li>';
@@ -990,6 +1012,8 @@ async function sincronizar() {
         } else if (item.tipo === "orcamento") {
           await acrescentarLinha(FONTES.orcamentos, "Orçamentos!A:F",
             [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
+        } else if (item.tipo === "tema-caixa") {
+          await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
         } else if (item.tipo === "limite-cartao") {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {
@@ -1071,7 +1095,8 @@ async function sincronizar() {
       const linhas = (r.values || []).filter(l => l[1]);
       if (linhas.length) {
         estado.postagens = linhas.map(l => ({
-          id: novoId(), titulo: l[1], data: "", status: (l[3] || "").toUpperCase(), dataTexto: l[2] || ""
+          id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
+          status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
         }));
       }
     } catch (e) { /* mantém o que está no aparelho */ }
@@ -1083,6 +1108,29 @@ async function sincronizar() {
         .map(function (l) { return (l[0] || "").trim(); })
         .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
       if (temas.length) estado.caixaEntrada = temas;
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Onde parei: leituras registradas (só leitura)
+    try {
+      const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
+      const linhas = (r.values || []).filter(l => l[0] && /\d{2}\/\d{2}\/\d{4}/.test(l[0]));
+      if (linhas.length) estado.ondeParei = linhas.map(l => ({
+        data: l[0], historico: l[1] || "", inicio: l[2] || "", fim: l[3] || "",
+        minutos: l[4] || "", referencia: l[5] || "", obs: l[6] || ""
+      }));
+    } catch (e) { /* mantém o que está no aparelho */ }
+
+    // Pedagógico: 4 guias, só leitura
+    try {
+      const guias = [["Atividades","atividades"],["Planejamentos","planejamentos"],
+                     ["Planos de Aula","planos"],["Organizações de Aula","organizacoes"]];
+      const ped = {};
+      for (const [guia, chave] of guias) {
+        const r = await lerPlanilha(FONTES.pedagogico, guia + "!A:Z");
+        const vals = (r.values || []).filter(l => l.some(c => String(c).trim()));
+        ped[chave] = vals.slice(0, 60);
+      }
+      estado.pedagogico = ped;
     } catch (e) { /* mantém o que está no aparelho */ }
 
     // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
@@ -1355,6 +1403,16 @@ document.getElementById("form-orcamento").addEventListener("submit", function (e
   salvar(); desenharFila();
   alert("Guardado. Vai para a planilha Orçamentos na próxima sincronização.");
 });
+document.getElementById("form-caixa").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const tema = document.getElementById("novo-tema-caixa").value.trim();
+  if (!tema) return;
+  estado.caixaEntrada = estado.caixaEntrada || [];
+  estado.caixaEntrada.push(tema);
+  enfileirar({ tipo: "tema-caixa", tema: tema });
+  document.getElementById("novo-tema-caixa").value = "";
+  salvar(); desenharPostagens(); desenharFila();
+});
 function desenharTudo() {
   desenharCabecalho();
   desenharCompromissos();
@@ -1367,7 +1425,59 @@ function desenharTudo() {
   desenharNotas();
   desenharSolicitacoes();
   desenharOrcamentos();
+  desenharOndeParei();
+  desenharPedagogico();
   desenharFila();
+}
+
+
+function desenharOndeParei() {
+  const ul = document.getElementById("lista-onde-parei");
+  if (!ul) return;
+  ul.innerHTML = "";
+  const itens = (estado.ondeParei || []).slice().reverse();
+  if (!itens.length) { ul.innerHTML = '<li class="vazio">Sincronize para ver onde você parou na leitura.</li>'; return; }
+  itens.forEach(function (r) {
+    const li = document.createElement("li");
+    li.textContent = r.data + " — " + r.historico +
+      (r.referencia ? " · " + r.referencia : "") +
+      (r.minutos ? " · " + r.minutos + " min" : "") +
+      (r.obs ? " · " + r.obs : "");
+    ul.appendChild(li);
+  });
+}
+function desenharPedagogico() {
+  const mapa = [["ped-atividades","atividades"],["ped-planejamentos","planejamentos"],
+                ["ped-planos","planos"],["ped-organizacoes","organizacoes"]];
+  mapa.forEach(function ([id, chave]) {
+    const ul = document.getElementById(id);
+    if (!ul) return;
+    ul.innerHTML = "";
+    const linhas = (estado.pedagogico && estado.pedagogico[chave]) || [];
+    const dados = linhas.filter(l => !/^(série|serie|título|titulo)$/i.test(String(l[0]||"").trim()) && l.length > 1);
+    if (!dados.length) { ul.innerHTML = '<li class="vazio">Sincronize para ver aqui.</li>'; return; }
+    dados.forEach(function (l) {
+      const li = document.createElement("li");
+      li.className = "cartao-item";
+      const titulo = document.createElement("div");
+      titulo.className = "cartao-titulo";
+      titulo.textContent = l.filter(c => String(c).trim()).slice(0, 3).join(" · ");
+      li.appendChild(titulo);
+      const resto = l.filter(c => String(c).trim()).slice(3);
+      resto.forEach(function (c) {
+        const d = document.createElement("div");
+        d.className = "cartao-linha";
+        if (/^https?:\/\//.test(String(c).trim())) {
+          const a = document.createElement("a");
+          a.href = String(c).trim(); a.target = "_blank"; a.rel = "noopener";
+          a.textContent = "Abrir link";
+          d.appendChild(a);
+        } else d.textContent = c;
+        li.appendChild(d);
+      });
+      ul.appendChild(li);
+    });
+  });
 }
 
 /* ---------- Notas (Google Docs) ---------- */
