@@ -765,7 +765,6 @@ function valorPlanilha(texto) {
 }
 function classeBanco(banco) { return banco.replace("Ú", "U"); }
 function desenharFinancas() {
-  preencherHorasLancamento();
   const s = saldos();
   const caixa = document.getElementById("saldos");
   caixa.innerHTML = "";
@@ -796,10 +795,7 @@ function desenharFinancas() {
     if (!itens || !itens.length) return "";
     let html = '<p class="ultimos-titulo">' + titulo + '</p>';
     itens.forEach(function (l) {
-      let quando = String(l.data || "");
-      const m = quando.match(/^(\d{2}\/\d{2}\/\d{4})\s+(\d{1,2}:\d{2})$/);
-      if (m) quando = m[2] + " · " + m[1];
-      html += '<div class="resumo-linha"><span>' + quando + ' — ' +
+      html += '<div class="resumo-linha"><span>' + l.data + ' — ' +
         (comBanco && l.banco ? l.banco + ' · ' : '') + l.historico + '</span>' +
         '<strong' + (l.valor < 0 ? ' class="negativo"' : '') + '>' + reais(l.valor) + '</strong></div>';
     });
@@ -990,12 +986,6 @@ document.getElementById("form-banco").addEventListener("submit", function (ev) {
   document.getElementById("banco-nome").value = "";
   salvar(); desenharFinancas();
 });
-function preencherHorasLancamento() {
-  ["lanc-hora", "cartao-hora"].forEach(function (id) {
-    const campo = document.getElementById(id);
-    if (campo && !campo.value) campo.value = horaAgora();
-  });
-}
 document.getElementById("form-cartao").addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("cartao-tipo").value;
@@ -1004,7 +994,7 @@ document.getElementById("form-cartao").addEventListener("submit", function (ev) 
     (tipo === "compra" ? "Compra no cartão" : "Pagamento da fatura");
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
   // Na planilha: compra +, pagamento − (guia CARTÃO DE CRÉDITO).
-  enfileirar({ tipo: "cartao", data: hojeISO(), hora: document.getElementById("cartao-hora").value || horaAgora(), historico: historico,
+  enfileirar({ tipo: "cartao", data: hojeISO(), historico: historico,
     valor: tipo === "compra" ? valor : -valor });
   document.getElementById("cartao-valor").value = "";
   document.getElementById("cartao-historico").value = "";
@@ -1044,14 +1034,14 @@ document.getElementById("form-lancamento").addEventListener("submit", function (
   const hoje = hojeISO();
   if (tipo === "entrada") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: valor });
   } else if (tipo === "saida") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: -valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco, historico: historico, valor: -valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: -valor });
   } else {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: "Transferência para " + destino + " — " + historico, valor: -valor });
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: destino, historico: "Transferência de " + banco + " — " + historico, valor: valor });
-    enfileirar({ tipo: "financa", data: hoje, hora: document.getElementById("lanc-hora").value || horaAgora(), banco: banco + " → " + destino, historico: historico, valor: valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: banco + " → " + destino, historico: historico, valor: valor });
   }
   document.getElementById("lanc-valor").value = "";
   document.getElementById("lanc-historico").value = "";
@@ -1190,7 +1180,7 @@ async function sincronizar() {
           // ATENÇÃO: confira as colunas da guia EXTRATO antes do primeiro uso real
           // (data, banco, histórico, valor). Veja o README, parte de limites.
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
-            [(item.hora ? item.hora + " · " : "") + dataBR(item.data), item.banco, item.historico, item.valor]);
+            [dataBR(item.data), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
           // Todas as notas vão para o documento NOTAS dele no Google Docs.
           const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
@@ -1269,7 +1259,7 @@ async function sincronizar() {
             [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
-            [(item.hora ? item.hora + " · " : "") + dataBR(item.data), item.historico, item.valor]);
+            [dataBR(item.data), item.historico, item.valor]);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
           const corpo = { title: item.texto };
