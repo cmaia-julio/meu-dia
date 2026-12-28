@@ -1228,7 +1228,7 @@ async function sincronizar() {
       const temas = (r.values || [])
         .map(function (l) { return (l[0] || "").trim(); })
         .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
-      if (temas.length) estado.caixaEntrada = temas;
+      estado.caixaEntrada = temas; // última versão manda, mesmo vazia
     } catch (e) { falhas.push(e.message); }
 
     // Onde parei: leituras registradas (só leitura)
