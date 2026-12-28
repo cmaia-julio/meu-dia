@@ -24,6 +24,7 @@
   <button data-tela="diario">Diário</button>
   <button data-tela="financas">Finanças</button>
   <button data-tela="notas">Notas</button>
+  <button data-tela="solicitacoes">Minhas solicitações</button>
 </nav>
 
 <main>
@@ -253,6 +254,39 @@
     <div class="cartao">
       <h3>Documento NOTAS</h3>
       <p id="anotacoes-doc" class="ajuda" style="white-space:pre-wrap">Sincronize para ver aqui o que está no documento.</p>
+    </div>
+  </section>
+
+  <!-- MINHAS SOLICITAÇÕES -->
+  <section id="tela-solicitacoes" class="tela">
+    <h2>Minhas solicitações</h2>
+    <p class="ajuda">Sincroniza com a planilha MINHAS SOLICITAÇÕES, guia Solicitações. A planilha continua sendo a principal.</p>
+    <div class="cartao">
+      <div id="tabela-solicitacoes"><p class="ajuda">Sincronize para ver suas solicitações aqui.</p></div>
+    </div>
+    <div class="cartao">
+      <h3>Nova solicitação</h3>
+      <form id="form-solicitacao">
+        <label>Protocolo
+          <input id="sol-protocolo" type="text" placeholder="Ex.: 202642500" autocomplete="off">
+        </label>
+        <label>Quem atendeu
+          <input id="sol-quem" type="text" placeholder="Ex.: OUVIDORIA PCR" autocomplete="off">
+        </label>
+        <label>Tipo de solicitação
+          <select id="sol-tipo">
+            <option>Dúvida</option>
+            <option>Reclamação</option>
+            <option>Sugestão</option>
+            <option>Pedido</option>
+            <option>Outro</option>
+          </select>
+        </label>
+        <label>Resumo
+          <textarea id="sol-resumo" rows="3" placeholder="O que você solicitou"></textarea>
+        </label>
+        <button type="submit" class="grande">Guardar solicitação</button>
+      </form>
     </div>
   </section>
 

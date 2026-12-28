@@ -9,7 +9,8 @@ const FONTES = {
   trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
-  financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI"    // Finanças — simples
+  financas: "1vfvm4ehRVKL0n1ytM4xn2gkTcxYad_Q1Oo6X-qEVBAI",    // Finanças — simples
+  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js" // MINHAS SOLICITAÇÕES
 };
 const BANCOS = ["ITAÚ", "INTER", "PICPAY"]; // Jota não existe neste app
 const CHAVE = "meu-dia-julio-v1";
@@ -929,6 +930,9 @@ async function sincronizar() {
               containsText: { text: bloco, matchCase: true }, replaceText: ""
             } }] })
           });
+        } else if (item.tipo === "solicitacao") {
+          await acrescentarLinha(FONTES.solicitacoes, "Solicitações!B:I",
+            [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, "", item.resumo, "Não", ""]);
         } else if (item.tipo === "limite-cartao") {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {
@@ -1163,6 +1167,18 @@ async function sincronizar() {
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
     } catch (e) { /* mantém o que está no aparelho */ }
 
+    // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
+    try {
+      const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
+      estado.solicitacoesPlanilha = (r.values || []).slice(4)
+        .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
+        .map(function (linha) {
+          return { protocolo: linha[0] || "", data: linha[1] || "", quem: linha[2] || "",
+            tipo: linha[3] || "", resposta: linha[4] || "", resumo: linha[5] || "",
+            respondida: linha[6] || "", dataResposta: linha[7] || "" };
+        });
+    } catch (e) { /* mantém o que está no aparelho */ }
+
     salvar(); desenharTudo();
     status.textContent = estado.fila.length === 0
       ? "Sincronizado. As planilhas continuam sendo as principais."
@@ -1174,6 +1190,45 @@ async function sincronizar() {
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
 
 /* ---------- desenho geral ---------- */
+function desenharSolicitacoes() {
+  const caixa = document.getElementById("tabela-solicitacoes");
+  if (!caixa || !estado.solicitacoesPlanilha) return;
+  caixa.innerHTML = "";
+  const tabela = document.createElement("table");
+  tabela.className = "tabela";
+  const cab = document.createElement("tr");
+  ["Data", "Quem atendeu", "Tipo", "Resumo", "Respondida"].forEach(function (titulo) {
+    const th = document.createElement("th"); th.textContent = titulo; cab.appendChild(th);
+  });
+  tabela.appendChild(cab);
+  estado.solicitacoesPlanilha.forEach(function (sol) {
+    const tr = document.createElement("tr");
+    [sol.data, sol.quem, sol.tipo, sol.resumo, sol.respondida].forEach(function (valor) {
+      const td = document.createElement("td"); td.textContent = valor || ""; tr.appendChild(td);
+    });
+    tabela.appendChild(tr);
+  });
+  if (estado.solicitacoesPlanilha.length === 0) {
+    caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação na planilha ainda.</p>';
+    return;
+  }
+  caixa.appendChild(tabela);
+}
+document.getElementById("form-solicitacao").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const resumo = document.getElementById("sol-resumo").value.trim();
+  if (!resumo) { alert("Escreva o resumo da solicitação."); return; }
+  enfileirar({ tipo: "solicitacao", data: hojeISO(),
+    protocolo: document.getElementById("sol-protocolo").value.trim(),
+    quem: document.getElementById("sol-quem").value.trim(),
+    tipoSol: document.getElementById("sol-tipo").value,
+    resumo: resumo });
+  document.getElementById("sol-protocolo").value = "";
+  document.getElementById("sol-quem").value = "";
+  document.getElementById("sol-resumo").value = "";
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha MINHAS SOLICITAÇÕES na próxima sincronização.");
+});
 function desenharTudo() {
   desenharCabecalho();
   desenharCompromissos();
@@ -1184,6 +1239,7 @@ function desenharTudo() {
   desenharDiario();
   desenharFinancas();
   desenharNotas();
+  desenharSolicitacoes();
   desenharFila();
 }
 
