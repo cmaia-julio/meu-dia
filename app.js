@@ -1545,13 +1545,14 @@ function desenharResumo() {
   const ul = document.getElementById("resumo-geral");
   if (!ul) return;
   const hoje = hojeISO();
-  const tarefasHoje = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data <= hoje).length;
+  const tarefasHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje).length;
+  const tarefasVencidas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje).length;
   const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
   const saldos = estado.saldosPlanilha || {};
   const total = Object.values(saldos).reduce((a,b)=>a+b,0);
   const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
   const linhas = [
-    "Tarefas de hoje e vencidas: " + tarefasHoje,
+    "Tarefas de hoje: " + tarefasHoje + (tarefasVencidas ? " · vencidas: " + tarefasVencidas : " · nenhuma vencida"),
     proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
     "Saldo geral (planilha): R$ " + total.toFixed(2).replace(".", ","),
     ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
