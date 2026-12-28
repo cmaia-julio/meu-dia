@@ -151,7 +151,7 @@ function abrirTela(nome) {
   tela.classList.add("ativa");
   try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
 }
-document.querySelectorAll("#menu button").forEach(function (btn) {
+document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela(btn.dataset.tela); });
 });
 try {
