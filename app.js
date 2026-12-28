@@ -1421,17 +1421,6 @@ async function sincronizar() {
         });
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // Orçamentos: guia Orçamentos da planilha Orçamentos
-    (async function () { try {
-      const r = await lerPlanilha(FONTES.orcamentos, "Orçamentos!A:F");
-      estado.orcamentosPlanilha = (r.values || []).slice(2)
-        .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
-        .map(function (linha) {
-          return { data: linha[0] || "", oque: linha[1] || "", onde: linha[2] || "",
-            valor: valorPlanilha(linha[3]), status: linha[4] || "", obs: linha[5] || "" };
-        });
-    } catch (e) { falhas.push(e.message); } })()
-,
     ]) { await passo; }
     estado.ultimaSync = new Date().toISOString();
     salvar(); desenharTudo();
