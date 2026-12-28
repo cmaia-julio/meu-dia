@@ -419,7 +419,92 @@ function desenharTrilha() {
   });
 }
 
-/* ---------- Postagens (só acompanhamento) ---------- */
+
+/* ---------- Editar postagens pelo app (decisão do Júlio, 28/12) ----------
+   Ele pode relocar tema da caixa de entrada para postagens e decidir o
+   status: POSTADO, CONSTRUÇÃO ou PROGRAMADO, com data e hora.
+   A mudança entra na fila e vai para a planilha POSTAGENS na sincronização. */
+function campoEditor(rotulo, tipo, valor) {
+  const wrap = document.createElement("label");
+  wrap.className = "editor-campo";
+  wrap.textContent = rotulo;
+  const inp = document.createElement(tipo === "select" ? "select" : "input");
+  if (tipo !== "select") inp.type = tipo;
+  if (valor) inp.value = valor;
+  wrap.appendChild(inp);
+  return { wrap: wrap, inp: inp };
+}
+function seletorStatus(atual) {
+  const sel = document.createElement("select");
+  ["PROGRAMADO", "CONSTRUÇÃO", "POSTADO"].forEach(function (op) {
+    const o = document.createElement("option"); o.value = op; o.textContent = op;
+    if (op === atual) o.selected = true;
+    sel.appendChild(o);
+  });
+  return sel;
+}
+function dataParaInput(dataTexto) {
+  const m = String(dataTexto || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? m[3] + "-" + m[2] + "-" + m[1] : "";
+}
+function editorPostagem(p) {
+  const det = document.createElement("details");
+  det.className = "editor";
+  const sum = document.createElement("summary");
+  sum.textContent = "Alterar";
+  det.appendChild(sum);
+  const statusAtual = ["PROGRAMADO", "CONSTRUÇÃO", "POSTADO"].indexOf(String(p.status).toUpperCase()) >= 0
+    ? String(p.status).toUpperCase() : "PROGRAMADO";
+  const sel = seletorStatus(statusAtual);
+  const campoStatus = document.createElement("label");
+  campoStatus.className = "editor-campo"; campoStatus.textContent = "Status";
+  campoStatus.appendChild(sel);
+  const campoData = campoEditor("Data", "date", dataParaInput(p.dataTexto));
+  const campoHora = campoEditor("Hora", "time", p.hora || "");
+  const btn = document.createElement("button");
+  btn.className = "grande"; btn.textContent = "Salvar alteração";
+  btn.addEventListener("click", function () {
+    const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
+    estado.fila.push({ tipo: "postagem-status", titulo: p.titulo, status: sel.value,
+      dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    p.status = sel.value;
+    if (dataTexto) p.dataTexto = dataTexto;
+    if (campoHora.inp.value) p.hora = campoHora.inp.value;
+    salvar(); desenharTudo();
+  });
+  det.append(campoStatus, campoData.wrap, campoHora.wrap, btn);
+  return det;
+}
+function editorCaixa(tema) {
+  const det = document.createElement("details");
+  det.className = "editor";
+  const sum = document.createElement("summary");
+  sum.textContent = "Mover para postagens";
+  det.appendChild(sum);
+  const campoDisc = campoEditor("Disciplina", "text", "");
+  const sel = seletorStatus("PROGRAMADO");
+  const campoStatus = document.createElement("label");
+  campoStatus.className = "editor-campo"; campoStatus.textContent = "Status";
+  campoStatus.appendChild(sel);
+  const campoData = campoEditor("Data", "date", "");
+  const campoHora = campoEditor("Hora", "time", "");
+  const btn = document.createElement("button");
+  btn.className = "grande"; btn.textContent = "Mover";
+  btn.addEventListener("click", function () {
+    const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
+    estado.fila.push({ tipo: "postagem-mover", titulo: tema,
+      disciplina: campoDisc.inp.value.trim(), status: sel.value,
+      dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    estado.caixaEntrada = (estado.caixaEntrada || []).filter(function (t) { return t !== tema; });
+    estado.postagens.push({ id: novoId(), disciplina: campoDisc.inp.value.trim(),
+      titulo: tema, data: "", status: sel.value, dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    salvar(); desenharTudo();
+  });
+  det.append(campoDisc.wrap, campoStatus, campoData.wrap, campoHora.wrap, btn);
+  return det;
+}
+
+/* ---------- Postagens ---------- */
 function desenharPostagens() {
   const aPostar = document.getElementById("lista-a-postar");
   const postados = document.getElementById("lista-postados");
@@ -451,6 +536,7 @@ function desenharPostagens() {
       disc.textContent = "Disciplina: " + p.disciplina;
       li.appendChild(disc);
     }
+    li.appendChild(editorPostagem(p));
     if (postado) { postados.appendChild(li); qtdP++; }
     else { aPostar.appendChild(li); qtdA++; }
   });
@@ -465,6 +551,7 @@ function desenharPostagens() {
       span.className = "texto";
       span.textContent = tema;
       li.appendChild(span);
+      li.appendChild(editorCaixa(tema));
       caixa.appendChild(li);
     });
     if (!estado.caixaEntrada || estado.caixaEntrada.length === 0) {
@@ -1020,6 +1107,34 @@ async function sincronizar() {
             [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
         } else if (item.tipo === "tema-caixa") {
           await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
+        } else if (item.tipo === "postagem-mover" || item.tipo === "postagem-status") {
+          // Edição feita pelo Júlio no app: a planilha POSTAGENS continua principal.
+          // Acha a linha pelo título exato antes de escrever, para não mexer na linha errada.
+          if (item.tipo === "postagem-mover") {
+            const rc = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
+            const linhasC = rc.values || [];
+            for (let i = 0; i < linhasC.length; i++) {
+              if ((linhasC[i][0] || "").trim() === item.titulo) {
+                await gravarCelula(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1), "");
+                break;
+              }
+            }
+            await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
+              [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
+          } else {
+            const rp = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+            const linhasP = rp.values || [];
+            let achou = false;
+            for (let i = 0; i < linhasP.length; i++) {
+              if ((linhasP[i][1] || "").trim() === item.titulo) {
+                await gravarCelula(FONTES.postagens, "PROG. POST.!F" + (i + 1), item.status);
+                if (item.dataTexto) await gravarCelula(FONTES.postagens, "PROG. POST.!E" + (i + 1), item.dataTexto);
+                if (item.hora) await gravarCelula(FONTES.postagens, "PROG. POST.!G" + (i + 1), item.hora);
+                achou = true; break;
+              }
+            }
+            if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
+          }
         } else if (item.tipo === "limite-cartao") {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {

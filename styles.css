@@ -166,3 +166,9 @@ table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
 .cartao-titulo { font-size: 19px; line-height: 1.4; }
 .cartao-linha { margin-top: 4px; color: #444; }
 .link-fonte { display: inline-block; font-weight: 700; padding: 8px 14px; margin: 4px 4px 4px 0; border-radius: 999px; background: #14532d; color: #fff; text-decoration: none; }
+
+/* Editor de postagens */
+.editor { margin-top: 10px; }
+.editor summary { cursor: pointer; font-weight: 700; color: #14532d; padding: 8px 0; }
+.editor-campo { display: block; margin: 8px 0; font-weight: 600; }
+.editor-campo input, .editor-campo select { display: block; width: 100%; padding: 10px; margin-top: 4px; font-size: 1rem; }
