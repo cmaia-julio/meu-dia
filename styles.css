@@ -241,3 +241,10 @@ table.tabela td { border: none; border-bottom: 1px solid #e5e7eb; }
 .ultimos-topo .resumo-linha strong { font-size: 18px; }
 .ultimos-topo .resumo-linha strong.negativo { color: var(--vermelho); }
 .dose { display: block; width: 100%; }
+
+/* Resumo da Agenda: tarefas e eventos com caixa e Adiar (28/12/2026) */
+#resumo-geral li.resumo-titulo { background: transparent; box-shadow: none;
+  font-weight: 800; color: var(--verde); font-size: 20px; padding: 10px 4px 2px; margin-bottom: 2px; }
+#resumo-geral li.resumo-item { display: flex; align-items: center; gap: 12px; }
+#resumo-geral li.resumo-item input[type="checkbox"] { width: 32px; height: 32px; flex: none; accent-color: var(--verde); }
+#resumo-geral li.resumo-item .texto { flex: 1; font-weight: 600; }

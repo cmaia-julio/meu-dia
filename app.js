@@ -215,7 +215,7 @@ function botaoAdiarTarefa(t) {
     const nova = pedirNovaData("Adiar a tarefa “" + t.texto + "” para quando?", t.data);
     if (!nova) return;
     t.data = nova;
-    salvar(); desenharTarefas(); desenharPrazos(); desenharCompromissos();
+    salvar(); desenharTarefas(); desenharPrazos(); desenharCompromissos(); desenharResumo();
     enfileirar({ tipo: "tarefa-adiar", tarefaId: t.id, texto: t.texto, data: nova, googleId: t.googleId || null });
   });
   return b;
@@ -228,7 +228,7 @@ function botaoAdiarCompromisso(c) {
     const nova = pedirNovaData("Adiar o compromisso “" + c.texto + "” (" + c.hora + ") para quando?", c.data);
     if (!nova) return;
     c.data = nova;
-    salvar(); desenharCompromissos();
+    salvar(); desenharCompromissos(); desenharResumo();
     enfileirar({ tipo: "compromisso-adiar", compromissoId: c.id, texto: c.texto, data: nova, hora: c.hora, googleId: c.googleId || null });
   });
   return b;
@@ -1675,20 +1675,63 @@ function desenharResumo() {
   const ul = document.getElementById("resumo-geral");
   if (!ul) return;
   const hoje = hojeISO();
-  const tarefasHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje).length;
-  const tarefasVencidas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje).length;
+  const deHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje && !t.exemplo);
+  const atrasadas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje && !t.exemplo);
+  const eventosHoje = (estado.compromissos || []).filter(c => c.data === hoje)
+    .sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
   const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
-  const saldos = estado.saldosPlanilha || {};
-  const total = Object.values(saldos).reduce((a,b)=>a+b,0);
   const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
+  ul.innerHTML = "";
+  function tituloResumo(texto) {
+    const li = document.createElement("li");
+    li.className = "resumo-titulo";
+    li.textContent = texto;
+    ul.appendChild(li);
+  }
+  function linhaTarefaResumo(t, atrasada) {
+    const li = document.createElement("li");
+    li.className = "resumo-item";
+    const check = document.createElement("input");
+    check.type = "checkbox"; check.checked = false;
+    check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
+    check.addEventListener("change", function () {
+      t.feita = true; salvar(); desenharTudo();
+      enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: true, googleId: t.googleId || null });
+    });
+    const span = document.createElement("span");
+    span.className = "texto" + (atrasada ? " vencida" : "");
+    span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
+    li.append(check, span, botaoAdiarTarefa(t));
+    ul.appendChild(li);
+  }
+  tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
+  atrasadas.forEach(function (t) { linhaTarefaResumo(t, true); });
+  deHoje.forEach(function (t) { linhaTarefaResumo(t, false); });
+  if (!deHoje.length && !atrasadas.length) {
+    const li = document.createElement("li");
+    li.className = "vazio"; li.textContent = "Nenhuma tarefa para hoje.";
+    ul.appendChild(li);
+  }
+  tituloResumo("Eventos de hoje: " + eventosHoje.length);
+  eventosHoje.forEach(function (c) {
+    const li = document.createElement("li");
+    li.className = "resumo-item";
+    const span = document.createElement("span");
+    span.className = "texto";
+    span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
+    li.append(span, botaoAdiarCompromisso(c));
+    ul.appendChild(li);
+  });
+  if (!eventosHoje.length) {
+    const li = document.createElement("li");
+    li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
+    ul.appendChild(li);
+  }
   const linhas = [
-    "Tarefas de hoje: " + tarefasHoje + (tarefasVencidas ? " · atrasadas: " + tarefasVencidas : ""),
     proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
-    "Saldo geral (planilha): R$ " + total.toFixed(2).replace(".", ","),
     ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
     estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"
   ];
-  ul.innerHTML = "";
   linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
 }
 function desenharTudo() {
