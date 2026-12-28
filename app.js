@@ -880,6 +880,27 @@ function desenharFinancas() {
     linhaPlan("Sobra (entra − sai)", plan.sobra, true);
     planTabela.appendChild(tabela);
   }
+  const parc = estado.parcelamentosPlanilha;
+  const parcResumo = document.getElementById("parcelamentos-resumo");
+  const parcLista = document.getElementById("lista-parcelamentos");
+  if (parcResumo && parc && parcLista) {
+    parcResumo.innerHTML = '<span class="linha-numero"><span>Total por mês</span><strong>' + reais(parc.totalMes) + '</strong></span>' +
+      '<span class="linha-numero"><span>Falta pagar (total)</span><strong>' + reais(parc.faltaTotal) + '</strong></span>';
+    parcLista.innerHTML = "";
+    parc.itens.forEach(function (p) {
+      const div = document.createElement("div");
+      div.className = "cartao-item";
+      div.innerHTML = '<div class="cartao-topo"><strong class="cartao-titulo"></strong>' +
+        '<span class="selo' + (String(p.situacao).toLowerCase().indexOf("pagando") >= 0 ? "" : " selo-ok") + '"></span></div>' +
+        '<span class="linha-numero"><span>Parcela</span><strong>' + reais(p.valorParcela) + ' · ' + p.parcelaAtual + '</strong></span>' +
+        '<span class="linha-numero"><span>Falta pagar</span><strong>' + reais(p.faltaPagar) + '</strong></span>' +
+        '<span class="linha-numero"><span>Termina em</span><strong>' + p.terminaEm + '</strong></span>';
+      div.querySelector(".cartao-titulo").textContent = p.descricao;
+      div.querySelector(".selo").textContent = p.situacao;
+      parcLista.appendChild(div);
+    });
+    if (!parc.itens.length) parcLista.innerHTML = '<p class="vazio">Nenhum parcelamento na planilha.</p>';
+  }
   const transf = estado.transferenciasPlanilha;
   const transfResumo = document.getElementById("transferencias-resumo");
   const transfTabela = document.getElementById("tabela-transferencias");
@@ -1229,6 +1250,9 @@ async function sincronizar() {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {
           await gravarCelula(FONTES.financas, "EXTRATO!F3", item.valor);
+        } else if (item.tipo === "parcelamento-novo") {
+          await acrescentarLinha(FONTES.financas, "PARCELAMENTOS!A:D",
+            [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
         } else if (item.tipo === "cartao") {
           await acrescentarLinha(FONTES.financas, "CARTÃO DE CRÉDITO!A:C",
             [dataBR(item.data), item.historico, item.valor]);
@@ -1519,6 +1543,24 @@ async function sincronizar() {
       };
     } catch (e) { falhas.push(e.message); } })()
 ,
+    // Parcelamentos: a planilha manda; o app mostra e recebe lançamento novo
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.financas, "PARCELAMENTOS!A:H");
+      const linhas = r.values || [];
+      estado.parcelamentosPlanilha = {
+        totalMes: valorPlanilha(linhas[2] && linhas[2][2]),
+        faltaTotal: valorPlanilha(linhas[2] && linhas[2][5]),
+        itens: linhas.slice(4)
+          .filter(function (l) { return l[0] && String(l[0]).trim(); })
+          .map(function (l) {
+            return { descricao: l[0], valorParcela: valorPlanilha(l[1]),
+              totalParcelas: l[2] || "", primeiraParcela: l[3] || "",
+              parcelaAtual: l[4] || "", faltaPagar: valorPlanilha(l[5]),
+              terminaEm: l[6] || "", situacao: l[7] || "" };
+          })
+      };
+    } catch (e) { falhas.push(e.message); } })()
+,
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
     (async function () { try {
       const doc = await chamarGoogle(
@@ -1659,6 +1701,24 @@ document.getElementById("form-orcamento").addEventListener("submit", function (e
   });
   salvar(); desenharFila();
   alert("Guardado. Vai para a planilha Orçamentos na próxima sincronização.");
+});
+document.getElementById("form-parcelamento").addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const descricao = document.getElementById("parc-descricao").value.trim();
+  const valor = parseFloat(document.getElementById("parc-valor").value.replace(",", "."));
+  const total = parseInt(document.getElementById("parc-total").value, 10);
+  const mes = document.getElementById("parc-mes").value;
+  if (!descricao || !valor || !total || !mes) { alert("Preencha descrição, valor da parcela, total de parcelas e mês da 1ª parcela."); return; }
+  const meses = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const partes = mes.split("-");
+  const primeira = meses[parseInt(partes[1], 10) - 1] + "/" + partes[0];
+  enfileirar({ tipo: "parcelamento-novo", descricao: descricao, valorParcela: valor,
+    totalParcelas: total, primeiraParcela: primeira });
+  document.getElementById("parc-descricao").value = "";
+  document.getElementById("parc-valor").value = "";
+  document.getElementById("parc-total").value = "";
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha PARCELAMENTOS na próxima sincronização; parcela atual, falta pagar e término calculam lá.");
 });
 document.getElementById("form-caixa").addEventListener("submit", function (ev) {
   ev.preventDefault();
