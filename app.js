@@ -899,9 +899,10 @@ document.getElementById("form-config").addEventListener("submit", function (ev) 
    por Muse ou por outra IA. As planilhas são as principais:
    Postagens e Trilha são só leitura aqui; Diário e Finanças recebem
    os lançamentos da fila por acréscimo (append), sem apagar nada. */
-let tokenGoogle = null;
+let tokenGoogle = null; let tokenExpira = 0;
 
 function pedirToken() {
+  if (tokenGoogle && Date.now() < tokenExpira) return Promise.resolve(tokenGoogle);
   return new Promise(function (resolve, reject) {
     if (!window.google || !google.accounts || !google.accounts.oauth2) {
       reject(new Error("A página do Google ainda não carregou. Confira a internet e tente de novo."));
@@ -911,7 +912,7 @@ function pedirToken() {
       client_id: estado.config.clientId,
       scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file",
       callback: function (resposta) {
-        if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; resolve(tokenGoogle); }
+        if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; tokenExpira = Date.now() + ((resposta.expires_in || 3600) - 120) * 1000; resolve(tokenGoogle); }
         else reject(new Error("O Google não autorizou. Tente de novo."));
       }
     });
@@ -921,8 +922,11 @@ function pedirToken() {
 async function chamarGoogle(url, opcoes) {
   opcoes = opcoes || {};
   opcoes.headers = Object.assign({}, opcoes.headers, { Authorization: "Bearer " + tokenGoogle });
-  const resposta = await fetch(url, opcoes);
-  if (!resposta.ok) throw new Error("Google respondeu " + resposta.status + " em " + url.split("?")[0]);
+  let resposta = await fetch(url, opcoes);
+  if (resposta.status === 401) { tokenGoogle = null; tokenExpira = 0; await pedirToken();
+    opcoes.headers.Authorization = "Bearer " + tokenGoogle; resposta = await fetch(url, opcoes); }
+  if (!resposta.ok) { let det = ""; try { det = (await resposta.json()).error.message; } catch (e) {}
+    throw new Error("Google respondeu " + resposta.status + (det ? ": " + det : "")); }
   return resposta.json();
 }
 function lerPlanilha(id, faixa) {
@@ -963,7 +967,9 @@ async function sincronizar() {
     status.textContent = "Falta configurar o Google: abra “Configurar o Google” aqui embaixo e cole o seu Client ID. O passo a passo está no README.";
     return;
   }
-  status.textContent = "Abrindo o login do Google…";
+  status.textContent = "Sincronizando…";
+  const falhas = [];
+  window.__falhasSync = falhas;
   try {
     await pedirToken();
 
@@ -1099,7 +1105,7 @@ async function sincronizar() {
           status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
         }));
       }
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
     try {
@@ -1108,7 +1114,7 @@ async function sincronizar() {
         .map(function (l) { return (l[0] || "").trim(); })
         .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
       if (temas.length) estado.caixaEntrada = temas;
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Onde parei: leituras registradas (só leitura)
     try {
@@ -1118,7 +1124,7 @@ async function sincronizar() {
         data: l[0], historico: l[1] || "", inicio: l[2] || "", fim: l[3] || "",
         minutos: l[4] || "", referencia: l[5] || "", obs: l[6] || ""
       }));
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Pedagógico: 4 guias, só leitura
     try {
@@ -1131,7 +1137,7 @@ async function sincronizar() {
         ped[chave] = vals.slice(0, 60);
       }
       estado.pedagogico = ped;
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Finanças: saldos reais da planilha Finanças — simples, guia EXTRATO
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
@@ -1162,7 +1168,7 @@ async function sincronizar() {
         limite: valorPlanilha(cab[5]),
         sobrou: valorPlanilha(cab[6])
       };
-    } catch (e) { /* mantém os saldos que estão no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO
     try {
@@ -1174,7 +1180,7 @@ async function sincronizar() {
         fatura: fatura,
         limite: valorPlanilha(linhas[2] && linhas[2][0])
       };
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Planejamento e Transferências: só leitura, direto das guias
     try {
@@ -1189,7 +1195,7 @@ async function sincronizar() {
           .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
           .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; })
       };
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
     try {
       const r = await lerPlanilha(FONTES.financas, "TRANSFERÊNCIAS!A:D");
       const linhas = r.values || [];
@@ -1205,7 +1211,7 @@ async function sincronizar() {
             return { rota: l[1], historico: l[2] || "", valor: valorPlanilha(l[3]) };
           })
       };
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
     try {
@@ -1231,7 +1237,7 @@ async function sincronizar() {
         const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
         estado.tarefas = vindas.concat(locais);
       }
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
     try {
@@ -1258,7 +1264,7 @@ async function sincronizar() {
       });
       const locais = estado.compromissos.filter(c => !c.googleId);
       estado.compromissos = vindos.concat(locais);
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
     try {
@@ -1271,7 +1277,7 @@ async function sincronizar() {
         });
       });
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
     try {
@@ -1283,7 +1289,7 @@ async function sincronizar() {
             tipo: linha[3] || "", resposta: linha[4] || "", resumo: linha[5] || "",
             respondida: linha[6] || "", dataResposta: linha[7] || "" };
         });
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
     // Orçamentos: guia Orçamentos da planilha Orçamentos
     try {
@@ -1294,12 +1300,16 @@ async function sincronizar() {
           return { data: linha[0] || "", oque: linha[1] || "", onde: linha[2] || "",
             valor: valorPlanilha(linha[3]), status: linha[4] || "", obs: linha[5] || "" };
         });
-    } catch (e) { /* mantém o que está no aparelho */ }
+    } catch (e) { falhas.push(e.message); }
 
+    estado.ultimaSync = new Date().toISOString();
     salvar(); desenharTudo();
-    status.textContent = estado.fila.length === 0
-      ? "Sincronizado. As planilhas continuam sendo as principais."
-      : "Sincronizei o que deu; " + estado.fila.length + " item(ns) ficaram na fila para tentar de novo.";
+    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    status.textContent = falhas.length
+      ? "Sincronizou às " + hora + ", mas " + falhas.length + " parte(s) falharam: " + falhas[0]
+      : estado.fila.length === 0
+        ? "Sincronizado às " + hora + ". Tudo num lugar só."
+        : "Sincronizei às " + hora + "; " + estado.fila.length + " item(ns) ficaram na fila.";
   } catch (e) {
     status.textContent = "Não deu para sincronizar: " + e.message + " Nada foi apagado; a fila continua aqui.";
   }
@@ -1308,6 +1318,8 @@ document.getElementById("btn-sincronizar-topo").addEventListener("click", functi
   document.getElementById("btn-sincronizar").click();
 });
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
+window.addEventListener("online", function () { if (estado.config.clientId) sincronizar(); });
+setTimeout(function () { if (navigator.onLine && estado.config.clientId) sincronizar(); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
@@ -1413,7 +1425,28 @@ document.getElementById("form-caixa").addEventListener("submit", function (ev) {
   document.getElementById("novo-tema-caixa").value = "";
   salvar(); desenharPostagens(); desenharFila();
 });
+
+function desenharResumo() {
+  const ul = document.getElementById("resumo-geral");
+  if (!ul) return;
+  const hoje = hojeISO();
+  const tarefasHoje = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data <= hoje).length;
+  const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
+  const saldos = estado.saldosPlanilha || {};
+  const total = Object.values(saldos).reduce((a,b)=>a+b,0);
+  const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
+  const linhas = [
+    "Tarefas de hoje e vencidas: " + tarefasHoje,
+    proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
+    "Saldo geral (planilha): R$ " + total.toFixed(2).replace(".", ","),
+    ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
+    estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"
+  ];
+  ul.innerHTML = "";
+  linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
+}
 function desenharTudo() {
+  desenharResumo();
   desenharCabecalho();
   desenharCompromissos();
   desenharTarefas();
