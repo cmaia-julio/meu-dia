@@ -130,13 +130,16 @@ function migrarEstado() {
 migrarEstado();
 function salvar() { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
 function enfileirar(item) {
-  if (item.tipo === "dose") {
-    const jaTem = estado.fila.some(function (i) {
-      return i.tipo === "dose" && i.data === item.data &&
-        i.medicacao === item.medicacao && i.horarioPrevisto === item.horarioPrevisto;
-    });
-    if (jaTem) return;
-  }
+  // Última alteração manda: se já há um item pendente igual, ele sai e fica só o novo.
+  const chave = function (i) {
+    if (i.tipo === "dose") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
+    if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
+    if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
+    if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque") return i.tipo;
+    return null;
+  };
+  const minha = chave(item);
+  if (minha) estado.fila = estado.fila.filter(function (i) { return chave(i) !== minha; });
   estado.fila.push(Object.assign({ id: novoId(), criadoEm: new Date().toISOString() }, item));
   salvar(); desenharFila();
 }
@@ -1104,7 +1107,11 @@ async function sincronizar() {
           await acrescentarLinha(FONTES.orcamentos, "Orçamentos!A:F",
             [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
         } else if (item.tipo === "tema-caixa") {
-          await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
+          const rcx = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
+          const jaNaCaixa = (rcx.values || []).some(function (l) {
+            return (l[0] || "").trim() === item.tema;
+          });
+          if (!jaNaCaixa) await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
         } else if (item.tipo === "postagem-mover" || item.tipo === "postagem-status") {
           // Edição feita pelo Júlio no app: a planilha POSTAGENS continua principal.
           // Acha a linha pelo título exato antes de escrever, para não mexer na linha errada.
@@ -1114,11 +1121,16 @@ async function sincronizar() {
             for (let i = 0; i < linhasC.length; i++) {
               if ((linhasC[i][0] || "").trim() === item.titulo) {
                 await gravarCelula(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1), "");
-                break;
               }
             }
-            await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
-              [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
+            const rp2 = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+            const jaExiste = (rp2.values || []).some(function (l) {
+              return (l[1] || "").trim() === item.titulo;
+            });
+            if (!jaExiste) {
+              await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
+                [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
+            }
           } else {
             const rp = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
             const linhasP = rp.values || [];
