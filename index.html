@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=33">
+<link rel="stylesheet" href="styles.css?v=34">
 </head>
 <body>
 <header>
@@ -36,6 +36,11 @@
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
     <div class="cartao destaque"><h3>Tudo num lugar só</h3><ul id="resumo-geral" class="lista simples"></ul></div>
+    <div class="cartao">
+      <h3>Próximos dias</h3>
+      <p class="ajuda">Compromissos do Google Agenda e tarefas do Google Tarefas dos próximos 30 dias, em ordem de data.</p>
+      <ul id="lista-proximos" class="lista simples"></ul>
+    </div>
     <div class="cartao destaque">
       <h3>Compromissos de hoje (com hora)</h3>
       <ul id="lista-compromissos" class="lista simples"></ul>
@@ -63,11 +68,6 @@
       <button type="submit" class="grande">Adicionar tarefa</button>
     </form>
     <div id="lista-tarefas"></div>
-    <div class="cartao">
-      <h3>Próximos dias</h3>
-      <p class="ajuda">Compromissos do Google Agenda e tarefas do Google Tarefas dos próximos 30 dias, em ordem de data.</p>
-      <ul id="lista-proximos" class="lista simples"></ul>
-    </div>
     <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
   </section>
 
@@ -398,6 +398,6 @@
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=33"></script>
+<script src="app.js?v=34"></script>
 </body>
 </html>
