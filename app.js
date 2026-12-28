@@ -1443,7 +1443,8 @@ async function sincronizar() {
         .filter(function (l) { return l[0] && l[2]; })
         .slice(-8).reverse()
         .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
-      estado.chequePlanilha = { usado: 0, limite: 0, sobrou: 0 };
+      const topo = (r.values || [])[2] || [];
+      estado.chequePlanilha = { usado: 0, limite: valorPlanilha(topo[5]), sobrou: valorPlanilha(topo[6]) };
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Cartão de crédito: fatura aberta e limite da guia CARTÃO DE CRÉDITO
