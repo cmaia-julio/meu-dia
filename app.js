@@ -1218,6 +1218,9 @@ async function sincronizar() {
     status.textContent = "Não deu para sincronizar: " + e.message + " Nada foi apagado; a fila continua aqui.";
   }
 }
+document.getElementById("btn-sincronizar-topo").addEventListener("click", function () {
+  document.getElementById("btn-sincronizar").click();
+});
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
 
 /* ---------- desenho geral ---------- */
@@ -1225,25 +1228,39 @@ function desenharSolicitacoes() {
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa || !estado.solicitacoesPlanilha) return;
   caixa.innerHTML = "";
-  const tabela = document.createElement("table");
-  tabela.className = "tabela";
-  const cab = document.createElement("tr");
-  ["Data", "Quem atendeu", "Tipo", "Resumo", "Respondida"].forEach(function (titulo) {
-    const th = document.createElement("th"); th.textContent = titulo; cab.appendChild(th);
-  });
-  tabela.appendChild(cab);
-  estado.solicitacoesPlanilha.forEach(function (sol) {
-    const tr = document.createElement("tr");
-    [sol.data, sol.quem, sol.tipo, sol.resumo, sol.respondida].forEach(function (valor) {
-      const td = document.createElement("td"); td.textContent = valor || ""; tr.appendChild(td);
-    });
-    tabela.appendChild(tr);
-  });
   if (estado.solicitacoesPlanilha.length === 0) {
     caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação na planilha ainda.</p>';
     return;
   }
-  caixa.appendChild(tabela);
+  estado.solicitacoesPlanilha.forEach(function (sol) {
+    const cartao = document.createElement("div");
+    cartao.className = "solicitacao";
+    const cabeca = document.createElement("div");
+    cabeca.className = "sol-cabeca";
+    const data = document.createElement("span");
+    data.className = "sol-data";
+    data.textContent = sol.data + (sol.tipo ? " · " + sol.tipo : "");
+    const status = document.createElement("span");
+    const respondida = String(sol.respondida || "").toLowerCase().startsWith("s");
+    status.className = "sol-status" + (respondida ? " respondida" : "");
+    status.textContent = respondida ? "Respondida" : "Aguardando resposta";
+    cabeca.append(data, status);
+    cartao.appendChild(cabeca);
+    function linha(rotulo, valor) {
+      if (!valor) return;
+      const p = document.createElement("p");
+      const b = document.createElement("span");
+      b.className = "sol-rotulo"; b.textContent = rotulo + ": ";
+      p.append(b, document.createTextNode(valor));
+      cartao.appendChild(p);
+    }
+    linha("Quem atendeu", sol.quem);
+    linha("Protocolo", sol.protocolo);
+    linha("Resumo", sol.resumo);
+    linha("Resposta", sol.resposta);
+    linha("Data da resposta", sol.dataResposta);
+    caixa.appendChild(cartao);
+  });
 }
 document.getElementById("form-solicitacao").addEventListener("submit", function (ev) {
   ev.preventDefault();

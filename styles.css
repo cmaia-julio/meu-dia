@@ -150,3 +150,12 @@ table.tabela th { background: var(--verde); color: #fff; }
 table.tabela td.valor, table.tabela th.valor { text-align: right; white-space: nowrap; }
 table.tabela tr.total td { font-weight: 800; background: #f3f4f6; }
 .negativo { color: var(--vermelho); font-weight: 700; }
+
+#menu button.sincronizar-topo { background: #14532d; color: #fff; font-weight: 700; }
+.solicitacao { border: 1px solid #d8d8d8; border-radius: 12px; padding: 14px; margin-bottom: 12px; background: #fff; }
+.solicitacao .sol-cabeca { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin-bottom: 6px; }
+.solicitacao .sol-data { font-weight: 700; }
+.solicitacao .sol-status { font-weight: 700; padding: 2px 10px; border-radius: 999px; background: #fef3c7; color: #92400e; }
+.solicitacao .sol-status.respondida { background: #dcfce7; color: #166534; }
+.solicitacao p { margin: 4px 0; line-height: 1.45; }
+.solicitacao .sol-rotulo { font-weight: 700; }
