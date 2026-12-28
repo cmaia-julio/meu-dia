@@ -920,6 +920,15 @@ async function sincronizar() {
           });
           const local = (estado.notas || []).find(n => n.id === item.notaId);
           if (local) local.noDocs = true;
+        } else if (item.tipo === "apagar-nota") {
+          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+          const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
+          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requests: [{ replaceAllText: {
+              containsText: { text: bloco, matchCase: true }, replaceText: ""
+            } }] })
+          });
         } else if (item.tipo === "limite-cartao") {
           await gravarCelula(FONTES.financas, "CARTÃO DE CRÉDITO!A3", item.valor);
         } else if (item.tipo === "limite-cheque") {
@@ -1190,7 +1199,19 @@ function desenharNotas() {
     const texto = document.createElement("span");
     texto.textContent = dataBR(nota.data) + " — " + nota.titulo +
       (nota.noDocs ? " (no Google Docs)" : " (esperando sincronizar)");
-    li.appendChild(texto);
+    const apagar = document.createElement("button");
+    apagar.type = "button";
+    apagar.textContent = "Apagar";
+    apagar.addEventListener("click", function () {
+      if (!confirm("Apagar esta nota do app e do documento NOTAS?")) return;
+      estado.notas = (estado.notas || []).filter(n => n.id !== nota.id);
+      estado.fila = estado.fila.filter(item => !(item.tipo === "nota" && item.notaId === nota.id));
+      if (nota.noDocs) {
+        enfileirar({ tipo: "apagar-nota", data: nota.data, titulo: nota.titulo, texto: nota.texto });
+      }
+      salvar(); desenharNotas(); desenharFila();
+    });
+    li.append(texto, apagar);
     ul.appendChild(li);
   });
   if (!estado.notas || estado.notas.length === 0) {
