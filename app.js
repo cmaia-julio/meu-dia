@@ -1259,7 +1259,7 @@ async function sincronizar() {
       const r = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
-      (r.values || []).forEach(function (linha) {
+      (r.values || []).slice(5).forEach(function (linha) { // lançamentos a partir da linha 6; cabeçalho fora
         const banco = (linha[1] || "").trim().toUpperCase();
         const valor = valorPlanilha(linha[3]);
         if (!banco || !valor) return;
