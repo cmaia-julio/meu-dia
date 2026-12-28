@@ -625,15 +625,20 @@ function desenharDiario() {
       const btn = document.createElement("button");
       btn.className = "dose" + (registrada ? " tomada" : "");
       btn.textContent = registrada
-        ? "✓ " + med.nome + " das " + hora.replace(":00", "h") + " — tomada às " + registrada
-        : med.nome + " das " + hora.replace(":00", "h") + " — toque quando tomar";
+        ? "✓ Você já tomou a " + med.nome + " das " + hora.replace(":00", "h") + " — registrada às " + registrada
+        : med.nome + " das " + hora.replace(":00", "h") + " — ainda não registrada. Toque quando tomar";
       btn.addEventListener("click", function () {
         if (estado.doses[hoje][chave]) {
           if (!confirm("Desmarcar " + med.nome + " das " + hora.replace(":00", "h") + "?")) return;
           delete estado.doses[hoje][chave];
         } else {
-          const agora = new Date();
-          const horaRegistro = String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0");
+          const resposta = prompt(
+            "Você tomou a " + med.nome + " das " + hora.replace(":00", "h") + "?\nA que horas você tomou?",
+            hora);
+          if (resposta === null) return;
+          const m = resposta.trim().match(/^(\d{1,2})[:h](\d{2})?$/);
+          if (!m) { alert("Não entendi a hora. Escreva assim: 06:00"); return; }
+          const horaRegistro = String(m[1]).padStart(2, "0") + ":" + (m[2] || "00");
           estado.doses[hoje][chave] = horaRegistro;
           enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome, horarioPrevisto: hora, horarioRegistrado: horaRegistro });
         }
