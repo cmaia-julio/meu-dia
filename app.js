@@ -906,8 +906,8 @@ async function sincronizar() {
           await acrescentarLinha(FONTES.financas, "EXTRATO!A:D",
             [dataBR(item.data), item.banco, item.historico, item.valor]);
         } else if (item.tipo === "nota") {
-          // Todas as notas vão para o documento ANOTAÇÕES dele no Google Docs.
-          const docId = "11e3aSi4eotCWEyAGGt1OT4DLGhAt5O13tk7NAA0jIRQ";
+          // Todas as notas vão para o documento NOTAS dele no Google Docs.
+          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
           const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId, {});
           const conteudo = (doc.body && doc.body.content) || [];
           const fim = conteudo.length ? (conteudo[conteudo.length - 1].endIndex || 2) : 2;
@@ -1141,10 +1141,10 @@ async function sincronizar() {
       estado.compromissos = outrosDias.concat(vindos, locaisHoje);
     } catch (e) { /* mantém o que está no aparelho */ }
 
-    // Documento ANOTAÇÕES: traz o texto para mostrar no botão Anotações
+    // Documento NOTAS: traz o texto para mostrar no botão Anotações
     try {
       const doc = await chamarGoogle(
-        "https://docs.googleapis.com/v1/documents/11e3aSi4eotCWEyAGGt1OT4DLGhAt5O13tk7NAA0jIRQ", {});
+        "https://docs.googleapis.com/v1/documents/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0", {});
       let texto = "";
       ((doc.body && doc.body.content) || []).forEach(function (bloco) {
         ((bloco.paragraph && bloco.paragraph.elements) || []).forEach(function (el) {
