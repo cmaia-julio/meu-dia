@@ -793,15 +793,17 @@ function desenharFinancas() {
   const p = document.getElementById("fin-plan-total");
   if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
   const ec = document.getElementById("fin-extrato-conta");
-  if (ec) ec.innerHTML = (estado.ultimosExtrato || []).map(function(l){
+  if (ec) ec.innerHTML = (estado.ultimosExtrato || []).filter(function(l){ return !window.__filtroExtrato || window.__filtroExtrato==="tudo" || l.tipo===window.__filtroExtrato; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
       "<button data-excluir=\"CONTA CORRENTE\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
   const ek = document.getElementById("fin-extrato-cartao");
-  if (ek) ek.innerHTML = (estado.ultimosCartao || []).map(function(l){
+  if (ek) ek.innerHTML = (estado.ultimosCartao || []).filter(function(l){ return !window.__filtroExtrato || window.__filtroExtrato==="tudo" || l.tipo===window.__filtroExtrato; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
       "<button data-excluir=\"CARTÃO DE CRÉDITO\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
 }
 document.addEventListener("click", function (ev) {
+  const f = ev.target.closest("[data-filtro]");
+  if (f) { window.__filtroExtrato = f.dataset.filtro; desenharFinancas(); return; }
   const b = ev.target.closest("[data-excluir]"); if (!b) return;
   const historico = decodeURIComponent(b.dataset.hist), valor = parseFloat(b.dataset.valor);
   if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) return;
@@ -1330,7 +1332,7 @@ async function sincronizarDeVerdade() {
       estado.ultimosExtrato = (r.values || []).slice(4)
         .filter(function (l) { return l[3]; })
         .slice(-10).reverse()
-        .map(function (l) { return { data: l[1] || "", historico: l[3], valor: valorPlanilha(l[4]) - valorPlanilha(l[5]) }; });
+        .map(function (l) { return { data: l[1] || "", historico: l[3], valor: valorPlanilha(l[4]) - valorPlanilha(l[5]), tipo: valorPlanilha(l[4]) ? "entrada" : "saida" }; });
       const topo = (r.values || [])[3] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[4]) - valorPlanilha(topo[5]);
     } catch (e) { falhas.push(e.message); } })()
@@ -1343,7 +1345,7 @@ async function sincronizarDeVerdade() {
       estado.ultimosCartao = linhas.slice(4)
         .filter(function (l) { return l[2]; })
         .slice(-10).reverse()
-        .map(function (l) { return { data: l[1] || "", historico: l[2], valor: valorPlanilha(l[3]) - valorPlanilha(l[4]) }; });
+        .map(function (l) { return { data: l[1] || "", historico: l[2], valor: valorPlanilha(l[3]) - valorPlanilha(l[4]), tipo: valorPlanilha(l[3]) ? "entrada" : "saida" }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias

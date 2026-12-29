@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=98">
+<link rel="stylesheet" href="styles.css?v=99">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.98</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.99</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -186,7 +186,7 @@
         <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">Cartão de crédito</span><strong id="fin-cartao-total">R$ 0,00</strong></div>
         <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">Planejamento do mês</span><strong id="fin-plan-total">R$ 0,00</strong></div>
       </div>
-      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Extrato conta corrente</h3>
+      <div><button data-filtro="tudo">Tudo</button> <button data-filtro="entrada">🟢 Entradas</button> <button data-filtro="saida">🔴 Saídas</button></div><h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Extrato conta corrente</h3>
       <ul id="fin-extrato-conta" class="lista"></ul>
       <h3 style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
       <ul id="fin-extrato-cartao" class="lista"></ul>
@@ -363,11 +363,11 @@
 </main>
 
 <footer>
-  <p>v.98. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.99. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=98"></script>
+<script src="app.js?v=99"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
