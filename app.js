@@ -1527,41 +1527,7 @@ async function sincronizar() {
       }));
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // Pedagógico retirado da sincronização em 28/12/2026 a pedido do Júlio
-    (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "TRANSFERÊNCIAS!A:D");
-      const linhas = r.values || [];
-      estado.transferenciasPlanilha = {
-        bancos: linhas.slice(2, 5)
-          .filter(function (l) { return l[0] && l[0].toUpperCase() !== "JOTA"; })
-          .map(function (l) {
-            return { nome: l[0], liquido: valorPlanilha(l[3]) };
-          }),
-        itens: linhas.slice(9)
-          .filter(function (l) { return l[1] && valorPlanilha(l[3]); })
-          .map(function (l) {
-            return { rota: l[1], historico: l[2] || "", valor: valorPlanilha(l[3]) };
-          })
-      };
-    } catch (e) { falhas.push(e.message); } })()
-,
-    // Parcelamentos: a planilha manda; o app mostra e recebe lançamento novo
-    (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "PARCELAMENTOS!A:H");
-      const linhas = r.values || [];
-      estado.parcelamentosPlanilha = {
-        totalMes: valorPlanilha(linhas[2] && linhas[2][2]),
-        faltaTotal: valorPlanilha(linhas[2] && linhas[2][5]),
-        itens: linhas.slice(4)
-          .filter(function (l) { return l[0] && String(l[0]).trim(); })
-          .map(function (l) {
-            return { descricao: l[0], valorParcela: valorPlanilha(l[1]),
-              totalParcelas: l[2] || "", primeiraParcela: l[3] || "",
-              parcelaAtual: l[4] || "", faltaPagar: valorPlanilha(l[5]),
-              terminaEm: l[6] || "", situacao: l[7] || "" };
-          })
-      };
-    } catch (e) { falhas.push(e.message); } })()
+    // Transferências e Parcelamentos retirados da sincronização em 28/12/2026 a pedido do Júlio
 ,
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
     (async function () { try {
