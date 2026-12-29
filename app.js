@@ -1731,7 +1731,7 @@ document.getElementById("form-orcamento").addEventListener("submit", function (e
   salvar(); desenharFila();
   alert("Guardado. Vai para a planilha Orçamentos na próxima sincronização.");
 });
-document.getElementById("form-parcelamento").addEventListener("submit", function (ev) {
+const _fp=document.getElementById("form-parcelamento"); if(_fp) _fp.addEventListener("submit", function (ev) {
   ev.preventDefault();
   const descricao = document.getElementById("parc-descricao").value.trim();
   const valor = parseFloat(document.getElementById("parc-valor").value.replace(",", "."));
