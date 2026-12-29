@@ -894,43 +894,31 @@ function desenharFinancas() {
   if (planResumo && plan && planTabela) {
     planResumo.textContent = "Aqui é só para olhar; lançar continua na planilha.";
     planTabela.innerHTML = "";
-    const tabela = document.createElement("table");
-    tabela.className = "tabela";
-    function linhaPlan(rotulo, valor, total) {
-      const tr = document.createElement("tr");
-      if (total) tr.className = "total";
-      const td1 = document.createElement("td"); td1.textContent = rotulo;
-      const td2 = document.createElement("td");
-      td2.className = "valor" + (valor < 0 ? " negativo" : "");
-      td2.textContent = reais(valor);
-      tr.append(td1, td2);
-      tabela.appendChild(tr);
-    }
-    const cab = document.createElement("tr");
-    ["Data", "Histórico", "Valor", "Saldo"].forEach(function (t) {
-      const th = document.createElement("th"); th.textContent = t;
-      if (t === "Valor" || t === "Saldo") th.className = "valor";
-      cab.appendChild(th);
-    });
-    tabela.appendChild(cab);
     let saldoCorrido = 0;
+    const listaExtrato = document.createElement("div");
     plan.itens.forEach(function (item) {
       saldoCorrido += item.valor;
-      const tr = document.createElement("tr");
-      const tdD = document.createElement("td"); tdD.textContent = item.data || "";
-      const tdH = document.createElement("td"); tdH.textContent = item.historico;
-      const tdV = document.createElement("td"); tdV.className = "valor" + (item.valor < 0 ? " negativo" : ""); tdV.textContent = reais(item.valor);
-      const tdS = document.createElement("td"); tdS.className = "valor" + (saldoCorrido < 0 ? " negativo" : ""); tdS.textContent = reais(saldoCorrido);
-      tr.append(tdD, tdH, tdV, tdS); tabela.appendChild(tr);
+      const linha = document.createElement("div");
+      linha.className = "extrato-linha";
+      const esq = document.createElement("div");
+      esq.innerHTML = '<div class="extrato-hist"></div><div class="extrato-data"></div>';
+      esq.querySelector(".extrato-hist").textContent = item.historico;
+      esq.querySelector(".extrato-data").textContent = item.data || "";
+      const dir = document.createElement("div");
+      dir.className = "extrato-nums";
+      dir.innerHTML = '<div class="extrato-valor' + (item.valor < 0 ? " negativo" : "") + '">' + reais(item.valor) + '</div>' +
+        '<div class="extrato-saldo' + (saldoCorrido < 0 ? " negativo" : "") + '">saldo ' + reais(saldoCorrido) + '</div>';
+      linha.append(esq, dir);
+      listaExtrato.appendChild(linha);
     });
     [["Total que entra", plan.entra], ["Total que sai", -Math.abs(plan.sai)], ["Sobra (entra − sai)", plan.sobra]].forEach(function (par) {
-      const tr = document.createElement("tr"); tr.className = "total";
-      const td1 = document.createElement("td"); td1.colSpan = 2; td1.textContent = par[0];
-      const td2 = document.createElement("td"); td2.className = "valor" + (par[1] < 0 ? " negativo" : ""); td2.textContent = reais(par[1]);
-      const td3 = document.createElement("td");
-      tr.append(td1, td2, td3); tabela.appendChild(tr);
+      const linha = document.createElement("div");
+      linha.className = "extrato-linha extrato-total";
+      linha.innerHTML = '<div class="extrato-hist"></div><div class="extrato-valor' + (par[1] < 0 ? " negativo" : "") + '">' + reais(par[1]) + '</div>';
+      linha.querySelector(".extrato-hist").textContent = par[0];
+      listaExtrato.appendChild(linha);
     });
-    planTabela.appendChild(tabela);
+    planTabela.appendChild(listaExtrato);
   }
   const parc = estado.parcelamentosPlanilha;
   const parcResumo = document.getElementById("parcelamentos-resumo");

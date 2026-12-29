@@ -344,3 +344,13 @@ table.tabela { width: 100%; border-collapse: collapse; font-size: 17px; }
 table.tabela th, table.tabela td { padding: 10px 6px; border-bottom: 1px solid var(--borda); text-align: left; }
 table.tabela td.valor, table.tabela th.valor { text-align: right; white-space: nowrap; }
 #ultima-sync-topo { font-size: 17px; }
+
+/* v65 extrato em lista, feito pro celular */
+.extrato-linha { display: flex; justify-content: space-between; align-items: center; gap: 14px; padding: 13px 2px; border-bottom: 1px solid var(--borda); }
+.extrato-hist { font-size: 19px; font-weight: 600; }
+.extrato-data { font-size: 15px; color: #666; }
+.extrato-nums { text-align: right; white-space: nowrap; }
+.extrato-valor { font-size: 20px; font-weight: 800; }
+.extrato-saldo { font-size: 16px; color: #555; }
+.extrato-total { background: #f3efff; border-radius: 10px; padding-inline: 10px; }
+.negativo { color: var(--vermelho); }
