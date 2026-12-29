@@ -809,7 +809,7 @@ function desenharFinancas() {
     });
     return html;
   }
-  ultimos.innerHTML = blocoUltimos("Últimos lançamentos", estado.ultimosExtrato, true) +
+  ultimos.innerHTML = "" +
     blocoUltimos("Últimos do cartão de crédito", estado.ultimosCartao, false);
   if (ultimos.innerHTML) caixa.appendChild(ultimos);
   bancosAtuais().forEach(function (banco) {
