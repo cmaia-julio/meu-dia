@@ -1012,10 +1012,10 @@ async function enviarLancamentoFinanceiro(item) {
   const saida = item.valor < 0 ? -item.valor : "";
   if (item.tipo === "financa") {
     await gravarLinha(FONTES.financas, guia + "!B" + prox + ":F" + prox,
-      [[dataBR(item.data), "", item.historico || "", entrada, saida]]);
+      [dataBR(item.data), "", item.historico || "", entrada, saida]);
   } else {
     await gravarLinha(FONTES.financas, guia + "!B" + prox + ":E" + prox,
-      [[dataBR(item.data), item.historico || "", entrada, saida]]);
+      [dataBR(item.data), item.historico || "", entrada, saida]);
   }
 }
 
