@@ -807,7 +807,7 @@ function desenharFinancas() {
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
     faturaTxt = '<p class="ultimos-titulo">💳 Cartão de crédito</p>' +
       '<div class="resumo-linha"><span>Fatura a pagar</span><strong>' + reais(fatura) + '</strong></div>' +
-      '<div class="resumo-linha"><span>Limite livre do cartão</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></div>';
+       '<div class="resumo-linha"><span>Limite editável</span><strong>' + reais(estado.cartaoPlanilha.editavel||0) + '</strong></div>' + '<div class="resumo-linha"><span>Limite em uso</span><strong>' + reais(estado.cartaoPlanilha.emUso||0) + '</strong></div>' + '<div class="resumo-linha"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></div>';
   }
   let chequeTxt = "";
   if (estado.chequePlanilha) {
@@ -1537,6 +1537,8 @@ async function sincronizarDeVerdade() {
       const linhas = r.values || [];
       estado.cartaoPlanilha = {
         fatura: valorPlanilha(linhas[2] && linhas[2][1]),
+        editavel: valorPlanilha(linhas[2] && linhas[2][2]),
+        emUso: valorPlanilha(linhas[2] && linhas[2][3]),
         limite: valorPlanilha(linhas[2] && linhas[2][4])
       };
       estado.ultimosCartao = linhas.slice(5)
