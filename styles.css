@@ -248,3 +248,84 @@ table.tabela td { border: none; border-bottom: 1px solid #e5e7eb; }
 #resumo-geral li.resumo-item { display: flex; align-items: center; gap: 12px; }
 #resumo-geral li.resumo-item input[type="checkbox"] { width: 32px; height: 32px; flex: none; accent-color: var(--verde); }
 #resumo-geral li.resumo-item .texto { flex: 1; font-weight: 600; }
+
+
+/* Visual lavanda/roxo das prévias escolhidas por Júlio — 29/12/2026.
+   Só aparência: funcionamento, dados e fila preservados. */
+:root {
+  --roxo-escuro: #2e1a6b;
+  --roxo: #6d28d9;
+  --magenta: #c2185b;
+  --lavanda: #e7e1f4;
+  --lilas-claro: #ede9fe;
+  --rosa-claro: #fce7f3;
+  --texto: #2e1a6b;
+  --fundo: #e7e1f4;
+  --borda: #e3e0ee;
+}
+body { background: var(--lavanda); color: var(--roxo-escuro); }
+header {
+  background: #fff; border: 1px solid var(--borda); border-radius: 24px;
+  padding: 20px; margin-top: 14px; box-shadow: 0 4px 16px rgba(46,26,107,.08);
+}
+header h1 { color: var(--roxo-escuro); }
+header h1::before {
+  content: "MEU DIA · ORGANIZAÇÃO PESSOAL"; display: block;
+  color: var(--magenta); font-size: 13px; font-weight: 800;
+  letter-spacing: .12em; margin-bottom: 6px;
+}
+#data-hoje, .ajuda, .fonte, footer { color: #5b6472; }
+.status.online { color: #0f7a4d; }
+nav#menu { grid-template-columns: repeat(2, 1fr); }
+nav#menu button {
+  background: #fff; color: var(--roxo-escuro); border: 1px solid var(--borda);
+  border-radius: 20px; box-shadow: 0 3px 10px rgba(46,26,107,.08);
+}
+nav#menu button.ativo {
+  background: var(--lilas-claro); color: var(--roxo-escuro);
+  border-color: #c4b5fd; box-shadow: 0 5px 14px rgba(109,40,217,.18);
+}
+#menu button.sincronizar-topo { background: var(--roxo); color: #fff; border-color: var(--roxo); }
+h2, h3, .cartao h3, .ultimos-titulo { color: var(--roxo-escuro); }
+.cartao, .ultimos-topo, .solicitacao, .lista .cartao-item {
+  background: #fff; border: 1px solid var(--borda); border-radius: 24px;
+  box-shadow: 0 4px 16px rgba(46,26,107,.07); padding: 20px;
+}
+.cartao.destaque, .lista li.hoje-semana { background: var(--lilas-claro); border-color: #c4b5fd; }
+.lista li { border: 1px solid var(--borda); border-radius: 18px; box-shadow: none; }
+button.grande, .botao-arquivo, .link-fonte {
+  background: var(--roxo); color: #fff; border-radius: 999px;
+  box-shadow: 0 4px 12px rgba(109,40,217,.25);
+}
+.linha-botoes button, .linha-botoes .botao-arquivo {
+  background: #fff; color: var(--roxo-escuro); border: 1px solid var(--borda); border-radius: 999px;
+}
+input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea {
+  border: 1px solid #d8d2ea; border-radius: 16px; background: #fff; color: var(--roxo-escuro);
+}
+input:focus, select:focus, textarea:focus { outline: 3px solid #ddd6fe; border-color: var(--roxo); }
+.lista input[type="checkbox"], #resumo-geral li.resumo-item input[type="checkbox"] { accent-color: var(--roxo); }
+#resumo-geral li.resumo-titulo { color: var(--roxo-escuro); }
+.dose { background: #fff; color: var(--roxo-escuro); border: 1px solid var(--borda); border-radius: 20px; }
+.dose.tomada { background: linear-gradient(135deg, #16a34a, #0f7a4d); color: #fff; }
+.editor summary { color: var(--roxo); }
+.adiar { border-color: var(--roxo); color: var(--roxo); background: var(--lilas-claro); }
+table.tabela th { background: var(--roxo-escuro); }
+.selo, .solicitacao .sol-status { background: var(--rosa-claro); color: var(--magenta); }
+.selo-ok, .solicitacao .sol-status.respondida { background: #dcfce7; color: #166534; }
+.atalhos-financas { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 4px; }
+.atalhos-financas a {
+  background: #fff; color: var(--roxo-escuro); border: 1px solid var(--borda);
+  border-radius: 999px; padding: 9px 14px; font-weight: 700; text-decoration: none;
+}
+.resumo-financas {
+  background: #fff; color: var(--roxo-escuro); border: 1px solid var(--borda);
+  border-radius: 24px; box-shadow: 0 4px 16px rgba(46,26,107,.08);
+}
+.resumo-rotulo { color: var(--magenta); letter-spacing: .1em; }
+.resumo-valor { color: var(--roxo-escuro); }
+.resumo-valor.negativo, .resumo-linha strong.negativo { color: #b4232a; }
+.resumo-linha { border-top: 1px solid var(--borda); color: #5b6472; }
+.resumo-linha strong { color: var(--roxo-escuro); }
+.ultimos-topo .resumo-linha { border-top: 1px dashed var(--borda); }
+.saldo { border-radius: 20px; }
