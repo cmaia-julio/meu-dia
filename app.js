@@ -869,7 +869,7 @@ document.addEventListener("click", function (ev) {
   const onde = (document.getElementById("lanc-onde") || {}).value || "conta";
   const banco = "ITAÚ"; const destino = "ITAÚ";
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
-  const historico = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
+  const historico = (document.getElementById("lanc-historico").value.trim() || "(sem descrição)") + " (" + new Date().toLocaleTimeString("pt-BR",{hour:"2-digit",minute:"2-digit"}) + ")";
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
   const hoje = hojeISO();
   if (onde === "cartao") {
