@@ -157,6 +157,8 @@ function enfileirar(item) {
   if (minha) estado.fila = estado.fila.filter(function (i) { return chave(i) !== minha; });
   estado.fila.push(Object.assign({ id: novoId(), criadoEm: new Date().toISOString() }, item));
   salvar(); desenharFila();
+  clearTimeout(window.__syncTimer);
+  window.__syncTimer = setTimeout(function () { if (navigator.onLine && estado.config.clientId) sincronizar(); }, 3000);
 }
 
 /* ---------- navegação ---------- */
@@ -1236,7 +1238,13 @@ async function enviarLancamentoFinanceiro(item) {
   }
 }
 
+let _sincronizando = false;
 async function sincronizar() {
+  if (_sincronizando) return;
+  _sincronizando = true;
+  try { await sincronizarDeVerdade(); } finally { _sincronizando = false; }
+}
+async function sincronizarDeVerdade() {
   const status = document.getElementById("sync-status");
   if (!navigator.onLine) { status.textContent = "Sem internet agora. A fila continua guardada aqui."; return; }
   if (!estado.config.clientId) {
@@ -1661,8 +1669,13 @@ document.getElementById("btn-sincronizar-topo").addEventListener("click", functi
   sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
 });
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
-window.addEventListener("online", function () { if (estado.config.clientId) sincronizar(); });
-setTimeout(function () { if (navigator.onLine && estado.config.clientId && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 120000)) sincronizar(); }, 1500);
+function sincronizarSePuder() { if (navigator.onLine && estado.config.clientId) sincronizar(); }
+window.addEventListener("online", sincronizarSePuder);
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 60000)) sincronizarSePuder();
+});
+setInterval(sincronizarSePuder, 5 * 60 * 1000);
+setTimeout(sincronizarSePuder, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
