@@ -818,6 +818,8 @@ document.addEventListener("change", function (ev) {
   s.value = "";
 });
 document.addEventListener("click", function (ev) {
+  const fb = ev.target.closest("[data-filtro]");
+  if (fb) { window.__filtroExtrato = fb.dataset.filtro; desenharFinancas(); return; }
   const b = ev.target.closest("[data-excluir]"); if (!b) return;
 });
 (document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
