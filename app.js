@@ -1421,6 +1421,9 @@ async function sincronizarDeVerdade() {
   sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
 });
 (document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", sincronizar);
+(function(){ const b=document.createElement("button"); b.textContent="Descartar item preso na fila"; b.className="grande";
+b.onclick=function(){ if(confirm("Descartar o item que não sobe?")){ estado.fila=[]; salvar(); desenharTudo(); } };
+const s=document.getElementById("sync-status"); if(s) s.after(b); })();
 if ("serviceWorker" in navigator) {
   let recarregou = false;
   navigator.serviceWorker.addEventListener("controllerchange", function () {
