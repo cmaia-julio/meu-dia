@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=85">
+<link rel="stylesheet" href="styles.css?v=86">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.85</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.86</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -23,6 +23,7 @@
   <button data-tela="trilha">📚 Trilha de estudos</button>
   <button data-tela="postagens">🎴 Postagens</button>
   <button data-tela="diario">💊 Diário</button>
+  <button data-tela="financas">💰 Finanças</button>
   <button data-tela="notas">📝 Notas</button>
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
@@ -174,6 +175,60 @@
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir Diário de sintomas</a><br>Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
   </section>
 
+  <!-- FINANÇAS -->
+  <section id="tela-financas" class="tela">
+    <h2>Finanças</h2>
+    <div class="cartao">
+      <h3>Saldo total</h3>
+      <p class="ajuda">Conta corrente, direto da planilha.</p>
+      <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
+        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">Cartão de crédito</span><strong id="fin-cartao-total">R$ 0,00</strong></div>
+        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">Planejamento do mês</span><strong id="fin-plan-total">R$ 0,00</strong></div>
+      </div>
+    </div>
+    <div class="cartao">
+      <h3>Novo lançamento</h3>
+      <p class="ajuda">A entrada aumenta o saldo; a saída diminui.</p>
+      <form id="form-lancamento">
+        <label>Tipo
+          <select id="lanc-tipo">
+            <option value="entrada">Entrada</option>
+            <option value="saida">Saída</option>
+          </select>
+        </label>
+        <label>Valor em reais
+          <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90">
+        </label>
+        <label>Descrição
+          <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Adicionar lançamento</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>Cartão de crédito</h3>
+      <p class="ajuda">Separado da conta. Compra aumenta a dívida; pagamento diminui.</p>
+      <form id="form-cartao">
+        <label>Tipo
+          <select id="cartao-tipo">
+            <option value="compra">Compra no cartão</option>
+            <option value="pagamento">Pagamento do cartão</option>
+            <option value="estorno">Estorno</option>
+          </select>
+        </label>
+        <label>Valor em reais
+          <input id="cartao-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90">
+        </label>
+        <label>Descrição
+          <input id="cartao-historico" type="text" placeholder="Ex.: mercado" autocomplete="off">
+        </label>
+        <button type="submit" class="grande">Adicionar ao cartão</button>
+      </form>
+    </div>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1AiiACIYNfJB-d_NuHqk0zpW64egp20GkbMyr5xyCOjY/edit" target="_blank" rel="noopener">Abrir Planilha de finanças</a><br>Sincroniza automaticamente com a planilha da pasta ADM.</p>
+  </section>
+
   <!-- NOTAS -->
   <section id="tela-notas" class="tela">
     <h2>Notas</h2>
@@ -304,11 +359,11 @@
 </main>
 
 <footer>
-  <p>v.85. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.86. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=85"></script>
+<script src="app.js?v=86"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

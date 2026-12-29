@@ -9,7 +9,7 @@ const FONTES = {
   trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
-  financas: "1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik",    // Finanças — mês a mês (28/12/2026)
+  financas: "1AiiACIYNfJB-d_NuHqk0zpW64egp20GkbMyr5xyCOjY",    // Planilha de finanças, pasta ADM (29/12/2026)
   solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
   orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
   ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
@@ -785,233 +785,13 @@ function valorPlanilha(texto) {
   return isNaN(v) ? 0 : v;
 }
 function classeBanco(banco) { return banco.replace("Ú", "U"); }
-function desenharFinancas() { if (!document.getElementById("tela-financas")) return;
-  const s = saldos();
-  const caixa = document.getElementById("saldos");
-  caixa.innerHTML = "";
-  // Resumo grande: saldo geral + fatura, pra bater o olho e entender
-  let geral = 0;
-  if (typeof estado.saldoContaPlanilha === "number") {
-    geral = estado.saldoContaPlanilha;
-    estado.fila.forEach(function (item) {
-      if (item.tipo === "financa" && item.banco.indexOf("→") < 0) geral += item.valor;
-    });
-  } else {
-    bancosAtuais().forEach(function (b) { geral += s[b] || 0; });
-  }
-  const resumoTopo = document.createElement("div");
-  resumoTopo.className = "resumo-financas";
-  let faturaTxt = "";
-  if (estado.cartaoPlanilha) {
-    let fatura = estado.cartaoPlanilha.fatura;
-    estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
-    faturaTxt = '<p class="ultimos-titulo">💳 Cartão de crédito</p>' +
-      '<div class="resumo-linha"><span>Fatura a pagar</span><strong>' + reais(fatura) + '</strong></div>' +
-       '<div class="resumo-linha"><span>Limite editável</span><strong>' + reais(estado.cartaoPlanilha.editavel||0) + '</strong></div>' + '<div class="resumo-linha"><span>Limite em uso</span><strong>' + reais(estado.cartaoPlanilha.emUso||0) + '</strong></div>' + '<div class="resumo-linha"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></div>';
-  }
-  let chequeTxt = "";
-  if (estado.chequePlanilha) {
-    chequeTxt = '<p class="ultimos-titulo">🏦 Cheque especial (conta)</p>' +
-      '<div class="resumo-linha"><span>Limite do cheque especial</span><strong>' + reais(estado.chequePlanilha.limite) + '</strong></div>' +
-      '<div class="resumo-linha"><span>Usado</span><strong>' + reais(estado.chequePlanilha.usado) + '</strong></div>' +
-      '<div class="resumo-linha"><span>Sobrou do cheque especial</span><strong' +
-      (estado.chequePlanilha.sobrou < 0 ? ' class="negativo"' : '') + '>' + reais(estado.chequePlanilha.sobrou) + '</strong></div>';
-  }
-  resumoTopo.innerHTML = '<p class="resumo-rotulo">Saldo geral</p>' +
-    '<p class="resumo-valor' + (geral < 0 ? ' negativo' : '') + '">' + reais(geral) + '</p>' +
-    faturaTxt + chequeTxt;
-  caixa.appendChild(resumoTopo);
-  const ultimos = document.createElement("div");
-  ultimos.className = "ultimos-topo";
-  function blocoUltimos(titulo, itens, comBanco) {
-    if (!itens || !itens.length) return "";
-    let html = '<p class="ultimos-titulo">' + titulo + '</p>';
-    itens.forEach(function (l) {
-      html += '<div class="resumo-linha"><span>' + l.data + ' — ' +
-        (comBanco && l.banco ? l.banco + ' · ' : '') + l.historico + '</span>' +
-        '<strong' + (l.valor < 0 ? ' class="negativo"' : '') + '>' + reais(l.valor) + '</strong></div>';
-    });
-    return html;
-  }
-  ultimos.innerHTML = "" +
-    blocoUltimos("Últimos do cartão de crédito", estado.ultimosCartao, false);
-  if (ultimos.innerHTML) caixa.appendChild(ultimos);
-  bancosAtuais().forEach(function (banco) {
-    const div = document.createElement("div");
-    div.className = "saldo " + classeBanco(banco);
-    const nome = document.createElement("p"); nome.className = "nome";
-    nome.textContent = nomeBanco(banco);
-    const valor = document.createElement("p");
-    valor.className = "valor" + (s[banco] < 0 ? " negativo" : "");
-    valor.textContent = reais(s[banco]);
-    div.append(nome, valor);
-    caixa.appendChild(div);
-  });
-  const ul = document.getElementById("lista-lancamentos");
-  if (ul) ul.innerHTML = "";
-  (ul ? estado.lancamentos.slice(-15).reverse() : []).forEach(function (l) {
-    const li = document.createElement("li");
-    const tag = document.createElement("span");
-    tag.className = "banco-tag " + classeBanco(l.banco);
-    tag.textContent = l.banco + " ";
-    const texto = document.createElement("span");
-    texto.textContent = dataBR(l.data) + " — " + l.historico;
-    const valor = document.createElement("span");
-    valor.className = "valor-lanc" + (l.valor < 0 ? " negativo" : "");
-    valor.textContent = reais(l.valor);
-    li.append(tag, texto, valor);
-    ul.appendChild(li);
-  });
-  if (ul && estado.lancamentos.length === 0) {
-    ul.innerHTML = '<li class="vazio">Nenhum lançamento ainda. Os saldos começam em zero aqui; sincronize ou lance para começar.</li>';
-  }
-  const resumo = document.getElementById("cartao-resumo");
-  if (resumo && estado.cartaoPlanilha) {
-    let fatura = estado.cartaoPlanilha.fatura;
-    estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
-    resumo.innerHTML = '<span class="linha-numero"><span>Fatura aberta</span><strong>' + reais(fatura) + '</strong></span>' +
-      '<span class="linha-numero"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></span>';
-    const campoLimite = document.getElementById("limite-cartao");
-    if (campoLimite && document.activeElement !== campoLimite) {
-      campoLimite.value = estado.cartaoPlanilha.limite.toFixed(2);
-    }
-  }
-  const chequeResumo = document.getElementById("cheque-resumo");
-  if (chequeResumo && estado.chequePlanilha) {
-    const c = estado.chequePlanilha;
-    chequeResumo.innerHTML = '<span class="linha-numero"><span>Cheque especial — limite</span><strong>' + reais(c.limite) + '</strong></span>' +
-      '<span class="linha-numero"><span>usado</span><strong>' + reais(c.usado) + '</strong></span>' +
-      '<span class="linha-numero"><span>sobrou</span><strong>' + reais(c.sobrou) + '</strong></span>';
-    chequeResumo.className = "ajuda" + (c.sobrou < 0 ? " negativo" : "");
-    const campoCheque = document.getElementById("limite-cheque");
-    if (campoCheque && document.activeElement !== campoCheque) {
-      campoCheque.value = c.limite.toFixed(2);
-    }
-  }
-  const plan = estado.planejamentoPlanilha;
-  const planResumo = document.getElementById("planejamento-resumo");
-  const planTabela = document.getElementById("tabela-planejamento");
-  if (planResumo && plan && planTabela) {
-    planResumo.textContent = "Aqui é só para olhar; lançar continua na planilha.";
-    planTabela.innerHTML = "";
-    let saldoCorrido = 0;
-    const listaExtrato = document.createElement("div");
-    plan.itens.forEach(function (item) {
-      saldoCorrido += item.valor;
-      const linha = document.createElement("div");
-      linha.className = "extrato-linha";
-      const esq = document.createElement("div");
-      esq.innerHTML = '<div class="extrato-hist"></div><div class="extrato-data"></div>';
-      esq.querySelector(".extrato-hist").textContent = item.historico;
-      esq.querySelector(".extrato-data").textContent = item.data || "";
-      const dir = document.createElement("div");
-      dir.className = "extrato-nums";
-      dir.innerHTML = '<div class="extrato-valor' + (item.valor < 0 ? " negativo" : "") + '">' + reais(item.valor) + '</div>' +
-        '<div class="extrato-saldo' + (saldoCorrido < 0 ? " negativo" : "") + '">saldo ' + reais(saldoCorrido) + '</div>';
-      linha.append(esq, dir);
-      listaExtrato.appendChild(linha);
-    });
-    [["Total que entra", plan.entra], ["Total que sai", -Math.abs(plan.sai)], ["Sobra (entra − sai)", plan.sobra]].forEach(function (par) {
-      const linha = document.createElement("div");
-      linha.className = "extrato-linha extrato-total";
-      linha.innerHTML = '<div class="extrato-hist"></div><div class="extrato-valor' + (par[1] < 0 ? " negativo" : "") + '">' + reais(par[1]) + '</div>';
-      linha.querySelector(".extrato-hist").textContent = par[0];
-      listaExtrato.appendChild(linha);
-    });
-    planTabela.appendChild(listaExtrato);
-  }
-  const parc = estado.parcelamentosPlanilha;
-  const parcResumo = document.getElementById("parcelamentos-resumo");
-  const parcLista = document.getElementById("lista-parcelamentos");
-  if (parcResumo && parc && parcLista) {
-    parcResumo.innerHTML = '<span class="linha-numero"><span>Total por mês</span><strong>' + reais(parc.totalMes) + '</strong></span>' +
-      '<span class="linha-numero"><span>Falta pagar (total)</span><strong>' + reais(parc.faltaTotal) + '</strong></span>';
-    parcLista.innerHTML = "";
-    parc.itens.forEach(function (p) {
-      const div = document.createElement("div");
-      div.className = "cartao-item";
-      div.innerHTML = '<div class="cartao-topo"><strong class="cartao-titulo"></strong>' +
-        '<span class="selo' + (String(p.situacao).toLowerCase().indexOf("pagando") >= 0 ? "" : " selo-ok") + '"></span></div>' +
-        '<span class="linha-numero"><span>Parcela</span><strong>' + reais(p.valorParcela) + ' · ' + p.parcelaAtual + '</strong></span>' +
-        '<span class="linha-numero"><span>Falta pagar</span><strong>' + reais(p.faltaPagar) + '</strong></span>' +
-        '<span class="linha-numero"><span>Termina em</span><strong>' + p.terminaEm + '</strong></span>';
-      div.querySelector(".cartao-titulo").textContent = p.descricao;
-      div.querySelector(".selo").textContent = p.situacao;
-      parcLista.appendChild(div);
-    });
-    if (!parc.itens.length) parcLista.innerHTML = '<p class="vazio">Nenhum parcelamento na planilha.</p>';
-  }
-  const transf = estado.transferenciasPlanilha;
-  const transfResumo = document.getElementById("transferencias-resumo");
-  const transfTabela = document.getElementById("tabela-transferencias");
-  if (transfResumo && transf && transfTabela) {
-    transfResumo.textContent = "Líquido positivo recebe, negativo manda. Aqui é só para olhar.";
-    transfTabela.innerHTML = "";
-    const tabela = document.createElement("table");
-    tabela.className = "tabela";
-    const cab = document.createElement("tr");
-    const th1 = document.createElement("th"); th1.textContent = "Banco";
-    const th2 = document.createElement("th"); th2.className = "valor"; th2.textContent = "Líquido";
-    cab.append(th1, th2); tabela.appendChild(cab);
-    transf.bancos.forEach(function (b) {
-      const tr = document.createElement("tr");
-      const td1 = document.createElement("td"); td1.textContent = nomeBanco(b.nome);
-      const td2 = document.createElement("td");
-      td2.className = "valor" + (b.liquido < 0 ? " negativo" : "");
-      td2.textContent = reais(b.liquido);
-      tr.append(td1, td2); tabela.appendChild(tr);
-    });
-    transf.itens.forEach(function (item) {
-      const tr = document.createElement("tr");
-      const td1 = document.createElement("td");
-      td1.textContent = item.rota + " — " + item.historico;
-      const td2 = document.createElement("td");
-      td2.className = "valor" + (item.valor < 0 ? " negativo" : "");
-      td2.textContent = reais(item.valor);
-      tr.append(td1, td2); tabela.appendChild(tr);
-    });
-    if (transf.itens.length === 0) {
-      const tr = document.createElement("tr");
-      const td = document.createElement("td");
-      td.colSpan = 2;
-      td.textContent = "Nenhuma transferência programada no planejamento.";
-      tr.appendChild(td); tabela.appendChild(tr);
-    }
-    transfTabela.appendChild(tabela);
-  }
-  // Bancos: opções dos formulários e lista com excluir
-  ["lanc-banco", "lanc-destino"].forEach(function (id) {
-    const select = document.getElementById(id);
-    if (!select) return;
-    const atual = select.value;
-    select.innerHTML = "";
-    bancosAtuais().forEach(function (banco) {
-      const op = document.createElement("option");
-      op.value = banco; op.textContent = nomeBanco(banco);
-      select.appendChild(op);
-    });
-    if (bancosAtuais().indexOf(atual) >= 0) select.value = atual;
-  });
-  const listaBancos = document.getElementById("lista-bancos");
-  if (listaBancos) {
-    listaBancos.innerHTML = "";
-    bancosAtuais().forEach(function (banco) {
-      const li = document.createElement("li");
-      const texto = document.createElement("span");
-      texto.textContent = nomeBanco(banco);
-      const excluir = document.createElement("button");
-      excluir.type = "button";
-      excluir.textContent = "Excluir";
-      excluir.addEventListener("click", function () {
-        if (bancosAtuais().length <= 1) { alert("Precisa ficar pelo menos um banco."); return; }
-        if (!confirm("Excluir " + nomeBanco(banco) + " do app? Não apaga nada da planilha.")) return;
-        estado.bancos = bancosAtuais().filter(function (b) { return b !== banco; });
-        salvar(); desenharFinancas();
-      });
-      li.append(texto, excluir);
-      listaBancos.appendChild(li);
-    });
-  }
+function desenharFinancas() {
+  const el = document.getElementById("fin-saldo"); if (!el) return;
+  el.textContent = reais(estado.saldoContaPlanilha || 0);
+  const c = document.getElementById("fin-cartao-total");
+  if (c) c.textContent = reais((estado.cartaoPlanilha && estado.cartaoPlanilha.fatura) || 0);
+  const p = document.getElementById("fin-plan-total");
+  if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
 }
 (document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -1197,42 +977,27 @@ function criarTarefaGoogle(listaId, corpo, paiGoogleId) {
 function centavos(v) { return Math.round(Number(v || 0) * 100); }
 function contarLancamentosIguais(linhas, item) {
   return (linhas || []).slice(5).filter(function (linha) {
-    if (item.tipo === "financa") {
-      return String(linha[0] || "").trim() === dataBR(item.data) &&
-        String(linha[2] || "").trim() === String(item.historico || "").trim() &&
-        centavos(valorPlanilha(linha[3])) === centavos(item.valor);
-    }
-    return String(linha[0] || "").trim() === dataBR(item.data) &&
-      String(linha[1] || "").trim() === String(item.historico || "").trim() &&
-      centavos(valorPlanilha(linha[2])) === centavos(item.valor);
+    const entrada = valorPlanilha(linha[3]), saida = valorPlanilha(linha[4]);
+    return String(linha[1] || "").trim() === dataBR(item.data) &&
+      String(linha[2] || "").trim() === String(item.historico || "").trim() &&
+      centavos(entrada - saida) === centavos(item.valor);
   }).length;
 }
 async function enviarLancamentoFinanceiro(item) {
   // A guia é a do mês do lançamento, não a do mês da sincronização.
-  const guia = item.tipo === "financa" ? "CONTA" : "CARTÃO";
-  const faixaLeitura = guia + "!A:G";
+  const guia = item.tipo === "financa" ? "CONTA CORRENTE" : "CARTÃO DE CRÉDITO";
+  const faixaLeitura = guia + "!A:F";
   const antes = await lerPlanilha(FONTES.financas, faixaLeitura);
   const iguaisAgora = contarLancamentosIguais(antes.values || [], item);
-  if (typeof item.baseIguais !== "number") {
-    // Guarda a contagem antes da primeira tentativa. Se a resposta se perder
-    // depois de a linha entrar, a próxima sincronização percebe e não repete.
-    item.baseIguais = iguaisAgora;
-    salvar();
-  } else if (iguaisAgora > item.baseIguais) {
-    return; // já entrou numa tentativa anterior; não duplicar
-  }
+  if (typeof item.baseIguais !== "number") { item.baseIguais = iguaisAgora; salvar(); }
+  else if (iguaisAgora > item.baseIguais) { return; }
   const linhas = antes.values || [];
-  if (item.tipo === "financa") {
-    let prox = 6;
-    linhas.forEach(function (l, i) { if (i >= 5 && (l[0] || l[2])) prox = Math.max(prox, i + 2); });
-    await gravarLinha(FONTES.financas, guia + "!A" + prox + ":D" + prox,
-      [dataBR(item.data), item.banco, item.historico, item.valor]);
-  } else {
-    let prox = 6;
-    linhas.forEach(function (l, i) { if (i >= 5 && (l[0] || l[1])) prox = Math.max(prox, i + 2); });
-    await gravarLinha(FONTES.financas, guia + "!A" + prox + ":C" + prox,
-      [dataBR(item.data), item.historico, item.valor]);
-  }
+  let prox = 5;
+  linhas.forEach(function (l, i) { if (i >= 4 && (l[1] || l[2])) prox = Math.max(prox, i + 2); });
+  const entrada = item.valor > 0 ? item.valor : "";
+  const saida = item.valor < 0 ? -item.valor : "";
+  await gravarLinha(FONTES.financas, guia + "!B" + prox + ":E" + prox,
+    [[dataBR(item.data), item.historico || "", entrada, saida]]);
 }
 
 let _sincronizando = false;
@@ -1509,7 +1274,7 @@ async function sincronizarDeVerdade() {
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "CONTA!A:D");
+      const r = await lerPlanilha(FONTES.financas, "CONTA CORRENTE!A:F");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).slice(5).forEach(function (linha) {
@@ -1532,24 +1297,15 @@ async function sincronizarDeVerdade() {
         .filter(function (l) { return l[0] && l[1]; })
         .slice(-8).reverse()
         .map(function (l) { return { data: l[0], banco: "", historico: l[1], valor: valorPlanilha(l[2]) }; });
-      const topo = (r.values || [])[2] || [];
-      estado.saldoContaPlanilha = valorPlanilha(topo[0]);
-      const limiteCheque = valorPlanilha(topo[1]);
-      const sobrouCheque = valorPlanilha(topo[3]);
-      estado.chequePlanilha = { usado: Math.max(0, limiteCheque - sobrouCheque),
-        limite: limiteCheque, sobrou: sobrouCheque };
+      const topo = (r.values || [])[3] || [];
+      estado.saldoContaPlanilha = valorPlanilha(topo[5]);
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Cartão de crédito: fatura aberta e limite da guia do mês
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "CARTÃO!A:D");
+      const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:F");
       const linhas = r.values || [];
-      estado.cartaoPlanilha = {
-        fatura: valorPlanilha(linhas[2] && linhas[2][0]),
-        editavel: valorPlanilha(linhas[2] && linhas[2][1]),
-        emUso: valorPlanilha(linhas[2] && linhas[2][2]),
-        limite: valorPlanilha(linhas[2] && linhas[2][3])
-      };
+      estado.cartaoPlanilha = { fatura: valorPlanilha(linhas[3] && linhas[3][5]) };
       estado.ultimosCartao = linhas.slice(5)
         .filter(function (l) { return l[0] && l[1] && String(l[1]).toUpperCase().indexOf("FATURA") !== 0; })
         .slice(-8).reverse()
@@ -1558,17 +1314,9 @@ async function sincronizarDeVerdade() {
 ,
     // Planejamento e Transferências: só leitura, direto das guias
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "PLANEJAMENTO!A3:C20");
+      const r = await lerPlanilha(FONTES.financas, "PLAN.!A:F");
       const linhas = r.values || [];
-      const itens = linhas
-        .filter(function (l) { return l[1] && valorPlanilha(l[2]) && String(l[1]).indexOf("QUANTO SOBRA") !== 0; })
-        .map(function (l) { return { data: l[0] || "", historico: l[1], valor: valorPlanilha(l[2]) }; });
-      estado.planejamentoPlanilha = {
-        entra: itens.filter(function(i){return i.valor>0;}).reduce(function(s,i){return s+i.valor;},0),
-        sai: itens.filter(function(i){return i.valor<0;}).reduce(function(s,i){return s+i.valor;},0),
-        sobra: itens.reduce(function(s,i){return s+i.valor;},0),
-        itens: itens
-      };
+      estado.planejamentoPlanilha = { sobra: valorPlanilha(linhas[3] && linhas[3][5]) };
     } catch (e) { falhas.push(e.message); } })(),
     // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
     (async function () { try {
