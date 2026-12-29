@@ -297,7 +297,7 @@ function desenharProximos() {
     ul.appendChild(li);
   });
 }
-document.getElementById("form-compromisso").addEventListener("submit", function (ev) {
+(document.getElementById("form-compromisso") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const texto = document.getElementById("novo-compromisso").value.trim();
   const data = document.getElementById("compromisso-data").value || hojeISO();
@@ -415,7 +415,7 @@ function desenharPrazos() {
     caixa.appendChild(cartao);
   });
 }
-document.getElementById("form-tarefa").addEventListener("submit", function (ev) {
+(document.getElementById("form-tarefa") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const campo = document.getElementById("nova-tarefa");
   const texto = campo.value.trim();
@@ -665,7 +665,7 @@ function desenharMedicacoes() {
     caixa.innerHTML = '<p class="vazio">Nenhuma medicação. Acrescente abaixo.</p>';
   }
 }
-document.getElementById("form-medicacao").addEventListener("submit", function (ev) {
+(document.getElementById("form-medicacao") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("nova-medicacao-nome").value.trim();
   const horarios = lerHorarios(document.getElementById("nova-medicacao-horarios").value);
@@ -725,7 +725,7 @@ function desenharDiario() {
     ul.innerHTML = '<li class="vazio">Nenhuma anotação ainda.</li>';
   }
 }
-document.getElementById("form-sintoma").addEventListener("submit", function (ev) {
+(document.getElementById("form-sintoma") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const campo = document.getElementById("novo-sintoma");
   const texto = campo.value.trim();
@@ -817,7 +817,7 @@ function desenharFinancas() {
   salvar(); desenharFinancas();
   const aviso=document.getElementById("aviso-grande"); aviso.hidden=false; aviso.classList.add("mostrar"); setTimeout(function(){aviso.hidden=true;aviso.classList.remove("mostrar");},1800);
 });
-document.getElementById("form-limites").addEventListener("submit", function (ev) {
+(document.getElementById("form-limites") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const limiteCartao = parseFloat(document.getElementById("limite-cartao").value.replace(",", "."));
   const limiteCheque = parseFloat(document.getElementById("limite-cheque").value.replace(",", "."));
@@ -835,7 +835,7 @@ document.getElementById("form-limites").addEventListener("submit", function (ev)
   salvar(); desenharFinancas(); desenharFila();
   alert("Limites guardados. Vão para as células da planilha na próxima sincronização.");
 });
-document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
+(document.getElementById("lanc-tipo") || document.createElement("form")).addEventListener("change", function (ev) {
   document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
 });
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
@@ -864,7 +864,7 @@ document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
 });
 
 /* ---------- backup exportar / importar ---------- */
-document.getElementById("btn-exportar").addEventListener("click", function () {
+(document.getElementById("btn-exportar") || document.createElement("form")).addEventListener("click", function () {
   const conteudo = JSON.stringify({ app: "meu-dia-julio", exportadoEm: new Date().toISOString(), estado: estado }, null, 2);
   const blob = new Blob([conteudo], { type: "application/json" });
   const a = document.createElement("a");
@@ -873,7 +873,7 @@ document.getElementById("btn-exportar").addEventListener("click", function () {
   a.click();
   URL.revokeObjectURL(a.href);
 });
-document.getElementById("input-importar").addEventListener("change", function (ev) {
+(document.getElementById("input-importar") || document.createElement("form")).addEventListener("change", function (ev) {
   const arquivo = ev.target.files[0];
   if (!arquivo) return;
   arquivo.text().then(function (texto) {
@@ -894,7 +894,7 @@ document.getElementById("input-importar").addEventListener("change", function (e
 
 /* ---------- configuração do Google ---------- */
 document.getElementById("config-client-id").value = estado.config.clientId || "";
-document.getElementById("form-config").addEventListener("submit", function (ev) {
+(document.getElementById("form-config") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   estado.config.clientId = document.getElementById("config-client-id").value.trim();
   salvar();
@@ -1410,12 +1410,12 @@ async function sincronizarDeVerdade() {
     status.textContent = "Não deu para sincronizar: " + e.message + " Nada foi apagado; a fila continua aqui.";
   }
 }
-document.getElementById("btn-sincronizar-topo").addEventListener("click", function () {
+(document.getElementById("btn-sincronizar-topo") || document.createElement("form")).addEventListener("click", function () {
   const b = document.getElementById("btn-sincronizar-topo");
   b.textContent = "⟳ Sincronizando…";
   sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
 });
-document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
+(document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", sincronizar);
 if ("serviceWorker" in navigator) {
   let recarregou = false;
   navigator.serviceWorker.addEventListener("controllerchange", function () {
@@ -1469,7 +1469,7 @@ function desenharSolicitacoes() {
     caixa.appendChild(cartao);
   });
 }
-document.getElementById("form-solicitacao").addEventListener("submit", function (ev) {
+(document.getElementById("form-solicitacao") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const resumo = document.getElementById("sol-resumo").value.trim();
   if (!resumo) { alert("Escreva o resumo da solicitação."); return; }
@@ -1508,7 +1508,7 @@ function desenharOrcamentos() {
   });
   caixa.appendChild(tabela);
 }
-document.getElementById("form-orcamento").addEventListener("submit", function (ev) {
+(document.getElementById("form-orcamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const oque = document.getElementById("orc-oque").value.trim();
   const valor = parseFloat(document.getElementById("orc-valor").value.replace(",", "."));
@@ -1542,7 +1542,7 @@ const _fp=document.getElementById("form-parcelamento"); if(_fp) _fp.addEventList
   salvar(); desenharFila();
   alert("Guardado. Vai para a planilha PARCELAMENTOS na próxima sincronização; parcela atual, falta pagar e término calculam lá.");
 });
-document.getElementById("form-caixa").addEventListener("submit", function (ev) {
+(document.getElementById("form-caixa") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tema = document.getElementById("novo-tema-caixa").value.trim();
   if (!tema) return;
@@ -1715,7 +1715,7 @@ function desenharNotas() {
     ul.innerHTML = '<li class="vazio">Nenhuma nota ainda.</li>';
   }
 }
-document.getElementById("form-nota").addEventListener("submit", function (ev) {
+(document.getElementById("form-nota") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const titulo = document.getElementById("nota-titulo").value.trim() || "Nota sem título";
   const texto = document.getElementById("nota-texto").value.trim();
@@ -1779,17 +1779,17 @@ if ("serviceWorker" in navigator) {
     mostrar();
   }
   function parar() { if (timer) { clearInterval(timer); timer = null; } }
-  document.getElementById("pomodoro-iniciar").addEventListener("click", function () {
+  (document.getElementById("pomodoro-iniciar") || document.createElement("form")).addEventListener("click", function () {
     if (timer) return;
     if (restante === 0) { restante = FOCO; bloco = 1; emPausa = false; }
     fase.textContent = emPausa ? "Pausa de 5 minutos." : "Bloco " + bloco + " de 3 — foco.";
     timer = setInterval(tick, 1000);
   });
-  document.getElementById("pomodoro-pausar").addEventListener("click", function () {
+  (document.getElementById("pomodoro-pausar") || document.createElement("form")).addEventListener("click", function () {
     parar();
     fase.textContent = "Pausado. Quando voltar, toca em Começar.";
   });
-  document.getElementById("pomodoro-zerar").addEventListener("click", function () {
+  (document.getElementById("pomodoro-zerar") || document.createElement("form")).addEventListener("click", function () {
     parar(); restante = FOCO; bloco = 1; emPausa = false;
     fase.textContent = "Pronto para começar";
     mostrar();
