@@ -1204,14 +1204,14 @@ function contarLancamentosIguais(linhas, item) {
         String(linha[2] || "").trim() === String(item.historico || "").trim() &&
         centavos(valorPlanilha(linha[3])) === centavos(item.valor);
     }
-    return String(linha[4] || "").trim() === dataBR(item.data) &&
-      String(linha[5] || "").trim() === String(item.historico || "").trim() &&
-      centavos(valorPlanilha(linha[6])) === centavos(item.valor);
+    return String(linha[0] || "").trim() === dataBR(item.data) &&
+      String(linha[1] || "").trim() === String(item.historico || "").trim() &&
+      centavos(valorPlanilha(linha[2])) === centavos(item.valor);
   }).length;
 }
 async function enviarLancamentoFinanceiro(item) {
   // A guia é a do mês do lançamento, não a do mês da sincronização.
-  const guia = guiaDaData(item.data);
+  const guia = item.tipo === "financa" ? "CONTA" : "CARTÃO";
   const faixaLeitura = guia + "!A:G";
   const antes = await lerPlanilha(FONTES.financas, faixaLeitura);
   const iguaisAgora = contarLancamentosIguais(antes.values || [], item);
@@ -1225,14 +1225,14 @@ async function enviarLancamentoFinanceiro(item) {
   }
   const linhas = antes.values || [];
   if (item.tipo === "financa") {
-    let prox = 8;
-    linhas.forEach(function (l, i) { if (l[0] || l[2]) prox = Math.max(prox, i + 2); });
+    let prox = 6;
+    linhas.forEach(function (l, i) { if (i >= 5 && (l[0] || l[2])) prox = Math.max(prox, i + 2); });
     await gravarLinha(FONTES.financas, guia + "!A" + prox + ":D" + prox,
       [dataBR(item.data), item.banco, item.historico, item.valor]);
   } else {
-    let prox = 8;
-    linhas.forEach(function (l, i) { if (l[4] || l[5]) prox = Math.max(prox, i + 2); });
-    await gravarLinha(FONTES.financas, guia + "!E" + prox + ":G" + prox,
+    let prox = 6;
+    linhas.forEach(function (l, i) { if (i >= 5 && (l[0] || l[1])) prox = Math.max(prox, i + 2); });
+    await gravarLinha(FONTES.financas, guia + "!A" + prox + ":C" + prox,
       [dataBR(item.data), item.historico, item.valor]);
   }
 }
@@ -1338,11 +1338,11 @@ async function sincronizarDeVerdade() {
             if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
           }
         } else if (item.tipo === "limite-cartao") {
-          await gravarCelula(FONTES.financas, guiaDoMes() + "!C3", item.valor);
+          await gravarCelula(FONTES.financas, "CARTÃO!B3", item.valor);
         } else if (item.tipo === "limite-cheque") {
           // O limite vale para os meses da planilha nova (coluna F, linha 3).
           for (const guia of MESES_GUIA) {
-            await gravarCelula(FONTES.financas, guia + "!F3", item.valor);
+            await gravarCelula(FONTES.financas, "CONTA!B3", item.valor);
           }
         } else if (item.tipo === "parcelamento-novo") {
           await acrescentarLinha(FONTES.financas, "PARCELAMENTOS!A:D",
@@ -1511,7 +1511,7 @@ async function sincronizarDeVerdade() {
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:G");
+      const r = await lerPlanilha(FONTES.financas, "CONTA!A:D");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).slice(5).forEach(function (linha) { // lançamentos a partir da linha 6; cabeçalho fora
@@ -1536,35 +1536,35 @@ async function sincronizarDeVerdade() {
         .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
       const topo = (r.values || [])[2] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[0]);
-      const limiteCheque = valorPlanilha(topo[5]);
-      const sobrouCheque = valorPlanilha(topo[7]);
+      const limiteCheque = valorPlanilha(topo[1]);
+      const sobrouCheque = valorPlanilha(topo[3]);
       estado.chequePlanilha = { usado: Math.max(0, limiteCheque - sobrouCheque),
         limite: limiteCheque, sobrou: sobrouCheque };
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Cartão de crédito: fatura aberta e limite da guia do mês
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:G");
+      const r = await lerPlanilha(FONTES.financas, "CARTÃO!A:D");
       const linhas = r.values || [];
       estado.cartaoPlanilha = {
-        fatura: valorPlanilha(linhas[2] && linhas[2][1]),
-        editavel: valorPlanilha(linhas[2] && linhas[2][2]),
-        emUso: valorPlanilha(linhas[2] && linhas[2][3]),
-        limite: valorPlanilha(linhas[2] && linhas[2][4])
+        fatura: valorPlanilha(linhas[2] && linhas[2][0]),
+        editavel: valorPlanilha(linhas[2] && linhas[2][1]),
+        emUso: valorPlanilha(linhas[2] && linhas[2][2]),
+        limite: valorPlanilha(linhas[2] && linhas[2][3])
       };
       estado.ultimosCartao = linhas.slice(5)
-        .filter(function (l) { return l[4] && l[5] && String(l[5]).toUpperCase().indexOf("FATURA") !== 0; })
+        .filter(function (l) { return l[0] && l[1] && String(l[1]).toUpperCase().indexOf("FATURA") !== 0; })
         .slice(-8).reverse()
-        .map(function (l) { return { data: l[4], historico: l[5], valor: valorPlanilha(l[6]) }; });
+        .map(function (l) { return { data: l[0], historico: l[1], valor: valorPlanilha(l[2]) }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "extrato!A6:E90");
+      const r = await lerPlanilha(FONTES.financas, "PLANEJAMENTO!A3:C20");
       const linhas = r.values || [];
       const itens = linhas
-        .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
-        .map(function (l) { return { data: l[0] || "", historico: l[2], valor: valorPlanilha(l[3]) }; });
+        .filter(function (l) { return l[1] && valorPlanilha(l[2]) && String(l[1]).indexOf("QUANTO SOBRA") !== 0; })
+        .map(function (l) { return { data: l[0] || "", historico: l[1], valor: valorPlanilha(l[2]) }; });
       estado.planejamentoPlanilha = {
         entra: itens.filter(function(i){return i.valor>0;}).reduce(function(s,i){return s+i.valor;},0),
         sai: itens.filter(function(i){return i.valor<0;}).reduce(function(s,i){return s+i.valor;},0),
