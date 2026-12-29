@@ -836,7 +836,7 @@ function desenharFinancas() {
   alert("Limites guardados. Vão para as células da planilha na próxima sincronização.");
 });
 (document.getElementById("lanc-tipo") || document.createElement("form")).addEventListener("change", function (ev) {
-  document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
+  (document.getElementById("campo-destino")||{}).hidden = ev.target.value !== "transferencia";
 });
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -1622,21 +1622,10 @@ function desenharResumo() {
   linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
 }
 function desenharTudo() {
-  desenharResumo();
-  desenharCabecalho();
-  desenharCompromissos();
-  desenharTarefas();
-  desenharPrazos();
-  desenharTrilha();
-  desenharPostagens();
-  desenharDiario();
-  desenharFinancas();
-  desenharNotas();
-  desenharSolicitacoes();
-  desenharOrcamentos();
-  desenharOndeParei();
-  desenharPedagogico();
-  desenharFila();
+  [desenharResumo,desenharCabecalho,desenharCompromissos,desenharTarefas,desenharPrazos,
+   desenharTrilha,desenharPostagens,desenharDiario,desenharFinancas,desenharNotas,
+   desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharFila]
+   .forEach(function(f){ try { f(); } catch(e) {} });
 }
 
 
