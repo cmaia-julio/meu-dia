@@ -785,7 +785,7 @@ function valorPlanilha(texto) {
   return isNaN(v) ? 0 : v;
 }
 function classeBanco(banco) { return banco.replace("Ú", "U"); }
-function desenharFinancas() {
+function desenharFinancas() { if (!document.getElementById("tela-financas")) return;
   const s = saldos();
   const caixa = document.getElementById("saldos");
   caixa.innerHTML = "";
@@ -1013,7 +1013,7 @@ function desenharFinancas() {
     });
   }
 }
-document.getElementById("form-banco").addEventListener("submit", function (ev) {
+(document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("banco-nome").value.trim().toUpperCase();
   if (!nome) { alert("Escreva o nome do banco."); return; }
@@ -1022,7 +1022,7 @@ document.getElementById("form-banco").addEventListener("submit", function (ev) {
   document.getElementById("banco-nome").value = "";
   salvar(); desenharFinancas();
 });
-document.getElementById("form-cartao").addEventListener("submit", function (ev) {
+(document.getElementById("form-cartao") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("cartao-tipo").value;
   const valor = parseFloat(document.getElementById("cartao-valor").value.replace(",", "."));
@@ -1058,7 +1058,7 @@ document.getElementById("form-limites").addEventListener("submit", function (ev)
 document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
   document.getElementById("campo-destino").hidden = ev.target.value !== "transferencia";
 });
-document.getElementById("form-lancamento").addEventListener("submit", function (ev) {
+(document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("lanc-tipo").value;
   const banco = "ITAÚ"; const destino = "ITAÚ";

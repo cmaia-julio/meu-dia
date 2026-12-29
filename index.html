@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=84">
+<link rel="stylesheet" href="styles.css?v=85">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.84</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.85</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -35,7 +35,6 @@
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
     <div class="atalhos">
-      <button data-atalho="financas">💰 Ver meu dinheiro</button>
       <button data-atalho="diario">💊 Remédio de hoje</button>
       <button data-atalho="postagens">🎴 Postagens</button>
       <button data-atalho="trilha">📚 Estudar</button>
@@ -175,75 +174,6 @@
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir Diário de sintomas</a><br>Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
   </section>
 
-  <!-- FINANÇAS -->
-  <section id="tela-financas" class="tela">
-    <h2>Finanças</h2>
-    <nav class="atalhos-financas" aria-label="Atalhos das Finanças">
-      <a href="#saldos">Resumo</a><a href="#fin-lancar">Lançar</a><a href="#fin-cartao">Cartão de crédito</a><a href="#fin-planejamento">Extrato</a>
-    </nav>
-    <div id="saldos" class="saldos"></div>
-    <div class="cartao bloco-conta" id="fin-lancar">
-      <h3>🏦 Conta corrente — lançar dinheiro</h3>
-      <p class="ajuda">Aqui é só conta corrente: dinheiro que entrou ou saiu do banco. Compra no cartão é no bloco roxo, logo abaixo.</p>
-      <form id="form-lancamento">
-        <label>Tipo
-          <select id="lanc-tipo">
-            <option value="entrada">Entrada (dinheiro que entrou)</option>
-            <option value="saida">Saída (dinheiro que saiu)</option>
-          </select>
-        </label>
-        <label>Valor (R$)
-          <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
-        </label>
-        <label>O que foi
-          <input id="lanc-historico" type="text" placeholder="Ex.: feira, luz, salário" autocomplete="off">
-        </label>
-        <button type="submit" class="grande">Lançar em conta corrente</button>
-      </form>
-    </div>
-    <div class="cartao bloco-cartao" id="fin-cartao">
-      <h3>💳 Cartão de crédito — lançar compra</h3>
-      <p class="ajuda">Aqui é só cartão: compra aumenta a fatura, pagamento diminui. Dinheiro do banco é no bloco verde, logo acima.</p>
-      <p id="cartao-resumo" class="ajuda">Sincronize para ver a fatura aberta e o limite disponível da planilha.</p>
-      <form id="form-cartao">
-        <label>Tipo
-          <select id="cartao-tipo">
-            <option value="compra">Compra no cartão</option>
-            <option value="pagamento">Pagamento da fatura</option>
-            <option value="estorno">Estorno (devolução de compra)</option>
-          </select>
-        </label>
-        <label>Valor (R$)
-          <input id="cartao-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
-        </label>
-        <label>O que foi
-          <input id="cartao-historico" type="text" placeholder="Ex.: farmácia, pagamento fatura" autocomplete="off">
-        </label>
-        <button type="submit" class="grande">Lançar em cartão</button>
-      </form>
-    </div>
-    <div class="cartao" id="fin-limites">
-      <h3>Limites — mexer raramente</h3>
-      <p class="ajuda">Só mexa aqui quando o banco mudar um limite. Um é do cartão, o outro é do cheque especial da conta: são coisas diferentes.</p>
-      <form id="form-limites">
-        <label>💳 Limite EDITÁVEL do cartão (R$) — o que o banco liberou; disponível calcula sozinho
-          <input id="limite-cartao" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
-        </label>
-        <label>🏦 Limite do CHEQUE ESPECIAL da conta (R$)
-          <input id="limite-cheque" type="number" step="0.01" min="0" inputmode="decimal" placeholder="0,00">
-        </label>
-        <p id="cheque-resumo" class="ajuda"></p>
-        <button type="submit" class="grande">Guardar limites</button>
-      </form>
-    </div>
-    <div class="cartao" id="fin-planejamento">
-      <h3>Extrato</h3>
-      <p id="planejamento-resumo" class="ajuda">Sincronize para ver o extrato da planilha. Aqui é só para olhar; lançar continua na planilha.</p>
-      <div id="tabela-planejamento"></div>
-    </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik/edit" target="_blank" rel="noopener">Abrir planilha Finanças</a><br>Fonte quando sincronizar: planilha Finanças.</p>
-  </section>
-
   <!-- NOTAS -->
   <section id="tela-notas" class="tela">
     <h2>Notas</h2>
@@ -374,11 +304,11 @@
 </main>
 
 <footer>
-  <p>v.84. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.85. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=84"></script>
+<script src="app.js?v=85"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
