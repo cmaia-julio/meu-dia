@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=102">
+<link rel="stylesheet" href="styles.css?v=103">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.102</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.103</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -192,9 +192,14 @@
       <ul id="fin-extrato-cartao" class="lista"></ul>
     </div>
     <div class="cartao">
-      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Novo lançamento — CONTA CORRENTE</h3>
-      <p class="ajuda">A entrada aumenta o saldo; a saída diminui.</p>
+      <h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
       <form id="form-lancamento">
+        <label>Onde lançar
+          <select id="lanc-onde">
+            <option value="conta">🏦 Conta corrente</option>
+            <option value="cartao">💳 Cartão de crédito</option>
+          </select>
+        </label>
         <label>Tipo
           <select id="lanc-tipo">
             <option value="entrada">Entrada</option>
@@ -208,26 +213,6 @@
           <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
-      </form>
-    </div>
-    <div class="cartao">
-      <h3 style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Novo lançamento — CARTÃO DE CRÉDITO</h3>
-      <p class="ajuda">Separado da conta. Compra aumenta a dívida; pagamento diminui.</p>
-      <form id="form-cartao">
-        <label>Tipo
-          <select id="cartao-tipo">
-            <option value="compra">Compra no cartão</option>
-            <option value="pagamento">Pagamento do cartão</option>
-            <option value="estorno">Estorno</option>
-          </select>
-        </label>
-        <label>Valor em reais
-          <input id="cartao-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90">
-        </label>
-        <label>Descrição
-          <input id="cartao-historico" type="text" placeholder="Ex.: mercado" autocomplete="off">
-        </label>
-        <button type="submit" class="grande">Adicionar ao cartão</button>
       </form>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1AiiACIYNfJB-d_NuHqk0zpW64egp20GkbMyr5xyCOjY/edit" target="_blank" rel="noopener">Abrir Planilha de finanças</a><br>Sincroniza automaticamente com a planilha da pasta ADM.</p>
@@ -363,11 +348,11 @@
 </main>
 
 <footer>
-  <p>v.102. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.103. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=102"></script>
+<script src="app.js?v=103"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

@@ -866,12 +866,15 @@ document.addEventListener("click", function (ev) {
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("lanc-tipo").value;
+  const onde = (document.getElementById("lanc-onde") || {}).value || "conta";
   const banco = "ITAÚ"; const destino = "ITAÚ";
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
   const historico = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
   const hoje = hojeISO();
-  if (tipo === "entrada") {
+  if (onde === "cartao") {
+    enfileirar({ tipo: "cartao", data: hoje, historico: historico, valor: tipo === "saida" ? valor : -valor });
+  } else if (tipo === "entrada") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
     enfileirar({ tipo: "financa", data: hoje, banco: banco, historico: historico, valor: valor });
   } else if (tipo === "saida") {
