@@ -1199,6 +1199,7 @@ async function enviarLancamentoFinanceiro(item) {
 }
 
 async function sincronizar() {
+  if (window.__meuDiaBloqueado) return;
   const status = document.getElementById("sync-status");
   if (!navigator.onLine) { status.textContent = "Sem internet agora. A fila continua guardada aqui."; return; }
   if (!estado.config.clientId) {
@@ -1991,4 +1992,174 @@ if ("serviceWorker" in navigator) {
     mostrar();
   });
   mostrar();
+})();
+
+
+/* ---------- Bloqueio do app: PIN + digital ----------
+   Tranca local de abertura. Os dados continuam protegidos pelo Google;
+   o PIN fica só neste aparelho, guardado como resumo (hash), nunca escrito. */
+(function () {
+  const CHAVE = "meu-dia-bloqueio-v1";
+  const tela = document.getElementById("bloqueio");
+  const erro = document.getElementById("bloqueio-erro");
+  const btnDigital = document.getElementById("btn-digital");
+  if (!tela) return;
+
+  function ler() {
+    try { return JSON.parse(localStorage.getItem(CHAVE) || "null"); } catch (e) { return null; }
+  }
+  function gravar(cfg) {
+    if (cfg) localStorage.setItem(CHAVE, JSON.stringify(cfg));
+    else localStorage.removeItem(CHAVE);
+    desenharStatus();
+  }
+  function bytesAleatorios(n) {
+    const b = new Uint8Array(n); crypto.getRandomValues(b); return b;
+  }
+  function paraBase64Url(bytes) {
+    let s = ""; bytes.forEach(function (b) { s += String.fromCharCode(b); });
+    return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  }
+  function deBase64Url(texto) {
+    const s = atob(texto.replace(/-/g, "+").replace(/_/g, "/"));
+    const b = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i);
+    return b;
+  }
+  async function resumoPin(pin, salt) {
+    const dados = new TextEncoder().encode(salt + ":" + pin);
+    if (crypto.subtle && crypto.subtle.digest) {
+      const hash = await crypto.subtle.digest("SHA-256", dados);
+      return paraBase64Url(new Uint8Array(hash));
+    }
+    let h = 0;
+    dados.forEach(function (b) { h = ((h << 5) - h + b) | 0; });
+    return "simples-" + h;
+  }
+  function desenharStatus() {
+    const el = document.getElementById("bloqueio-status");
+    if (!el) return;
+    const cfg = ler();
+    el.textContent = !cfg || !cfg.pinHash
+      ? "Bloqueio desligado. Crie um PIN para ligar."
+      : "Bloqueio ligado com PIN" + (cfg.credId ? " e digital neste aparelho." : ". Digital ainda não ativada neste aparelho.");
+  }
+  function bloquear() {
+    const cfg = ler();
+    if (!cfg || !cfg.pinHash) return;
+    window.__meuDiaBloqueado = true;
+    erro.textContent = "";
+    document.getElementById("pin-desbloquear").value = "";
+    btnDigital.hidden = !cfg.credId;
+    tela.hidden = false;
+    setTimeout(function () { document.getElementById("pin-desbloquear").focus(); }, 50);
+  }
+  function desbloquear() {
+    window.__meuDiaBloqueado = false;
+    tela.hidden = true;
+    erro.textContent = "";
+  }
+  async function conferirPin(pin) {
+    const cfg = ler();
+    if (!cfg || !cfg.pinHash) return false;
+    return (await resumoPin(pin, cfg.salt)) === cfg.pinHash;
+  }
+  async function pedirPin(rotulo) {
+    const pin = prompt(rotulo + "\nPIN de 4 números:");
+    if (pin === null) return null;
+    if (!/^\d{4}$/.test(pin.trim())) { alert("O PIN precisa ter exatamente 4 números."); return null; }
+    return pin.trim();
+  }
+
+  document.getElementById("form-desbloquear").addEventListener("submit", async function (ev) {
+    ev.preventDefault();
+    const pin = document.getElementById("pin-desbloquear").value.trim();
+    if (await conferirPin(pin)) desbloquear();
+    else erro.textContent = "PIN não confere. Tente de novo ou use a digital.";
+  });
+
+  async function usarDigital() {
+    const cfg = ler();
+    if (!cfg || !cfg.credId || !navigator.credentials) return;
+    try {
+      await navigator.credentials.get({ publicKey: {
+        challenge: bytesAleatorios(32),
+        allowCredentials: [{ type: "public-key", id: deBase64Url(cfg.credId) }],
+        userVerification: "required",
+        timeout: 60000
+      }});
+      desbloquear();
+    } catch (e) {
+      erro.textContent = "A digital não foi confirmada. Use o PIN.";
+    }
+  }
+  btnDigital.addEventListener("click", usarDigital);
+
+  document.getElementById("btn-criar-pin").addEventListener("click", async function () {
+    const cfg = ler();
+    if (cfg && cfg.pinHash) {
+      const atual = await pedirPin("Para trocar, digite o PIN atual.");
+      if (!atual || !(await conferirPin(atual))) { alert("PIN atual não confere. Nada foi trocado."); return; }
+    }
+    const novo = await pedirPin("Crie o PIN do app. Escolha um que você lembre.");
+    if (!novo) return;
+    const repetir = await pedirPin("Digite o PIN novo de novo, para confirmar.");
+    if (repetir !== novo) { alert("Os PINs não bateram. Nada foi guardado."); return; }
+    const salt = paraBase64Url(bytesAleatorios(16));
+    const novoCfg = cfg || {};
+    novoCfg.salt = salt;
+    novoCfg.pinHash = await resumoPin(novo, salt);
+    gravar(novoCfg);
+    alert("PIN guardado. O bloqueio já está ligado; ele pede o PIN ao abrir o app.");
+  });
+
+  document.getElementById("btn-ativar-digital").addEventListener("click", async function () {
+    const cfg = ler();
+    if (!cfg || !cfg.pinHash) { alert("Primeiro crie o PIN. A digital entra como segundo jeito de abrir."); return; }
+    if (!window.PublicKeyCredential || !navigator.credentials) {
+      alert("Este aparelho/navegador não ofereceu a digital para o app. O PIN continua valendo."); return;
+    }
+    try {
+      const cred = await navigator.credentials.create({ publicKey: {
+        challenge: bytesAleatorios(32),
+        rp: { name: "Meu dia" },
+        user: { id: bytesAleatorios(16), name: "julio", displayName: "Júlio" },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+        attestation: "none",
+        timeout: 60000
+      }});
+      cfg.credId = paraBase64Url(new Uint8Array(cred.rawId));
+      gravar(cfg);
+      alert("Digital ativada neste aparelho. Ao abrir, você pode usar a digital ou o PIN.");
+    } catch (e) {
+      alert("A digital não foi ativada. Nada mudou; o PIN continua valendo.");
+    }
+  });
+
+  document.getElementById("btn-bloquear-agora").addEventListener("click", function () {
+    const cfg = ler();
+    if (!cfg || !cfg.pinHash) { alert("Primeiro crie o PIN para ligar o bloqueio."); return; }
+    bloquear();
+  });
+
+  document.getElementById("btn-desativar-bloqueio").addEventListener("click", async function () {
+    const cfg = ler();
+    if (!cfg || !cfg.pinHash) { alert("O bloqueio já está desligado."); return; }
+    const pin = await pedirPin("Para desligar o bloqueio, digite o PIN.");
+    if (!pin || !(await conferirPin(pin))) { alert("PIN não confere. O bloqueio continua ligado."); return; }
+    if (!confirm("Desligar PIN e digital deste aparelho?")) return;
+    gravar(null);
+    desbloquear();
+    alert("Bloqueio desligado neste aparelho.");
+  });
+
+  let saiuEm = 0;
+  document.addEventListener("visibilitychange", function () {
+    if (document.hidden) saiuEm = Date.now();
+    else if (saiuEm && Date.now() - saiuEm > 60000) bloquear();
+  });
+
+  desenharStatus();
+  bloquear();
 })();

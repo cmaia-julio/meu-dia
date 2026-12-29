@@ -7,9 +7,24 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=51">
+<link rel="stylesheet" href="styles.css?v=52">
 </head>
 <body>
+<div id="bloqueio" class="bloqueio" hidden>
+  <div class="bloqueio-cartao">
+    <p class="bloqueio-eyebrow">MEU DIA</p>
+    <h2>App bloqueado</h2>
+    <p class="ajuda">Digite seu PIN de 4 números ou use a digital.</p>
+    <form id="form-desbloquear">
+      <label>PIN
+        <input id="pin-desbloquear" type="password" inputmode="numeric" autocomplete="current-password" maxlength="4" pattern="[0-9]{4}" placeholder="••••">
+      </label>
+      <button type="submit" class="grande">Desbloquear</button>
+    </form>
+    <button id="btn-digital" type="button" class="grande digital" hidden>Usar digital</button>
+    <p id="bloqueio-erro" class="bloqueio-erro" role="alert"></p>
+  </div>
+</div>
 <header>
   <h1>Meu dia</h1>
   <p id="data-hoje"></p>
@@ -370,6 +385,19 @@
       </label>
     </div>
     <details>
+      <summary>Bloqueio do app (PIN e digital)</summary>
+      <p id="bloqueio-status" class="ajuda"></p>
+      <p class="ajuda">Primeiro crie o PIN. Depois ative a digital neste aparelho. O PIN continua valendo se a digital falhar.</p>
+      <div class="linha-botoes">
+        <button id="btn-criar-pin" type="button">Criar ou trocar PIN</button>
+        <button id="btn-ativar-digital" type="button">Ativar digital</button>
+      </div>
+      <div class="linha-botoes">
+        <button id="btn-bloquear-agora" type="button">Bloquear agora</button>
+        <button id="btn-desativar-bloqueio" type="button">Desativar bloqueio</button>
+      </div>
+    </details>
+    <details>
       <summary>Configurar o Google (uma vez só)</summary>
       <p class="ajuda">Cole aqui o seu Client ID do Google Cloud. Sem ele, o app funciona offline do mesmo jeito, só não sincroniza. O passo a passo está no README.</p>
       <form id="form-config">
@@ -395,6 +423,6 @@
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=51"></script>
+<script src="app.js?v=52"></script>
 </body>
 </html>

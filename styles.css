@@ -329,3 +329,21 @@ table.tabela th { background: var(--roxo-escuro); }
 .resumo-linha strong { color: var(--roxo-escuro); }
 .ultimos-topo .resumo-linha { border-top: 1px dashed var(--borda); }
 .saldo { border-radius: 20px; }
+
+
+/* Bloqueio do app: PIN + digital (29/12/2026) */
+.bloqueio {
+  position: fixed; inset: 0; z-index: 9999; display: grid; place-items: center;
+  padding: 18px; background: linear-gradient(160deg, #bfdbfe, #e7e1f4);
+}
+.bloqueio[hidden] { display: none; }
+.bloqueio-cartao {
+  width: min(420px, 100%); background: #fff; border: 1px solid var(--borda);
+  border-radius: 24px; padding: 24px; box-shadow: 0 10px 30px rgba(46,26,107,.18);
+}
+.bloqueio-eyebrow { color: var(--magenta); font-weight: 800; letter-spacing: .12em; margin: 0; }
+.bloqueio-cartao h2 { margin-top: 6px; }
+.bloqueio-cartao .grande { width: 100%; margin-top: 8px; }
+.bloqueio-cartao .digital { background: var(--roxo-escuro); }
+#pin-desbloquear { text-align: center; font-size: 28px; letter-spacing: .35em; }
+.bloqueio-erro { color: #b4232a; font-weight: 700; min-height: 24px; }
