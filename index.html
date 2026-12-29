@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=97">
+<link rel="stylesheet" href="styles.css?v=98">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.97</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.98</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -192,7 +192,7 @@
       <ul id="fin-extrato-cartao" class="lista"></ul>
     </div>
     <div class="cartao">
-      <h3>Novo lançamento</h3>
+      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Novo lançamento — CONTA CORRENTE</h3>
       <p class="ajuda">A entrada aumenta o saldo; a saída diminui.</p>
       <form id="form-lancamento">
         <label>Tipo
@@ -211,7 +211,7 @@
       </form>
     </div>
     <div class="cartao">
-      <h3>Cartão de crédito</h3>
+      <h3 style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Novo lançamento — CARTÃO DE CRÉDITO</h3>
       <p class="ajuda">Separado da conta. Compra aumenta a dívida; pagamento diminui.</p>
       <form id="form-cartao">
         <label>Tipo
@@ -363,11 +363,11 @@
 </main>
 
 <footer>
-  <p>v.97. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.98. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=97"></script>
+<script src="app.js?v=98"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
