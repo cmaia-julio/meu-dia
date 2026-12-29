@@ -790,6 +790,8 @@ function desenharFinancas() {
   el.textContent = reais(estado.saldoContaPlanilha || 0);
   const c = document.getElementById("fin-cartao-total");
   if (c) c.textContent = reais((estado.cartaoPlanilha && estado.cartaoPlanilha.fatura) || 0);
+  const ch = document.getElementById("fin-cheque-usado");
+  if (ch) ch.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.cheque) || 0);
   const p = document.getElementById("fin-plan-total");
   if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
   const ec = document.getElementById("fin-extrato-conta");
@@ -1364,7 +1366,8 @@ async function sincronizarDeVerdade() {
     (async function () { try {
       const r = await lerPlanilha(FONTES.financas, "PLAN.!A:F");
       const linhas = r.values || [];
-      estado.planejamentoPlanilha = { sobra: valorPlanilha(linhas[3] && linhas[3][5]) };
+      let cheque = 0; (linhas||[]).forEach(function(l){ if (l[2] && l[2].toUpperCase().indexOf("CHEQUE ESPECIAL")>=0) cheque = valorPlanilha(l[4]); });
+      estado.planejamentoPlanilha = { sobra: valorPlanilha(linhas[3] && linhas[3][5]), cheque: cheque };
     } catch (e) { falhas.push(e.message); } })(),
     // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
     (async function () { try {
