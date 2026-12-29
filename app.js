@@ -1196,17 +1196,17 @@ function contarLancamentosIguais(linhas, item) {
       return String(linha[0] || "").trim() === dataBR(item.data) &&
         String(linha[1] || "").trim().toUpperCase() === String(item.banco || "").trim().toUpperCase() &&
         String(linha[2] || "").trim() === String(item.historico || "").trim() &&
-        centavos(valorPlanilha(linha[3])) === centavos(item.valor);
+        centavos(valorPlanilha(linha[3]) - valorPlanilha(linha[4])) === centavos(item.valor);
     }
     return String(linha[5] || "").trim() === dataBR(item.data) &&
       String(linha[6] || "").trim() === String(item.historico || "").trim() &&
-      centavos(valorPlanilha(linha[7])) === centavos(item.valor);
+      centavos(valorPlanilha(linha[7]) - valorPlanilha(linha[8])) === centavos(item.valor);
   }).length;
 }
 async function enviarLancamentoFinanceiro(item) {
   // A guia é a do mês do lançamento, não a do mês da sincronização.
   const guia = guiaDaData(item.data);
-  const faixaLeitura = guia + "!A:H";
+  const faixaLeitura = guia + "!A:I";
   const antes = await lerPlanilha(FONTES.financas, faixaLeitura);
   const iguaisAgora = contarLancamentosIguais(antes.values || [], item);
   if (typeof item.baseIguais !== "number") {
@@ -1218,11 +1218,13 @@ async function enviarLancamentoFinanceiro(item) {
     return; // já entrou numa tentativa anterior; não duplicar
   }
   if (item.tipo === "financa") {
-    await acrescentarLinha(FONTES.financas, guia + "!A:D",
-      [dataBR(item.data), item.banco, item.historico, item.valor]);
+    await acrescentarLinha(FONTES.financas, guia + "!A:E",
+      [dataBR(item.data), item.banco, item.historico,
+       item.valor > 0 ? item.valor : "", item.valor < 0 ? -item.valor : ""]);
   } else {
-    await acrescentarLinha(FONTES.financas, guia + "!F:H",
-      [dataBR(item.data), item.historico, item.valor]);
+    await acrescentarLinha(FONTES.financas, guia + "!F:I",
+      [dataBR(item.data), item.historico,
+       item.valor > 0 ? item.valor : "", item.valor < 0 ? -item.valor : ""]);
   }
 }
 
@@ -1500,12 +1502,12 @@ async function sincronizarDeVerdade() {
     // (data, banco, histórico, valor). Transferência vem como "ITAÚ → INTER"
     // com valor positivo uma vez só: sai da origem, entra no destino.
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:H");
+      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:I");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
       (r.values || []).slice(5).forEach(function (linha) { // lançamentos a partir da linha 6; cabeçalho fora
         const banco = (linha[1] || "").trim().toUpperCase();
-        const valor = valorPlanilha(linha[3]);
+        const valor = valorPlanilha(linha[3]) - valorPlanilha(linha[4]);
         if (!banco || !valor) return;
         if (banco.indexOf("→") >= 0) {
           const partes = banco.split("→").map(function (p) { return p.trim(); });
@@ -1522,7 +1524,7 @@ async function sincronizarDeVerdade() {
       estado.ultimosExtrato = (r.values || []).slice(5)
         .filter(function (l) { return l[0] && l[2]; })
         .slice(-8).reverse()
-        .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
+        .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) - valorPlanilha(l[4]) }; });
       const topo = (r.values || [])[2] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[2]);
       const limiteCheque = valorPlanilha(topo[5]);
@@ -1533,7 +1535,7 @@ async function sincronizarDeVerdade() {
 ,
     // Cartão de crédito: fatura aberta e limite da guia do mês
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:H");
+      const r = await lerPlanilha(FONTES.financas, guiaDoMes() + "!A:I");
       const linhas = r.values || [];
       estado.cartaoPlanilha = {
         fatura: valorPlanilha(linhas[2] && linhas[2][3]),
@@ -1542,16 +1544,16 @@ async function sincronizarDeVerdade() {
       estado.ultimosCartao = linhas.slice(5)
         .filter(function (l) { return l[5] && l[6]; })
         .slice(-8).reverse()
-        .map(function (l) { return { data: l[5], historico: l[6], valor: valorPlanilha(l[7]) }; });
+        .map(function (l) { return { data: l[5], historico: l[6], valor: valorPlanilha(l[7]) - valorPlanilha(l[8]) }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "extrato!A6:D80");
+      const r = await lerPlanilha(FONTES.financas, "extrato!A6:F90");
       const linhas = r.values || [];
       const itens = linhas
-        .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
-        .map(function (l) { return { data: l[0] || "", historico: l[2], valor: valorPlanilha(l[3]) }; });
+        .filter(function (l) { return l[2] && (valorPlanilha(l[3]) || valorPlanilha(l[4])); })
+        .map(function (l) { return { data: l[0] || "", historico: l[2], valor: valorPlanilha(l[3]) - valorPlanilha(l[4]) }; });
       estado.planejamentoPlanilha = {
         entra: itens.filter(function(i){return i.valor>0;}).reduce(function(s,i){return s+i.valor;},0),
         sai: itens.filter(function(i){return i.valor<0;}).reduce(function(s,i){return s+i.valor;},0),
