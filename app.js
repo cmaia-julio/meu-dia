@@ -819,7 +819,10 @@ document.addEventListener("change", function (ev) {
 });
 document.addEventListener("click", function (ev) {
   const fb = ev.target.closest("[data-filtro]");
-  if (fb) { window.__filtroExtrato = fb.dataset.filtro; desenharFinancas(); return; }
+  if (fb) { window.__filtroExtrato = fb.dataset.filtro; desenharFinancas();
+    var alvo = fb.dataset.filtro === "cartao" ? "fin-extrato-cartao" : "fin-extrato-conta";
+    var el = document.getElementById(alvo); if (el) el.scrollIntoView({behavior:"smooth"});
+    return; }
   const b = ev.target.closest("[data-excluir]"); if (!b) return;
 });
 (document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
