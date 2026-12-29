@@ -1542,7 +1542,7 @@ async function sincronizarDeVerdade() {
         limite: valorPlanilha(linhas[2] && linhas[2][4])
       };
       estado.ultimosCartao = linhas.slice(5)
-        .filter(function (l) { return l[5] && l[6]; })
+        .filter(function (l) { return l[5] && l[6] && String(l[6]).toUpperCase().indexOf("FATURA") !== 0; })
         .slice(-8).reverse()
         .map(function (l) { return { data: l[5], historico: l[6], valor: valorPlanilha(l[7]) - valorPlanilha(l[8]) }; });
     } catch (e) { falhas.push(e.message); } })()
