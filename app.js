@@ -1035,7 +1035,7 @@ document.getElementById("form-cartao").addEventListener("submit", function (ev) 
   document.getElementById("cartao-valor").value = "";
   document.getElementById("cartao-historico").value = "";
   salvar(); desenharFinancas();
-  const aviso=document.getElementById("aviso-grande"); aviso.hidden=false; aviso.style.display="flex"; setTimeout(function(){aviso.hidden=true;aviso.style.display="none";},2600);
+  const aviso=document.getElementById("aviso-grande"); aviso.hidden=false; aviso.style.display="flex"; setTimeout(function(){aviso.hidden=true;aviso.style.display="none";},1800);
 });
 document.getElementById("form-limites").addEventListener("submit", function (ev) {
   ev.preventDefault();
