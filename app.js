@@ -849,7 +849,7 @@ function desenharFinancas() {
     li.append(tag, texto, valor);
     ul.appendChild(li);
   });
-  if (estado.lancamentos.length === 0) {
+  if (ul && estado.lancamentos.length === 0) {
     ul.innerHTML = '<li class="vazio">Nenhum lançamento ainda. Os saldos começam em zero aqui; sincronize ou lance para começar.</li>';
   }
   const resumo = document.getElementById("cartao-resumo");
