@@ -793,11 +793,11 @@ function desenharFinancas() {
   const p = document.getElementById("fin-plan-total");
   if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
   const ec = document.getElementById("fin-extrato-conta");
-  if (ec) ec.innerHTML = (estado.ultimosExtrato || []).filter(function(l){ return !window.__filtroExtrato || window.__filtroExtrato==="tudo" || l.tipo===window.__filtroExtrato; }).map(function(l){
+  if (ec) ec.innerHTML = (estado.ultimosExtrato || []).filter(function(l){ var f=window.__filtroExtrato; return !f || f==="tudo" || f==="conta" || l.tipo===f; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
       "<button data-excluir=\"CONTA CORRENTE\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
   const ek = document.getElementById("fin-extrato-cartao");
-  if (ek) ek.innerHTML = (estado.ultimosCartao || []).filter(function(l){ return !window.__filtroExtrato || window.__filtroExtrato==="tudo" || l.tipo===window.__filtroExtrato; }).map(function(l){
+  if (ek) ek.innerHTML = (estado.ultimosCartao || []).filter(function(l){ var f=window.__filtroExtrato; return !f || f==="tudo" || f==="cartao" || l.tipo===f; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
       "<button data-excluir=\"CARTÃO DE CRÉDITO\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
 }
