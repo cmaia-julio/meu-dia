@@ -996,8 +996,13 @@ async function enviarLancamentoFinanceiro(item) {
   linhas.forEach(function (l, i) { if (i >= 4 && (l[1] || l[2])) prox = Math.max(prox, i + 2); });
   const entrada = item.valor > 0 ? item.valor : "";
   const saida = item.valor < 0 ? -item.valor : "";
-  await gravarLinha(FONTES.financas, guia + "!B" + prox + ":E" + prox,
-    [[dataBR(item.data), item.historico || "", entrada, saida]]);
+  if (item.tipo === "financa") {
+    await gravarLinha(FONTES.financas, guia + "!B" + prox + ":F" + prox,
+      [[dataBR(item.data), "", item.historico || "", entrada, saida]]);
+  } else {
+    await gravarLinha(FONTES.financas, guia + "!B" + prox + ":E" + prox,
+      [[dataBR(item.data), item.historico || "", entrada, saida]]);
+  }
 }
 
 let _sincronizando = false;
