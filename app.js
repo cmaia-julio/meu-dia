@@ -795,16 +795,18 @@ function desenharFinancas() {
   const ec = document.getElementById("fin-extrato-conta");
   if (ec) ec.innerHTML = (estado.ultimosExtrato || []).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
-      "<button onclick=\"excluirTransacao('CONTA CORRENTE'," + JSON.stringify(l.historico||"") + "," + l.valor + ")\">Excluir</button></li>"; }).join("");
+      "<button data-excluir=\"CONTA CORRENTE\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
   const ek = document.getElementById("fin-extrato-cartao");
   if (ek) ek.innerHTML = (estado.ultimosCartao || []).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
-      "<button onclick=\"excluirTransacao('CARTÃO DE CRÉDITO'," + JSON.stringify(l.historico||"") + "," + l.valor + ")\">Excluir</button></li>"; }).join("");
+      "<button data-excluir=\"CARTÃO DE CRÉDITO\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\">Excluir</button></li>"; }).join("");
 }
-window.excluirTransacao = function (guia, historico, valor) {
+document.addEventListener("click", function (ev) {
+  const b = ev.target.closest("[data-excluir]"); if (!b) return;
+  const historico = decodeURIComponent(b.dataset.hist), valor = parseFloat(b.dataset.valor);
   if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) return;
-  enfileirar({ tipo: "excluir-transacao", guia: guia, historico: historico, valor: valor });
-};
+  enfileirar({ tipo: "excluir-transacao", guia: b.dataset.excluir, historico: historico, valor: valor });
+});
 (document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("banco-nome").value.trim().toUpperCase();
