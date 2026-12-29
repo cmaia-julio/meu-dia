@@ -792,7 +792,19 @@ function desenharFinancas() {
   if (c) c.textContent = reais((estado.cartaoPlanilha && estado.cartaoPlanilha.fatura) || 0);
   const p = document.getElementById("fin-plan-total");
   if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
+  const ec = document.getElementById("fin-extrato-conta");
+  if (ec) ec.innerHTML = (estado.ultimosExtrato || []).map(function(l){
+    return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
+      "<button onclick=\"excluirTransacao('CONTA CORRENTE'," + JSON.stringify(l.historico||"") + "," + l.valor + ")\">Excluir</button></li>"; }).join("");
+  const ek = document.getElementById("fin-extrato-cartao");
+  if (ek) ek.innerHTML = (estado.ultimosCartao || []).map(function(l){
+    return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
+      "<button onclick=\"excluirTransacao('CARTÃO DE CRÉDITO'," + JSON.stringify(l.historico||"") + "," + l.valor + ")\">Excluir</button></li>"; }).join("");
 }
+window.excluirTransacao = function (guia, historico, valor) {
+  if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) return;
+  enfileirar({ tipo: "excluir-transacao", guia: guia, historico: historico, valor: valor });
+};
 (document.getElementById("form-banco") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("banco-nome").value.trim().toUpperCase();
@@ -1115,6 +1127,21 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "parcelamento-novo") {
           await acrescentarLinha(FONTES.financas, "PARCELAMENTOS!A:D",
             [item.descricao, item.valorParcela, item.totalParcelas, item.primeiraParcela]);
+        } else if (item.tipo === "excluir-transacao") {
+          const guia = item.guia;
+          const rr = await lerPlanilha(FONTES.financas, guia + "!A:G");
+          const linhas = rr.values || [];
+          for (let i = linhas.length - 1; i >= 4; i--) {
+            const l = linhas[i] || [];
+            const hist = guia === "CONTA CORRENTE" ? l[3] : l[2];
+            const val = guia === "CONTA CORRENTE" ? valorPlanilha(l[4]) - valorPlanilha(l[5])
+                                                  : valorPlanilha(l[3]) - valorPlanilha(l[4]);
+            if ((hist || "").trim() === item.historico && Math.abs(val - item.valor) < 0.005) {
+              await gravarLinha(FONTES.financas, guia + "!B" + (i + 1) + ":F" + (i + 1),
+                ["", "", "", "", ""]);
+              break;
+            }
+          }
         } else if (item.tipo === "cartao") {
           await enviarLancamentoFinanceiro(item);
         } else if (item.tipo === "tarefa-nova") {
@@ -1298,10 +1325,10 @@ async function sincronizarDeVerdade() {
         }
       });
       estado.saldosPlanilha = s;
-      estado.ultimosExtrato = (r.values || []).slice(5)
-        .filter(function (l) { return l[0] && l[1]; })
-        .slice(-8).reverse()
-        .map(function (l) { return { data: l[0], banco: "", historico: l[1], valor: valorPlanilha(l[2]) }; });
+      estado.ultimosExtrato = (r.values || []).slice(4)
+        .filter(function (l) { return l[3]; })
+        .slice(-10).reverse()
+        .map(function (l) { return { data: l[1] || "", historico: l[3], valor: valorPlanilha(l[4]) - valorPlanilha(l[5]) }; });
       const topo = (r.values || [])[3] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[4]) - valorPlanilha(topo[5]);
     } catch (e) { falhas.push(e.message); } })()
@@ -1311,10 +1338,10 @@ async function sincronizarDeVerdade() {
       const r = await lerPlanilha(FONTES.financas, "CARTÃO DE CRÉDITO!A:F");
       const linhas = r.values || [];
       estado.cartaoPlanilha = { fatura: valorPlanilha(linhas[3] && linhas[3][5]) };
-      estado.ultimosCartao = linhas.slice(5)
-        .filter(function (l) { return l[0] && l[1] && String(l[1]).toUpperCase().indexOf("FATURA") !== 0; })
-        .slice(-8).reverse()
-        .map(function (l) { return { data: l[0], historico: l[1], valor: valorPlanilha(l[2]) }; });
+      estado.ultimosCartao = linhas.slice(4)
+        .filter(function (l) { return l[2]; })
+        .slice(-10).reverse()
+        .map(function (l) { return { data: l[1] || "", historico: l[2], valor: valorPlanilha(l[3]) - valorPlanilha(l[4]) }; });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Planejamento e Transferências: só leitura, direto das guias
