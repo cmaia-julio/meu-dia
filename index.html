@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=62">
+<link rel="stylesheet" href="styles.css?v=63">
 </head>
 <body>
 <header>
@@ -35,6 +35,12 @@
   <!-- HOJE -->
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
+    <div class="atalhos">
+      <button data-atalho="financas">💰 Ver meu dinheiro</button>
+      <button data-atalho="diario">💊 Remédio de hoje</button>
+      <button data-atalho="postagens">🎴 Postagens</button>
+      <button data-atalho="trilha">📚 Estudar</button>
+    </div>
     <div class="cartao destaque"><h3>Tudo num lugar só</h3><ul id="resumo-geral" class="lista simples"></ul></div>
     <div class="cartao">
       <h3>Próximos dias</h3>
@@ -388,10 +394,10 @@
 </main>
 
 <footer>
-  <p>Versão 62. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>Versão 63. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=62"></script>
+<script src="app.js?v=63"></script>
 </body>
 </html>

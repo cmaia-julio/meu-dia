@@ -331,3 +331,16 @@ table.tabela th { background: var(--roxo-escuro); }
 .saldo { border-radius: 20px; }
 
 
+
+/* v63 intuitivo: alvos grandes, leitura fácil */
+nav#menu button { min-height: 72px; font-size: 20px; }
+#menu button.sincronizar-topo { grid-column: 1 / -1; min-height: 64px; font-size: 21px; }
+.atalhos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 12px 0; }
+.atalhos button { min-height: 68px; font-size: 19px; font-weight: 700; border-radius: 16px; border: 2px solid var(--roxo, #6d28d9); background: #fff; color: var(--roxo-escuro, #2e1a6b); cursor: pointer; }
+.atalhos button:active { transform: scale(.97); }
+input[type="text"], input[type="number"], input[type="date"], input[type="time"], select, textarea { font-size: 20px; padding: 16px; }
+button.grande { min-height: 64px; font-size: 21px; }
+table.tabela { width: 100%; border-collapse: collapse; font-size: 17px; }
+table.tabela th, table.tabela td { padding: 10px 6px; border-bottom: 1px solid var(--borda); text-align: left; }
+table.tabela td.valor, table.tabela th.valor { text-align: right; white-space: nowrap; }
+#ultima-sync-topo { font-size: 17px; }

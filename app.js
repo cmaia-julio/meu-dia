@@ -173,6 +173,9 @@ function abrirTela(nome) {
 document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela(btn.dataset.tela); });
 });
+document.querySelectorAll("[data-atalho]").forEach(function (btn) {
+  btn.addEventListener("click", function () { abrirTela(btn.dataset.atalho); window.scrollTo(0, 0); });
+});
 try {
   const ultima = localStorage.getItem("meu-dia-ultima-tela");
   if (ultima) abrirTela(ultima);
