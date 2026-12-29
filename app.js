@@ -1513,16 +1513,16 @@ async function sincronizar() {
 ,
     // Planejamento e Transferências: só leitura, direto das guias
     (async function () { try {
-      const r = await lerPlanilha(FONTES.financas, "planejamento!A:F");
+      const r = await lerPlanilha(FONTES.financas, "extrato!A6:D80");
       const linhas = r.values || [];
-      const totais = linhas[2] || [];
+      const itens = linhas
+        .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
+        .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; });
       estado.planejamentoPlanilha = {
-        entra: valorPlanilha(totais[2]),
-        sai: valorPlanilha(totais[3]),
-        sobra: valorPlanilha(totais[4]),
-        itens: linhas.slice(5)
-          .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
-          .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; })
+        entra: itens.filter(function(i){return i.valor>0;}).reduce(function(s,i){return s+i.valor;},0),
+        sai: itens.filter(function(i){return i.valor<0;}).reduce(function(s,i){return s+i.valor;},0),
+        sobra: itens.reduce(function(s,i){return s+i.valor;},0),
+        itens: itens
       };
     } catch (e) { falhas.push(e.message); } })(),
     // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
