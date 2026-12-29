@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=82">
+<link rel="stylesheet" href="styles.css?v=83">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.82</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.83</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -242,18 +242,7 @@
       <p id="planejamento-resumo" class="ajuda">Sincronize para ver o extrato da planilha. Aqui é só para olhar; lançar continua na planilha.</p>
       <div id="tabela-planejamento"></div>
     </div>
-    <div class="cartao" id="fin-bancos">
-      <h3>Meus bancos</h3>
-      <p class="ajuda">Inclua ou exclua banco aqui no app. Excluir tira o banco da tela e dos lançamentos novos; não apaga nada da planilha.</p>
-      <ul id="lista-bancos" class="lista simples"></ul>
-      <form id="form-banco">
-        <label>Nome do banco novo
-          <input id="banco-nome" type="text" placeholder="Ex.: Nubank, Caixa" autocomplete="off">
-        </label>
-        <button type="submit" class="grande">Incluir banco</button>
-      </form>
-    </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik/edit" target="_blank" rel="noopener">Abrir Finanças — mês a mês</a><br>Fonte quando sincronizar: planilha Finanças — mês a mês.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik/edit" target="_blank" rel="noopener">Abrir planilha Finanças</a><br>Fonte quando sincronizar: planilha Finanças.</p>
   </section>
 
   <!-- NOTAS -->
@@ -386,11 +375,11 @@
 </main>
 
 <footer>
-  <p>v.82. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.83. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=82"></script>
+<script src="app.js?v=83"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
