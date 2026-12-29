@@ -183,14 +183,6 @@ function desenharCabecalho() {
   const agora = new Date();
   document.getElementById("data-hoje").textContent =
     agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
-  const el = document.getElementById("status-rede");
-  if (navigator.onLine) {
-    el.textContent = "Com internet — dá para sincronizar.";
-    el.className = "status online";
-  } else {
-    el.textContent = "Sem internet — o app continua funcionando, tudo fica guardado aqui.";
-    el.className = "status offline";
-  }
 }
 window.addEventListener("online", desenharCabecalho);
 window.addEventListener("offline", desenharCabecalho);
