@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=74">
+<link rel="stylesheet" href="styles.css?v=75">
 </head>
 <body>
 <header>
@@ -214,7 +214,7 @@
         <label>O que foi
           <input id="lanc-historico" type="text" placeholder="Ex.: feira, luz, salário" autocomplete="off">
         </label>
-        <button type="submit" class="grande">Guardar na conta corrente</button>
+        <button type="submit" class="grande">Lançar em conta corrente</button>
       </form>
     </div>
     <div class="cartao bloco-cartao" id="fin-cartao">
@@ -235,7 +235,7 @@
         <label>O que foi
           <input id="cartao-historico" type="text" placeholder="Ex.: farmácia, pagamento fatura" autocomplete="off">
         </label>
-        <button type="submit" class="grande">Guardar no cartão</button>
+        <button type="submit" class="grande">Lançar em cartão</button>
       </form>
     </div>
     <div class="cartao" id="fin-limites">
@@ -401,10 +401,11 @@
 </main>
 
 <footer>
-  <p>V74. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.75. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=74"></script>
+<script src="app.js?v=75"></script>
+<div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;display:flex;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99">✅ Lançamento realizado!</div>
 </body>
 </html>
