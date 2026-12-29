@@ -354,3 +354,11 @@ table.tabela td.valor, table.tabela th.valor { text-align: right; white-space: n
 .extrato-saldo { font-size: 16px; color: #555; }
 .extrato-total { background: #f3efff; border-radius: 10px; padding-inline: 10px; }
 .negativo { color: var(--vermelho); }
+
+/* v67 conta x cartão bem separados */
+.bloco-conta { border: 3px solid #166534; }
+.bloco-conta h3 { color: #14532d; }
+.bloco-conta button.grande { background: #166534; }
+.bloco-cartao { border: 3px solid #c2185b; }
+.bloco-cartao h3 { color: #880e4f; }
+.bloco-cartao button.grande { background: #c2185b; }
