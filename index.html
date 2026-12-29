@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=48">
+<link rel="stylesheet" href="styles.css?v=49">
 </head>
 <body>
 <header>
@@ -174,7 +174,7 @@
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
     <nav class="atalhos-financas" aria-label="Atalhos das Finanças">
-      <a href="#saldos">Resumo</a><a href="#fin-lancar">Lançar</a><a href="#fin-cartao">Cartão de crédito</a><a href="#fin-planejamento">Planejamento</a><a href="#fin-bancos">Meus bancos</a><a href="#fin-ultimos">Últimos lançamentos</a>
+      <a href="#saldos">Resumo</a><a href="#fin-lancar">Lançar</a><a href="#fin-cartao">Cartão de crédito</a><a href="#fin-planejamento">Planejamento</a><a href="#fin-ultimos">Últimos lançamentos</a><a href="#fin-bancos">Meus bancos</a>
     </nav>
     <div id="saldos" class="saldos"></div>
     <div class="cartao" id="fin-lancar">
@@ -244,6 +244,10 @@
       <p id="planejamento-resumo" class="ajuda">Sincronize para ver o planejamento da planilha. Aqui é só para olhar; lançar continua na planilha.</p>
       <div id="tabela-planejamento"></div>
     </div>
+    <div class="cartao" id="fin-ultimos">
+      <h3>Últimos lançamentos</h3>
+      <ul id="lista-lancamentos" class="lista simples"></ul>
+    </div>
     <div class="cartao" id="fin-bancos">
       <h3>Meus bancos</h3>
       <p class="ajuda">Inclua ou exclua banco aqui no app. Excluir tira o banco da tela e dos lançamentos novos; não apaga nada da planilha.</p>
@@ -254,10 +258,6 @@
         </label>
         <button type="submit" class="grande">Incluir banco</button>
       </form>
-    </div>
-    <div class="cartao" id="fin-ultimos">
-      <h3>Últimos lançamentos</h3>
-      <ul id="lista-lancamentos" class="lista simples"></ul>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1gCdIhX-wsStaPgdjtaxE-BAq9f0JRR9sxAuPm4UdYik/edit" target="_blank" rel="noopener">Abrir Finanças — mês a mês</a><br>Fonte quando sincronizar: planilha Finanças — mês a mês.</p>
   </section>
@@ -396,6 +396,6 @@
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=48"></script>
+<script src="app.js?v=49"></script>
 </body>
 </html>
