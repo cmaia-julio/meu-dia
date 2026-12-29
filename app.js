@@ -1222,9 +1222,7 @@ async function enviarLancamentoFinanceiro(item) {
   } else {
     await acrescentarLinha(FONTES.financas, guia + "!E:G",
       [dataBR(item.data), item.historico, item.valor]);
-    const topoLimite = await lerPlanilha(FONTES.financas, guia + "!C3");
-    const limiteAtual = valorPlanilha(topoLimite.values && topoLimite.values[0] && topoLimite.values[0][0]);
-    await gravarCelula(FONTES.financas, guia + "!C3", Math.round((limiteAtual - item.valor) * 100) / 100);
+
   }
 }
 
@@ -1333,7 +1331,7 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "limite-cheque") {
           // O limite vale para os meses da planilha nova (coluna F, linha 3).
           for (const guia of MESES_GUIA) {
-            await gravarCelula(FONTES.financas, guia + "!D3", item.valor);
+            await gravarCelula(FONTES.financas, guia + "!F3", item.valor);
           }
         } else if (item.tipo === "parcelamento-novo") {
           await acrescentarLinha(FONTES.financas, "PARCELAMENTOS!A:D",
@@ -1527,8 +1525,8 @@ async function sincronizarDeVerdade() {
         .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
       const topo = (r.values || [])[2] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[0]);
-      const limiteCheque = valorPlanilha(topo[3]);
-      const sobrouCheque = valorPlanilha(topo[5]);
+      const limiteCheque = valorPlanilha(topo[5]);
+      const sobrouCheque = valorPlanilha(topo[7]);
       estado.chequePlanilha = { usado: Math.max(0, limiteCheque - sobrouCheque),
         limite: limiteCheque, sobrou: sobrouCheque };
     } catch (e) { falhas.push(e.message); } })()
@@ -1539,7 +1537,7 @@ async function sincronizarDeVerdade() {
       const linhas = r.values || [];
       estado.cartaoPlanilha = {
         fatura: valorPlanilha(linhas[2] && linhas[2][1]),
-        limite: valorPlanilha(linhas[2] && linhas[2][2])
+        limite: valorPlanilha(linhas[2] && linhas[2][4])
       };
       estado.ultimosCartao = linhas.slice(5)
         .filter(function (l) { return l[4] && l[5] && String(l[5]).toUpperCase().indexOf("FATURA") !== 0; })
