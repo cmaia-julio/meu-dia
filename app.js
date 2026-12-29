@@ -195,6 +195,10 @@ function desenharFila() {
       : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização. Toque em ⟳ Sincronizar.";
     topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
   }
+  const ult = document.getElementById("ultima-sync-topo");
+  if (ult) ult.textContent = estado.ultimaSync
+    ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+    : "Ainda não sincronizou neste aparelho.";
   const el = document.getElementById("fila-status");
   el.textContent = estado.fila.length === 0
     ? "Nada esperando sincronização."
@@ -796,12 +800,16 @@ function desenharFinancas() {
   if (estado.cartaoPlanilha) {
     let fatura = estado.cartaoPlanilha.fatura;
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
-    faturaTxt = '<div class="resumo-linha"><span>Fatura do cartão</span><strong>' + reais(fatura) + '</strong></div>' +
-      '<div class="resumo-linha"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></div>';
+    faturaTxt = '<p class="ultimos-titulo">💳 Cartão de crédito</p>' +
+      '<div class="resumo-linha"><span>Fatura a pagar</span><strong>' + reais(fatura) + '</strong></div>' +
+      '<div class="resumo-linha"><span>Limite livre do cartão</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></div>';
   }
   let chequeTxt = "";
   if (estado.chequePlanilha) {
-    chequeTxt = '<div class="resumo-linha"><span>Cheque especial que sobrou</span><strong' +
+    chequeTxt = '<p class="ultimos-titulo">🏦 Cheque especial (conta)</p>' +
+      '<div class="resumo-linha"><span>Limite do cheque especial</span><strong>' + reais(estado.chequePlanilha.limite) + '</strong></div>' +
+      '<div class="resumo-linha"><span>Usado</span><strong>' + reais(estado.chequePlanilha.usado) + '</strong></div>' +
+      '<div class="resumo-linha"><span>Sobrou do cheque especial</span><strong' +
       (estado.chequePlanilha.sobrou < 0 ? ' class="negativo"' : '') + '>' + reais(estado.chequePlanilha.sobrou) + '</strong></div>';
   }
   resumoTopo.innerHTML = '<p class="resumo-rotulo">Saldo geral</p>' +
@@ -894,13 +902,29 @@ function desenharFinancas() {
       tabela.appendChild(tr);
     }
     const cab = document.createElement("tr");
-    const th1 = document.createElement("th"); th1.textContent = "O que foi";
-    const th2 = document.createElement("th"); th2.className = "valor"; th2.textContent = "Valor";
-    cab.append(th1, th2); tabela.appendChild(cab);
-    plan.itens.forEach(function (item) { linhaPlan(item.historico, item.valor, false); });
-    linhaPlan("Total que entra", plan.entra, true);
-    linhaPlan("Total que sai", -Math.abs(plan.sai), true);
-    linhaPlan("Sobra (entra − sai)", plan.sobra, true);
+    ["Data", "Histórico", "Valor", "Saldo"].forEach(function (t) {
+      const th = document.createElement("th"); th.textContent = t;
+      if (t === "Valor" || t === "Saldo") th.className = "valor";
+      cab.appendChild(th);
+    });
+    tabela.appendChild(cab);
+    let saldoCorrido = 0;
+    plan.itens.forEach(function (item) {
+      saldoCorrido += item.valor;
+      const tr = document.createElement("tr");
+      const tdD = document.createElement("td"); tdD.textContent = item.data || "";
+      const tdH = document.createElement("td"); tdH.textContent = item.historico;
+      const tdV = document.createElement("td"); tdV.className = "valor" + (item.valor < 0 ? " negativo" : ""); tdV.textContent = reais(item.valor);
+      const tdS = document.createElement("td"); tdS.className = "valor" + (saldoCorrido < 0 ? " negativo" : ""); tdS.textContent = reais(saldoCorrido);
+      tr.append(tdD, tdH, tdV, tdS); tabela.appendChild(tr);
+    });
+    [["Total que entra", plan.entra], ["Total que sai", -Math.abs(plan.sai)], ["Sobra (entra − sai)", plan.sobra]].forEach(function (par) {
+      const tr = document.createElement("tr"); tr.className = "total";
+      const td1 = document.createElement("td"); td1.colSpan = 2; td1.textContent = par[0];
+      const td2 = document.createElement("td"); td2.className = "valor" + (par[1] < 0 ? " negativo" : ""); td2.textContent = reais(par[1]);
+      const td3 = document.createElement("td");
+      tr.append(td1, td2, td3); tabela.appendChild(tr);
+    });
     planTabela.appendChild(tabela);
   }
   const parc = estado.parcelamentosPlanilha;
@@ -1528,7 +1552,7 @@ async function sincronizar() {
       const linhas = r.values || [];
       const itens = linhas
         .filter(function (l) { return l[2] && valorPlanilha(l[3]); })
-        .map(function (l) { return { historico: l[2], valor: valorPlanilha(l[3]) }; });
+        .map(function (l) { return { data: l[0] || "", historico: l[2], valor: valorPlanilha(l[3]) }; });
       estado.planejamentoPlanilha = {
         entra: itens.filter(function(i){return i.valor>0;}).reduce(function(s,i){return s+i.valor;},0),
         sai: itens.filter(function(i){return i.valor<0;}).reduce(function(s,i){return s+i.valor;},0),
