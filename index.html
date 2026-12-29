@@ -7,7 +7,7 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=65">
+<link rel="stylesheet" href="styles.css?v=66">
 </head>
 <body>
 <header>
@@ -48,19 +48,19 @@
       <ul id="lista-proximos" class="lista simples"></ul>
     </div>
     <div class="cartao destaque">
-      <h3>Compromissos de hoje (com hora)</h3>
+      <h3>Eventos de hoje (com hora, do Google Agenda)</h3>
       <ul id="lista-compromissos" class="lista simples"></ul>
       <form id="form-compromisso">
-        <label>Compromisso
+        <label>Evento com hora
           <input id="novo-compromisso" type="text" placeholder="Ex.: consulta, aula, reunião" autocomplete="off">
         </label>
         <div class="linha-campos">
           <label>Data <input id="compromisso-data" type="date"></label>
           <label>Hora <input id="compromisso-hora" type="time"></label>
         </div>
-        <button type="submit" class="grande">Adicionar compromisso</button>
+        <button type="submit" class="grande">Adicionar evento</button>
       </form>
-      <p class="ajuda">Compromisso com hora vai para o Google Agenda.</p>
+      <p class="ajuda">Evento com hora vai para o Google Agenda. Tarefa sem hora vai para o Google Tarefas.</p>
     </div>
     <h3>Adicionar tarefa</h3>
     <p class="ajuda">As tarefas de hoje ficam lá em cima, no Tudo num lugar só. Aqui é só para adicionar uma nova.</p>
@@ -74,7 +74,7 @@
       <button type="submit" class="grande">Adicionar tarefa</button>
     </form>
     <div id="lista-tarefas" hidden></div>
-    <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (compromissos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
+    <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (eventos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
   </section>
 
   <!-- PRAZOS -->
@@ -394,10 +394,10 @@
 </main>
 
 <footer>
-  <p>Versão 65. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>Versão 66. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=65"></script>
+<script src="app.js?v=66"></script>
 </body>
 </html>

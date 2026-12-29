@@ -1657,6 +1657,12 @@ document.getElementById("btn-sincronizar-topo").addEventListener("click", functi
   sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
 });
 document.getElementById("btn-sincronizar").addEventListener("click", sincronizar);
+if ("serviceWorker" in navigator) {
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (recarregou) return; recarregou = true; location.reload();
+  });
+}
 function sincronizarSePuder() { if (navigator.onLine && estado.config.clientId) sincronizar(); }
 window.addEventListener("online", sincronizarSePuder);
 document.addEventListener("visibilitychange", function () {
