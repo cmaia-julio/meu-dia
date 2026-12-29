@@ -554,7 +554,18 @@ function desenharPostagens() {
   const postados = document.getElementById("lista-postados");
   aPostar.innerHTML = ""; postados.innerHTML = "";
   let qtdA = 0, qtdP = 0;
-  estado.postagens.forEach(function (p) {
+  function chaveData(p) {
+    const m = String(p.dataTexto || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    return m ? m[3] + m[2] + m[1] : "00000000";
+  }
+  const ordenadas = estado.postagens.slice().sort(function (a, b) {
+    const pa = String(a.status).toUpperCase().indexOf("POSTADO") === 0;
+    const pb = String(b.status).toUpperCase().indexOf("POSTADO") === 0;
+    if (pa && pb) return chaveData(b).localeCompare(chaveData(a)); // postadas: mais recente em cima
+    if (!pa && !pb) return chaveData(a).localeCompare(chaveData(b)); // a postar: fila cronológica
+    return pa ? 1 : -1;
+  });
+  ordenadas.forEach(function (p) {
     const postado = String(p.status).toUpperCase().indexOf("POSTADO") === 0;
     const li = document.createElement("li");
     li.className = "cartao-item";
@@ -824,8 +835,8 @@ function desenharFinancas() {
     caixa.appendChild(div);
   });
   const ul = document.getElementById("lista-lancamentos");
-  ul.innerHTML = "";
-  estado.lancamentos.slice(-15).reverse().forEach(function (l) {
+  if (ul) ul.innerHTML = "";
+  (ul ? estado.lancamentos.slice(-15).reverse() : []).forEach(function (l) {
     const li = document.createElement("li");
     const tag = document.createElement("span");
     tag.className = "banco-tag " + classeBanco(l.banco);
