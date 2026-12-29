@@ -807,7 +807,7 @@ function desenharFinancas() {
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
     faturaTxt = '<p class="ultimos-titulo">💳 Cartão de crédito</p>' +
       '<div class="resumo-linha"><span>Fatura a pagar</span><strong>' + reais(fatura) + '</strong></div>' +
-      '<div class="resumo-linha"><span>Limite livre do cartão</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></div>';
+      '<div class="resumo-linha"><span>Limite livre do cartão</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></div>';
   }
   let chequeTxt = "";
   if (estado.chequePlanilha) {
@@ -870,7 +870,7 @@ function desenharFinancas() {
     let fatura = estado.cartaoPlanilha.fatura;
     estado.fila.forEach(function (item) { if (item.tipo === "cartao") fatura += item.valor; });
     resumo.innerHTML = '<span class="linha-numero"><span>Fatura aberta</span><strong>' + reais(fatura) + '</strong></span>' +
-      '<span class="linha-numero"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite) + '</strong></span>';
+      '<span class="linha-numero"><span>Limite disponível</span><strong>' + reais(estado.cartaoPlanilha.limite - estado.fila.filter(function(i){return i.tipo==='cartao';}).reduce(function(s,i){return s+i.valor;},0)) + '</strong></span>';
     const campoLimite = document.getElementById("limite-cartao");
     if (campoLimite && document.activeElement !== campoLimite) {
       campoLimite.value = estado.cartaoPlanilha.limite.toFixed(2);
@@ -1222,6 +1222,9 @@ async function enviarLancamentoFinanceiro(item) {
   } else {
     await acrescentarLinha(FONTES.financas, guia + "!E:G",
       [dataBR(item.data), item.historico, item.valor]);
+    const topoLimite = await lerPlanilha(FONTES.financas, guia + "!C3");
+    const limiteAtual = valorPlanilha(topoLimite.values && topoLimite.values[0] && topoLimite.values[0][0]);
+    await gravarCelula(FONTES.financas, guia + "!C3", Math.round((limiteAtual - item.valor) * 100) / 100);
   }
 }
 
@@ -1326,7 +1329,7 @@ async function sincronizarDeVerdade() {
             if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
           }
         } else if (item.tipo === "limite-cartao") {
-          await gravarCelula(FONTES.financas, guiaDoMes() + "!C3", "=" + (item.valor + (estado.cartaoPlanilha ? estado.cartaoPlanilha.fatura : 0)).toFixed(2).replace(".", ",") + "-B3");
+          await gravarCelula(FONTES.financas, guiaDoMes() + "!C3", item.valor);
         } else if (item.tipo === "limite-cheque") {
           // O limite vale para os meses da planilha nova (coluna F, linha 3).
           for (const guia of MESES_GUIA) {
