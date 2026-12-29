@@ -1082,6 +1082,7 @@ document.getElementById("form-lancamento").addEventListener("submit", function (
   document.getElementById("lanc-valor").value = "";
   document.getElementById("lanc-historico").value = "";
   salvar(); desenharFinancas();
+  const aviso=document.getElementById("aviso-grande"); aviso.hidden=false; aviso.classList.add("mostrar"); setTimeout(function(){aviso.hidden=true;aviso.classList.remove("mostrar");},1800);
 });
 
 /* ---------- backup exportar / importar ---------- */
