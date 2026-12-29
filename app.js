@@ -1167,6 +1167,12 @@ function gravarCelula(id, faixa, valor) {
     { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [[valor]] }) }
   );
 }
+function gravarLinha(id, faixa, valores) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + "?valueInputOption=USER_ENTERED",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [valores] }) }
+  );
+}
 function acrescentarLinha(id, faixa, valores) {
   return chamarGoogle(
     "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + ":append?valueInputOption=USER_ENTERED",
@@ -1216,13 +1222,17 @@ async function enviarLancamentoFinanceiro(item) {
   } else if (iguaisAgora > item.baseIguais) {
     return; // já entrou numa tentativa anterior; não duplicar
   }
+  const linhas = antes.values || [];
   if (item.tipo === "financa") {
-    await acrescentarLinha(FONTES.financas, guia + "!A:D",
+    let prox = 8;
+    linhas.forEach(function (l, i) { if (l[0] || l[2]) prox = Math.max(prox, i + 2); });
+    await gravarLinha(FONTES.financas, guia + "!A" + prox + ":D" + prox,
       [dataBR(item.data), item.banco, item.historico, item.valor]);
   } else {
-    await acrescentarLinha(FONTES.financas, guia + "!E:G",
+    let prox = 8;
+    linhas.forEach(function (l, i) { if (l[4] || l[5]) prox = Math.max(prox, i + 2); });
+    await gravarLinha(FONTES.financas, guia + "!E" + prox + ":G" + prox,
       [dataBR(item.data), item.historico, item.valor]);
-
   }
 }
 
