@@ -1061,12 +1061,10 @@ document.getElementById("lanc-tipo").addEventListener("change", function (ev) {
 document.getElementById("form-lancamento").addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("lanc-tipo").value;
-  const banco = document.getElementById("lanc-banco").value;
-  const destino = document.getElementById("lanc-destino").value;
+  const banco = "ITAÚ"; const destino = "ITAÚ";
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
   const historico = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
   if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
-  if (tipo === "transferencia" && banco === destino) { alert("A transferência precisa ir para outro banco."); return; }
   const hoje = hojeISO();
   if (tipo === "entrada") {
     estado.lancamentos.push({ id: novoId(), data: hoje, banco: banco, historico: historico, valor: valor });
@@ -1514,9 +1512,9 @@ async function sincronizarDeVerdade() {
       const r = await lerPlanilha(FONTES.financas, "CONTA!A:D");
       const s = {};
       bancosAtuais().forEach(function (b) { s[b] = 0; });
-      (r.values || []).slice(5).forEach(function (linha) { // lançamentos a partir da linha 6; cabeçalho fora
-        const banco = (linha[1] || "").trim().toUpperCase();
-        const valor = valorPlanilha(linha[3]);
+      (r.values || []).slice(5).forEach(function (linha) {
+        const banco = "ITAÚ";
+        const valor = valorPlanilha(linha[2]);
         if (!banco || !valor) return;
         if (banco.indexOf("→") >= 0) {
           const partes = banco.split("→").map(function (p) { return p.trim(); });
@@ -1531,9 +1529,9 @@ async function sincronizarDeVerdade() {
       });
       estado.saldosPlanilha = s;
       estado.ultimosExtrato = (r.values || []).slice(5)
-        .filter(function (l) { return l[0] && l[2]; })
+        .filter(function (l) { return l[0] && l[1]; })
         .slice(-8).reverse()
-        .map(function (l) { return { data: l[0], banco: (l[1] || "").trim(), historico: l[2], valor: valorPlanilha(l[3]) }; });
+        .map(function (l) { return { data: l[0], banco: "", historico: l[1], valor: valorPlanilha(l[2]) }; });
       const topo = (r.values || [])[2] || [];
       estado.saldoContaPlanilha = valorPlanilha(topo[0]);
       const limiteCheque = valorPlanilha(topo[1]);
