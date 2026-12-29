@@ -1298,7 +1298,7 @@ async function sincronizarDeVerdade() {
         .slice(-8).reverse()
         .map(function (l) { return { data: l[0], banco: "", historico: l[1], valor: valorPlanilha(l[2]) }; });
       const topo = (r.values || [])[3] || [];
-      estado.saldoContaPlanilha = valorPlanilha(topo[5]);
+      estado.saldoContaPlanilha = valorPlanilha(topo[4]) - valorPlanilha(topo[5]);
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Cartão de crédito: fatura aberta e limite da guia do mês
