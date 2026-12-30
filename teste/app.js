@@ -1,0 +1,2514 @@
+"use strict";
+/* Meu dia — app offline do Júlio.
+   Sem Muse, sem IA. Os dados ficam neste aparelho (localStorage).
+   Quando há internet e o Client ID do Google está configurado,
+   o botão "Sincronizar" conversa com o Google Tarefas e as planilhas.
+   As planilhas são as principais; o app nunca apaga nada nelas. */
+
+const FONTES = {
+  trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
+  postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
+  diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
+  financas: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k", // Finanças por banco e cartão — nova (30/12/2026)
+  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
+  orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
+  ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
+  pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
+};
+const BANCOS = ["Itaú", "Inter", "Santander", "Jota"]; // bancos da planilha nova
+const MESES_GUIA = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+function guiaDoMes() {
+  return MESES_GUIA[new Date().getMonth()];
+}
+function guiaDaData(iso) {
+  const partes = String(iso || "").split("-");
+  const mes = parseInt(partes[1], 10);
+  return (mes >= 1 && mes <= 12) ? MESES_GUIA[mes - 1] : guiaDoMes();
+}
+const CHAVE = "meu-dia-julio-v2"; // 28/12/2026: finanças zeradas a pedido do Júlio
+
+const MATERIAS = {
+  0: "Descanso",
+  1: "Conhecimentos Pedagógicos e Didática",
+  2: "Linguística e Análise Textual",
+  3: "Legislação Educacional",
+  4: "Gramática Normativa e Análise Linguística",
+  5: "Literatura Brasileira e Metodologia do Ensino",
+  6: "Discursiva / Redação e Revisão"
+};
+const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+const INDICACOES = {
+  0: ["Descanso / lazer. Mini-simulado só a cada 15 dias, se você quiser."],
+  1: [
+    "Segunda é só Formação Geral: BNCC, PND e LDB. Nada além disso.",
+    "Tendências pedagógicas, teorias da aprendizagem, avaliação formativa, metodologias ativas.",
+    "Questões de Didática / Formação Geral Docente. Sem cobrança: o que couber nas 1h30 é o que vale."
+  ],
+  2: [
+    "Coesão, coerência, gêneros e tipos textuais.",
+    "Variação linguística e intertextualidade.",
+    "Questões de leitura, interpretação e ensino de língua."
+  ],
+  3: [
+    "Constituição Federal, LDB, ECA, PNE.",
+    "BNCC, com foco nas competências de Linguagens.",
+    "Questões de legislação, foco em lei seca."
+  ],
+  4: [
+    "Morfossintaxe, concordância, regência e crase.",
+    "Pontuação, ortografia e acentuação.",
+    "Questões da banca alvo (FGV, FCC, Quadrix)."
+  ],
+  5: [
+    "Movimentos literários, autores canônicos e contemporâneos.",
+    "Letramento literário e metodologia do ensino.",
+    "Questões mistas: específica de Letras + pedagógica."
+  ],
+  6: [
+    "Treino de 1 questão discursiva: ensino de língua/literatura e prática docente.",
+    "Revisão geral da semana: resumos, mapas mentais e caderno de erros."
+  ]
+};
+
+function horaAgora() {
+  const d = new Date();
+  return String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0");
+}
+function hojeISO() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function dataBR(iso) {
+  const p = iso.split("-");
+  return p[2] + "/" + p[1] + "/" + p[0];
+}
+function reais(v) {
+  return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+}
+function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+
+function estadoInicial() {
+  return {
+    tarefas: [
+      { id: novoId(), texto: "Atividades de hoje", feita: false, data: hojeISO(), exemplo: true,
+        subtarefas: [
+          { id: novoId(), texto: "lavar roupa", feita: false },
+          { id: novoId(), texto: "Exemplo: outra subtarefa", feita: true }
+        ] }
+    ],
+    compromissos: [],      // {id,texto,data,hora,googleId} — com hora, vão para o Google Agenda
+    blocos: {},            // "2026-12-28": [true,false,false]
+    caixaEntrada: [],      // ideias sem data da guia CAIXA ENTRADA — só leitura
+    postagens: [
+      { id: novoId(), titulo: "Exemplo: tema a postar", data: "", status: "PROGRAMADO", exemplo: true },
+      { id: novoId(), titulo: "Exemplo: tema já postado", data: "", status: "POSTADO", exemplo: true }
+    ],
+    medicacoes: [
+      { id: "carbamazepina", nome: "Carbamazepina", horarios: ["06:00", "14:00", "22:00"] }
+    ],
+    doses: {},             // "2026-12-28": {"carbamazepina|06:00": "06:02", ...}
+    sintomas: [],
+    lancamentos: [],       // {id,data,banco,historico,valor} valor + entra, - sai
+    saldosPlanilha: null,  // saldos reais lidos da planilha Finanças — mês a mês na sincronização
+    cartaoPlanilha: null,  // {fatura, limite} lidos da guia do mês na sincronização
+    planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
+    transferenciasPlanilha: null, // {bancos, itens} — só leitura
+    notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
+    bancos: ["Itaú", "Inter", "Santander", "Jota"],
+    saldosBancos: {},      // {Itaú: -60.52, ...} lidos do RESUMO
+    extratoBancos: {},     // {Itaú: [10 mais recentes], ...} lidos do EXTRATO
+    cartaoNovo: null,      // {limiteTotal, limiteDisponivel, divida, fatura}
+    contasPagar: [],       // contas pendentes da guia CONTAS A PAGAR
+    alertasFin: { creditoPct: 80, saldoBaixo: 50 },
+    chequePlanilha: null,  // {limite, usado, sobrou} da guia do mês
+    ondeParei: [], pedagogico: null,
+    fila: [],              // lançamentos esperando sincronizar
+    config: { clientId: "" }
+  };
+}
+
+let estado;
+try {
+  estado = JSON.parse(localStorage.getItem(CHAVE)) || estadoInicial();
+} catch (e) {
+  estado = estadoInicial();
+}
+if (!Array.isArray(estado.medicacoes) || estado.medicacoes.length === 0) {
+  estado.medicacoes = estadoInicial().medicacoes;
+}
+function migrarEstado() {
+  if (!Array.isArray(estado.tarefas)) estado.tarefas = [];
+  estado.tarefas.forEach(function (t) {
+    if (!t.data) t.data = hojeISO();
+    if (!Array.isArray(t.subtarefas)) t.subtarefas = [];
+    t.subtarefas.forEach(function (sub) { if (!sub.id) sub.id = novoId(); });
+  });
+  if (!Array.isArray(estado.compromissos)) estado.compromissos = [];
+  // Finanças planilha nova (v.110): campos novos sem apagar nada do aparelho.
+  if (!estado.saldosBancos) estado.saldosBancos = {};
+  if (!estado.extratoBancos) estado.extratoBancos = {};
+  if (!Array.isArray(estado.contasPagar)) estado.contasPagar = [];
+  if (!estado.alertasFin) estado.alertasFin = { creditoPct: 80, saldoBaixo: 50 };
+  estado.bancos = BANCOS.slice();
+  if (!Array.isArray(estado.fila)) estado.fila = [];
+  // Identificador único por operação (30/12): itens antigos ganham um e
+  // ele fica gravado na fila, para a nova tentativa nunca duplicar.
+  estado.fila.forEach(function (i) { if (!i.opId) i.opId = i.id || novoId(); if (!i.id) i.id = i.opId; });
+}
+migrarEstado();
+function salvar() { localStorage.setItem(CHAVE, JSON.stringify(estado)); }
+function enfileirar(item) {
+  // Última alteração manda: se já há um item pendente igual, ele sai e fica só o novo.
+  const chave = function (i) {
+    if (i.tipo === "dose") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
+    if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
+    if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
+    if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque" || i.tipo === "alerta-config") return i.tipo;
+    if (i.tipo === "tarefa-adiar") return "tarefa-adiar|" + i.tarefaId;
+    if (i.tipo === "compromisso-adiar") return "compromisso-adiar|" + i.compromissoId;
+    return null;
+  };
+  const minha = chave(item);
+  if (minha) estado.fila = estado.fila.filter(function (i) { return chave(i) !== minha; });
+  const idNovo = novoId();
+  estado.fila.push(Object.assign({ id: idNovo, opId: idNovo, criadoEm: new Date().toISOString() }, item));
+  salvar(); desenharFila();
+  clearTimeout(window.__syncTimer);
+  window.__syncTimer = setTimeout(function () { if (navigator.onLine && estado.config.clientId) sincronizar(); }, 3000);
+}
+
+/* ---------- navegação ---------- */
+function abrirTela(nome) {
+  const btn = document.querySelector('#menu button[data-tela="' + nome + '"]');
+  const tela = document.getElementById("tela-" + nome);
+  if (!btn || !tela) return;
+  document.querySelectorAll("#menu button").forEach(b => b.classList.remove("ativo"));
+  document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
+  btn.classList.add("ativo");
+  tela.classList.add("ativa");
+  try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
+}
+document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
+  btn.addEventListener("click", function () { abrirTela(btn.dataset.tela); });
+});
+document.querySelectorAll("[data-atalho]").forEach(function (btn) {
+  btn.addEventListener("click", function () { abrirTela(btn.dataset.atalho); window.scrollTo(0, 0); });
+});
+try {
+  const ultima = localStorage.getItem("meu-dia-ultima-tela");
+  if (ultima) abrirTela(ultima);
+} catch (e) {}
+
+/* ---------- cabeçalho e rede ---------- */
+function desenharCabecalho() {
+  const agora = new Date();
+  document.getElementById("data-hoje").textContent =
+    agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+}
+window.addEventListener("online", desenharCabecalho);
+window.addEventListener("offline", desenharCabecalho);
+
+function desenharFila() {
+  const topo = document.getElementById("fila-topo");
+  if (topo) {
+    const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
+    topo.textContent = estado.fila.length === 0
+      ? "✓ Sincronização em dia — nada pendente."
+      : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização." +
+        (nConflitos ? " " + nConflitos + (nConflitos === 1 ? " conflito esperando" : " conflitos esperando") +
+          " a sua decisão em Finanças." : " Toque em ⟳ Sincronizar.");
+    topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
+  }
+  const ult = document.getElementById("ultima-sync-topo");
+  if (ult) ult.textContent = (estado.ultimaSync
+    ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
+    : "Ainda não sincronizou neste aparelho.") +
+    (estado.ultimoErroSync ? " ⚠ Último erro: " + estado.ultimoErroSync : "");
+  const el = document.getElementById("fila-status");
+  el.textContent = estado.fila.length === 0
+    ? "Nada esperando sincronização."
+    : estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " para sincronizar com o Google.";
+}
+
+/* ---------- Hoje: compromissos (Agenda) e tarefas (Tarefas) ---------- */
+function ordenarFeitasPorBaixo(lista) {
+  return lista.slice().sort(function (a, b) { return (a.feita ? 1 : 0) - (b.feita ? 1 : 0); });
+}
+function pedirNovaData(rotulo, dataAtual) {
+  const resposta = prompt(rotulo + "\nNova data (dia/mês/ano):", dataBR(dataAtual || hojeISO()));
+  if (resposta === null) return null;
+  const m = resposta.trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) { alert("Não entendi a data. Escreva assim: 29/12/2026"); return null; }
+  return m[3] + "-" + m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+}
+function botaoAdiarTarefa(t) {
+  const b = document.createElement("button");
+  b.className = "adiar"; b.textContent = "Adiar";
+  b.setAttribute("aria-label", "Adiar tarefa: " + t.texto);
+  b.addEventListener("click", function () {
+    const nova = pedirNovaData("Adiar a tarefa “" + t.texto + "” para quando?", t.data);
+    if (!nova) return;
+    t.data = nova;
+    salvar(); desenharTarefas(); desenharPrazos(); desenharCompromissos(); desenharResumo();
+    enfileirar({ tipo: "tarefa-adiar", tarefaId: t.id, texto: t.texto, data: nova, googleId: t.googleId || null });
+  });
+  return b;
+}
+function botaoAdiarCompromisso(c) {
+  const b = document.createElement("button");
+  b.className = "adiar"; b.textContent = "Adiar";
+  b.setAttribute("aria-label", "Adiar compromisso: " + c.texto);
+  b.addEventListener("click", function () {
+    const nova = pedirNovaData("Adiar o compromisso “" + c.texto + "” (" + c.hora + ") para quando?", c.data);
+    if (!nova) return;
+    c.data = nova;
+    salvar(); desenharCompromissos(); desenharResumo();
+    enfileirar({ tipo: "compromisso-adiar", compromissoId: c.id, texto: c.texto, data: nova, hora: c.hora, googleId: c.googleId || null });
+  });
+  return b;
+}
+function desenharCompromissos() {
+  const ul = document.getElementById("lista-compromissos");
+  const hoje = hojeISO();
+  const deHoje = estado.compromissos
+    .filter(c => c.data === hoje)
+    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
+  ul.innerHTML = "";
+  if (!deHoje.length) {
+    ul.innerHTML = '<li class="vazio">Nenhum compromisso com hora hoje. Sincronize para trazer do Google Agenda.</li>';
+  }
+  deHoje.forEach(function (c) {
+    const li = document.createElement("li");
+    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)") + " ";
+    li.appendChild(botaoAdiarCompromisso(c));
+    ul.appendChild(li);
+  });
+  desenharProximos();
+}
+function desenharProximos() {
+  const ul = document.getElementById("lista-proximos");
+  if (!ul) return;
+  const hoje = hojeISO();
+  const itens = [];
+  estado.compromissos
+    .filter(c => c.data > hoje)
+    .forEach(c => itens.push({ data: c.data, texto: c.hora + " — " + c.texto, compromisso: c }));
+  estado.tarefas
+    .filter(t => !t.feita && t.data && t.data > hoje && !t.exemplo)
+    .forEach(t => itens.push({ data: t.data, texto: t.texto + " (tarefa)", tarefa: t }));
+  itens.sort((a, b) => a.data.localeCompare(b.data) || a.texto.localeCompare(b.texto));
+  ul.innerHTML = "";
+  if (!itens.length) {
+    ul.innerHTML = '<li class="vazio">Nada nos próximos dias. Sincronize para trazer do Google Agenda e do Google Tarefas.</li>';
+    return;
+  }
+  let dataAtual = "";
+  itens.forEach(function (item) {
+    if (item.data !== dataAtual) {
+      dataAtual = item.data;
+      const cab = document.createElement("li");
+      cab.innerHTML = "<strong>" + dataBR(item.data) + "</strong>";
+      ul.appendChild(cab);
+    }
+    const li = document.createElement("li");
+    li.textContent = item.texto + " ";
+    if (item.compromisso) li.appendChild(botaoAdiarCompromisso(item.compromisso));
+    if (item.tarefa) li.appendChild(botaoAdiarTarefa(item.tarefa));
+    ul.appendChild(li);
+  });
+}
+(document.getElementById("form-compromisso") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const texto = document.getElementById("novo-compromisso").value.trim();
+  const data = document.getElementById("compromisso-data").value || hojeISO();
+  const hora = document.getElementById("compromisso-hora").value;
+  if (!texto) return;
+  if (!hora) { alert("Compromisso precisa de hora para ir ao Google Agenda. Sem hora, lance como tarefa."); return; }
+  const compromisso = { id: novoId(), texto: texto, data: data, hora: hora };
+  estado.compromissos.push(compromisso);
+  document.getElementById("novo-compromisso").value = "";
+  salvar(); desenharCompromissos();
+  enfileirar({ tipo: "compromisso-novo", compromissoId: compromisso.id, texto: texto, data: data, hora: hora });
+});
+
+function cartaoTarefa(t) {
+  const cartao = document.createElement("div");
+  cartao.className = "cartao tarefa" + (t.feita ? " feita" : "");
+  const linha = document.createElement("div");
+  linha.className = "linha-tarefa";
+  const check = document.createElement("input");
+  check.type = "checkbox"; check.checked = !!t.feita;
+  check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
+  check.addEventListener("change", function () {
+    t.feita = check.checked; salvar(); desenharTarefas(); desenharPrazos(); desenharResumo();
+    enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita, googleId: t.googleId || null });
+  });
+  const span = document.createElement("span");
+  span.className = "texto";
+  const vencida = !t.feita && t.data && t.data < hojeISO();
+  span.textContent = t.texto + (t.data ? " — " + dataBR(t.data) : "") + (vencida ? " (vencida)" : "");
+  if (vencida) span.classList.add("vencida");
+  if (t.exemplo) span.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
+  const apagar = document.createElement("button");
+  apagar.className = "apagar"; apagar.textContent = "✕";
+  apagar.setAttribute("aria-label", "Apagar tarefa: " + t.texto);
+  apagar.addEventListener("click", function () {
+    if (!confirm("Apagar a tarefa “" + t.texto + "” deste aparelho?")) return;
+    estado.tarefas = estado.tarefas.filter(x => x.id !== t.id);
+    salvar(); desenharTarefas(); desenharPrazos();
+  });
+  linha.append(check, span, botaoAdiarTarefa(t), apagar);
+  cartao.appendChild(linha);
+
+  const ul = document.createElement("ul");
+  ul.className = "lista subtarefas";
+  ordenarFeitasPorBaixo(t.subtarefas || []).forEach(function (sub) {
+    const li = document.createElement("li");
+    if (sub.feita) li.className = "feita";
+    const c = document.createElement("input");
+    c.type = "checkbox"; c.checked = !!sub.feita;
+    c.setAttribute("aria-label", "Marcar subtarefa como feita: " + sub.texto);
+    c.addEventListener("change", function () {
+      sub.feita = c.checked; salvar(); desenharTarefas(); desenharPrazos();
+      enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto, feita: sub.feita, googleId: sub.googleId || null });
+    });
+    const txt = document.createElement("span");
+    txt.className = "texto"; txt.textContent = sub.texto;
+    li.append(c, txt);
+    ul.appendChild(li);
+  });
+  cartao.appendChild(ul);
+
+  const form = document.createElement("form");
+  form.className = "form-subtarefa";
+  const campo = document.createElement("input");
+  campo.type = "text"; campo.placeholder = "Nova subtarefa (ex.: lavar roupa)"; campo.autocomplete = "off";
+  const btn = document.createElement("button");
+  btn.type = "submit"; btn.textContent = "Adicionar subtarefa";
+  form.append(campo, btn);
+  form.addEventListener("submit", function (ev) {
+    ev.preventDefault();
+    const texto = campo.value.trim();
+    if (!texto) return;
+    const sub = { id: novoId(), texto: texto, feita: false };
+    t.subtarefas.push(sub);
+    salvar(); desenharTarefas(); desenharPrazos();
+    enfileirar({ tipo: "subtarefa-nova", tarefaId: t.id, subId: sub.id, texto: texto });
+  });
+  cartao.appendChild(form);
+  return cartao;
+}
+function desenharTarefas() {
+  const caixa = document.getElementById("lista-tarefas");
+  const hoje = hojeISO();
+  const deHoje = ordenarFeitasPorBaixo(
+    estado.tarefas.filter(t => !t.data || t.data <= hoje)
+      .sort((a, b) => String(a.data).localeCompare(String(b.data)))
+  );
+  caixa.innerHTML = "";
+  if (!deHoje.length) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma tarefa para hoje. Escreva a primeira aqui em cima, ou veja os Prazos.</p>';
+    return;
+  }
+  deHoje.forEach(t => caixa.appendChild(cartaoTarefa(t)));
+}
+function desenharPrazos() {
+  const caixa = document.getElementById("lista-prazos");
+  const hoje = hojeISO();
+  const comData = estado.tarefas
+    .filter(t => t.data && (t.data > hoje || (t.data < hoje && !t.feita)))
+    .sort((a, b) => String(a.data).localeCompare(String(b.data)));
+  caixa.innerHTML = "";
+  if (!comData.length) {
+    caixa.innerHTML = '<p class="vazio">Nenhum prazo futuro nem vencido. Tarefas com data futura aparecem aqui.</p>';
+    return;
+  }
+  ordenarFeitasPorBaixo(comData).forEach(function (t) {
+    const cartao = cartaoTarefa(t);
+    if (!t.feita && t.data < hoje) cartao.classList.add("vencida-cartao");
+    const pendentes = (t.subtarefas || []).filter(x => !x.feita).length;
+    const resumo = document.createElement("p");
+    resumo.className = "ajuda";
+    resumo.textContent = pendentes === 0 ? "Sem subtarefas pendentes."
+      : pendentes + (pendentes === 1 ? " subtarefa pendente." : " subtarefas pendentes.");
+    cartao.appendChild(resumo);
+    caixa.appendChild(cartao);
+  });
+}
+(document.getElementById("form-tarefa") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const campo = document.getElementById("nova-tarefa");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  const data = document.getElementById("nova-tarefa-data").value || hojeISO();
+  const tarefa = { id: novoId(), texto: texto, feita: false, data: data, subtarefas: [] };
+  estado.tarefas.push(tarefa);
+  campo.value = ""; salvar(); desenharTarefas(); desenharPrazos();
+  enfileirar({ tipo: "tarefa-nova", tarefaId: tarefa.id, texto: texto, data: data });
+});
+
+/* ---------- Trilha ---------- */
+function desenharTrilha() {
+  const dia = new Date().getDay();
+  document.getElementById("materia-hoje").textContent = MATERIAS[dia];
+  document.getElementById("horario-estudo").textContent =
+    dia === 0 ? "Hoje é domingo: descanso, sem estudo programado."
+              : "Estudo das 15h às 16h30, leitura lenta, síntese com as suas palavras.";
+  const indicacao = document.getElementById("indicacao-hoje");
+  if (indicacao) {
+    indicacao.innerHTML = "";
+    (INDICACOES[dia] || []).forEach(function (item) {
+      const li = document.createElement("li");
+      li.textContent = item;
+      indicacao.appendChild(li);
+    });
+  }
+  const ul = document.getElementById("semana-estudos");
+  ul.innerHTML = "";
+  [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
+    const li = document.createElement("li");
+    li.textContent = DIAS[d] + " — " + MATERIAS[d];
+    if (d === dia) li.className = "hoje-semana";
+    ul.appendChild(li);
+  });
+  const hoje = hojeISO();
+  if (!estado.blocos[hoje]) estado.blocos[hoje] = [false, false, false];
+  const caixa = document.getElementById("blocos");
+  caixa.innerHTML = "";
+  estado.blocos[hoje].forEach(function (feito, i) {
+    const li = document.createElement("li");
+    li.style.cssText = "background:var(--cartao);border:1px solid var(--borda);border-radius:12px;padding:13px 14px;margin-bottom:9px;display:flex;gap:12px;align-items:center;list-style:none";
+    if (feito) li.classList.add("feita");
+    const check = document.createElement("input");
+    check.type = "checkbox"; check.checked = feito;
+    check.style.cssText = "width:30px;height:30px;accent-color:var(--verde)";
+    check.addEventListener("change", function () {
+      estado.blocos[hoje][i] = check.checked; salvar(); desenharTrilha();
+    });
+    const span = document.createElement("span");
+    span.textContent = "Bloco " + (i + 1) + " — 30 minutos" + (i < 2 ? " (depois, 5 de pausa)" : "");
+    li.append(check, span);
+    caixa.appendChild(li);
+  });
+}
+
+
+/* ---------- Editar postagens pelo app (decisão do Júlio, 28/12) ----------
+   Ele pode relocar tema da caixa de entrada para postagens e decidir o
+   status: POSTADO, CONSTRUÇÃO ou PROGRAMADO, com data e hora.
+   A mudança entra na fila e vai para a planilha POSTAGENS na sincronização. */
+function campoEditor(rotulo, tipo, valor) {
+  const wrap = document.createElement("label");
+  wrap.className = "editor-campo";
+  wrap.textContent = rotulo;
+  const inp = document.createElement(tipo === "select" ? "select" : "input");
+  if (tipo !== "select") inp.type = tipo;
+  if (valor) inp.value = valor;
+  wrap.appendChild(inp);
+  return { wrap: wrap, inp: inp };
+}
+function seletorStatus(atual) {
+  const sel = document.createElement("select");
+  ["PROGRAMADO", "CONSTRUÇÃO", "POSTADO"].forEach(function (op) {
+    const o = document.createElement("option"); o.value = op; o.textContent = op;
+    if (op === atual) o.selected = true;
+    sel.appendChild(o);
+  });
+  return sel;
+}
+function dataParaInput(dataTexto) {
+  const m = String(dataTexto || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  return m ? m[3] + "-" + m[2] + "-" + m[1] : "";
+}
+function editorPostagem(p) {
+  const det = document.createElement("details");
+  det.className = "editor";
+  const sum = document.createElement("summary");
+  sum.textContent = "Alterar";
+  det.appendChild(sum);
+  const statusAtual = ["PROGRAMADO", "CONSTRUÇÃO", "POSTADO"].indexOf(String(p.status).toUpperCase()) >= 0
+    ? String(p.status).toUpperCase() : "PROGRAMADO";
+  const sel = seletorStatus(statusAtual);
+  const campoStatus = document.createElement("label");
+  campoStatus.className = "editor-campo"; campoStatus.textContent = "Status";
+  campoStatus.appendChild(sel);
+  const campoData = campoEditor("Data", "date", dataParaInput(p.dataTexto));
+  const campoHora = campoEditor("Hora", "time", p.hora || "");
+  const btn = document.createElement("button");
+  btn.className = "grande"; btn.textContent = "Salvar alteração";
+  btn.addEventListener("click", function () {
+    const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
+    estado.fila.push({ tipo: "postagem-status", titulo: p.titulo, status: sel.value,
+      dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    p.status = sel.value;
+    if (dataTexto) p.dataTexto = dataTexto;
+    if (campoHora.inp.value) p.hora = campoHora.inp.value;
+    salvar(); desenharTudo();
+  });
+  det.append(campoStatus, campoData.wrap, campoHora.wrap, btn);
+  return det;
+}
+function editorCaixa(tema) {
+  const det = document.createElement("details");
+  det.className = "editor";
+  const sum = document.createElement("summary");
+  sum.textContent = "Mover para postagens";
+  det.appendChild(sum);
+  const campoDisc = campoEditor("Disciplina", "text", "");
+  const sel = seletorStatus("PROGRAMADO");
+  const campoStatus = document.createElement("label");
+  campoStatus.className = "editor-campo"; campoStatus.textContent = "Status";
+  campoStatus.appendChild(sel);
+  const campoData = campoEditor("Data", "date", "");
+  const campoHora = campoEditor("Hora", "time", "");
+  const btn = document.createElement("button");
+  btn.className = "grande"; btn.textContent = "Mover";
+  btn.addEventListener("click", function () {
+    const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
+    estado.fila.push({ tipo: "postagem-mover", titulo: tema,
+      disciplina: campoDisc.inp.value.trim(), status: sel.value,
+      dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    estado.caixaEntrada = (estado.caixaEntrada || []).filter(function (t) { return t !== tema; });
+    estado.postagens.push({ id: novoId(), disciplina: campoDisc.inp.value.trim(),
+      titulo: tema, data: "", status: sel.value, dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    salvar(); desenharTudo();
+  });
+  det.append(campoDisc.wrap, campoStatus, campoData.wrap, campoHora.wrap, btn);
+  return det;
+}
+
+/* ---------- Postagens ---------- */
+function desenharPostagens() {
+  const aPostar = document.getElementById("lista-a-postar");
+  const postados = document.getElementById("lista-postados");
+  aPostar.innerHTML = ""; postados.innerHTML = "";
+  let qtdA = 0, qtdP = 0;
+  function chaveData(p) {
+    const m = String(p.dataTexto || "").match(/(\d{2})\/(\d{2})\/(\d{4})/);
+    return m ? m[3] + m[2] + m[1] : "00000000";
+  }
+  const ordenadas = estado.postagens.slice().sort(function (a, b) {
+    const pa = String(a.status).toUpperCase().indexOf("POSTADO") === 0;
+    const pb = String(b.status).toUpperCase().indexOf("POSTADO") === 0;
+    if (pa && pb) return chaveData(b).localeCompare(chaveData(a)); // postadas: mais recente em cima
+    if (!pa && !pb) return chaveData(a).localeCompare(chaveData(b)); // a postar: fila cronológica
+    return pa ? 1 : -1;
+  });
+  ordenadas.forEach(function (p) {
+    const postado = String(p.status).toUpperCase().indexOf("POSTADO") === 0;
+    const li = document.createElement("li");
+    li.className = "cartao-item";
+    const topo = document.createElement("div");
+    topo.className = "cartao-topo";
+    const quando = document.createElement("strong");
+    const dataMostra = p.dataTexto || (p.data ? dataBR(p.data) : "");
+    quando.textContent = postado
+      ? "Postado em " + (dataMostra || "data não anotada")
+      : "Programado para " + (dataMostra || "sem data") + (p.hora ? " às " + p.hora : "");
+    const selo = document.createElement("span");
+    selo.className = "selo " + (postado ? "selo-ok" : "selo-espera");
+    selo.textContent = p.status || (postado ? "POSTADO" : "A POSTAR");
+    topo.append(quando, selo);
+    const titulo = document.createElement("div");
+    titulo.className = "cartao-titulo";
+    titulo.textContent = p.titulo;
+    if (p.exemplo) titulo.innerHTML += ' <span class="exemplo">EXEMPLO</span>';
+    li.append(topo, titulo);
+    if (p.disciplina) {
+      const disc = document.createElement("div");
+      disc.className = "cartao-linha";
+      disc.textContent = "Disciplina: " + p.disciplina;
+      li.appendChild(disc);
+    }
+    li.appendChild(editorPostagem(p));
+    if (postado) { postados.appendChild(li); qtdP++; }
+    else { aPostar.appendChild(li); qtdA++; }
+  });
+  if (!qtdA) aPostar.innerHTML = '<li class="vazio">Nada a postar por aqui. Sincronize para trazer da planilha.</li>';
+  if (!qtdP) postados.innerHTML = '<li class="vazio">Nenhum postado por aqui ainda.</li>';
+  const caixa = document.getElementById("lista-caixa-entrada");
+  if (caixa) {
+    caixa.innerHTML = "";
+    (estado.caixaEntrada || []).forEach(function (tema) {
+      const li = document.createElement("li");
+      const span = document.createElement("span");
+      span.className = "texto";
+      span.textContent = tema;
+      li.appendChild(span);
+      li.appendChild(editorCaixa(tema));
+      caixa.appendChild(li);
+    });
+    if (!estado.caixaEntrada || estado.caixaEntrada.length === 0) {
+      caixa.innerHTML = '<li class="vazio">Caixa de entrada vazia por aqui. Sincronize para trazer da planilha.</li>';
+    }
+  }
+}
+
+/* ---------- Diário ---------- */
+function lerHorarios(texto) {
+  const horarios = texto.split(",").map(function (h) { return h.trim(); })
+    .filter(function (h) { return /^\d{1,2}:\d{2}$/.test(h); })
+    .map(function (h) { const p = h.split(":"); return p[0].padStart(2, "0") + ":" + p[1]; });
+  return Array.from(new Set(horarios)).sort();
+}
+function desenharMedicacoes() {
+  const caixa = document.getElementById("lista-medicacoes");
+  caixa.innerHTML = "";
+  estado.medicacoes.forEach(function (med) {
+    const linha = document.createElement("div");
+    linha.className = "medicacao";
+    const nome = document.createElement("strong");
+    nome.textContent = med.nome;
+    const campo = document.createElement("input");
+    campo.type = "text"; campo.value = med.horarios.join(", ");
+    campo.setAttribute("aria-label", "Horários de " + med.nome);
+    const mudar = document.createElement("button");
+    mudar.type = "button"; mudar.textContent = "Mudar horários";
+    mudar.addEventListener("click", function () {
+      const novos = lerHorarios(campo.value);
+      if (novos.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return; }
+      med.horarios = novos;
+      salvar(); desenharDiario();
+    });
+    const retirar = document.createElement("button");
+    retirar.type = "button"; retirar.textContent = "Retirar";
+    retirar.addEventListener("click", function () {
+      if (!confirm("Retirar " + med.nome + " das medicações? O que já foi registrado continua guardado.")) return;
+      estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
+      salvar(); desenharDiario();
+    });
+    linha.appendChild(nome); linha.appendChild(campo);
+    linha.appendChild(mudar); linha.appendChild(retirar);
+    caixa.appendChild(linha);
+  });
+  if (estado.medicacoes.length === 0) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma medicação. Acrescente abaixo.</p>';
+  }
+}
+(document.getElementById("form-medicacao") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const nome = document.getElementById("nova-medicacao-nome").value.trim();
+  const horarios = lerHorarios(document.getElementById("nova-medicacao-horarios").value);
+  if (!nome) return;
+  if (horarios.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return; }
+  estado.medicacoes.push({ id: novoId(), nome: nome, horarios: horarios });
+  document.getElementById("nova-medicacao-nome").value = "";
+  document.getElementById("nova-medicacao-horarios").value = "";
+  salvar(); desenharDiario();
+});
+function desenharDiario() {
+  const hoje = hojeISO();
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const caixa = document.getElementById("doses");
+  caixa.innerHTML = "";
+  estado.medicacoes.forEach(function (med) {
+    med.horarios.forEach(function (hora) {
+      const chave = med.id + "|" + hora;
+      const registrada = estado.doses[hoje][chave];
+      const btn = document.createElement("button");
+      btn.className = "dose" + (registrada ? " tomada" : "");
+      btn.textContent = registrada
+        ? "✓ Você já tomou a " + med.nome + " das " + hora.replace(":00", "h") + " — registrada às " + registrada
+        : med.nome + " das " + hora.replace(":00", "h") + " — ainda não registrada. Toque quando tomar";
+      btn.addEventListener("click", function () {
+        if (estado.doses[hoje][chave]) {
+          if (!confirm("Desmarcar " + med.nome + " das " + hora.replace(":00", "h") + "?")) return;
+          delete estado.doses[hoje][chave];
+        } else {
+          const resposta = prompt(
+            "Você tomou a " + med.nome + " das " + hora.replace(":00", "h") + "?\nA que horas você tomou?",
+            hora);
+          if (resposta === null) return;
+          const m = resposta.trim().match(/^(\d{1,2})[:h](\d{2})?$/);
+          if (!m) { alert("Não entendi a hora. Escreva assim: 06:00"); return; }
+          const horaRegistro = String(m[1]).padStart(2, "0") + ":" + (m[2] || "00");
+          estado.doses[hoje][chave] = horaRegistro;
+          enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome, horarioPrevisto: hora, horarioRegistrado: horaRegistro });
+        }
+        salvar(); desenharDiario();
+      });
+      caixa.appendChild(btn);
+    });
+  });
+  if (estado.medicacoes.length === 0) {
+    caixa.innerHTML = '<p class="vazio">Nenhuma medicação cadastrada. Acrescente em “Minhas medicações”.</p>';
+  }
+  desenharMedicacoes();
+  const ul = document.getElementById("lista-sintomas");
+  ul.innerHTML = "";
+  estado.sintomas.slice(-10).reverse().forEach(function (s) {
+    const li = document.createElement("li");
+    li.textContent = dataBR(s.data) + " " + s.hora + " — " + s.texto;
+    ul.appendChild(li);
+  });
+  if (estado.sintomas.length === 0) {
+    ul.innerHTML = '<li class="vazio">Nenhuma anotação ainda.</li>';
+  }
+}
+(document.getElementById("form-sintoma") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const campo = document.getElementById("novo-sintoma");
+  const texto = campo.value.trim();
+  if (!texto) return;
+  const agora = new Date();
+  const anotacao = {
+    id: novoId(), data: hojeISO(),
+    hora: String(agora.getHours()).padStart(2, "0") + ":" + String(agora.getMinutes()).padStart(2, "0"),
+    texto: texto
+  };
+  estado.sintomas.push(anotacao);
+  campo.value = ""; salvar(); desenharDiario();
+  enfileirar({ tipo: "sintoma", data: anotacao.data, hora: anotacao.hora, texto: texto });
+});
+
+/* ---------- Finanças (planilha nova: RESUMO/EXTRATO/CARTÃO/CONTAS A PAGAR) ---------- */
+function bancosAtuais() { return BANCOS.slice(); }
+function nomeBanco(banco) { return normalizarBanco(banco) || banco; }
+function normalizarBanco(banco) {
+  const b = String(banco || "").trim().toUpperCase();
+  if (b === "ITAÚ" || b === "ITAU") return "Itaú";
+  if (b === "INTER") return "Inter";
+  if (b === "SANTANDER") return "Santander";
+  if (b === "JOTA") return "Jota";
+  return null;
+}
+function valorPlanilha(texto) {
+  if (typeof texto === "number") return texto;
+  if (!texto) return 0;
+  const limpo = String(texto).replace(/[R$\s.]/g, "").replace(",", ".");
+  const v = parseFloat(limpo);
+  return isNaN(v) ? 0 : v;
+}
+function escHtml(t) {
+  return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
+}
+function pendentesFila(tipos) {
+  return (estado.fila || []).filter(function (i) { return tipos.indexOf(i.tipo) >= 0; });
+}
+function cartaoComPendentes() {
+  // Confirmado = planilha. Com pendentes = confirmado + fila, ainda não confirmado.
+  const c = estado.cartaoNovo || {};
+  const conf = { limiteTotal: c.limiteTotal || 0, limiteDisponivel: c.limiteDisponivel || 0,
+    divida: c.divida || 0, fatura: c.fatura || 0 };
+  const fila = pendentesFila(["cartao"]);
+  const delta = fila.reduce(function (a, i) { return a + (i.valor || 0); }, 0);
+  return { confirmado: conf, nPendentes: fila.length, delta: delta,
+    comPendentes: { limiteTotal: conf.limiteTotal,
+      limiteDisponivel: conf.limiteDisponivel - delta,
+      divida: conf.divida + delta, fatura: conf.fatura + delta } };
+}
+function contasPendentesComFila() {
+  const conf = (estado.contasPagar || []).filter(function (c) { return c.status === "Pendente"; });
+  const totalConf = conf.reduce(function (a, c) { return a + Math.abs(c.valor || 0); }, 0);
+  const novas = pendentesFila(["conta-pagar-nova"]);
+  const baixas = pendentesFila(["conta-pagar-baixa"]);
+  const totalCom = totalConf
+    + novas.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0)
+    - baixas.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0);
+  return { confirmado: totalConf, nConfirmadas: conf.length,
+    comPendentes: totalCom, nPendentes: novas.length + baixas.length,
+    nComPendentes: conf.length + novas.length - baixas.length };
+}
+function saldosComPendentes() {
+  // Saldo da planilha + só o que ainda está na fila (não conta duas vezes).
+  const s = {};
+  BANCOS.forEach(function (b) { s[b] = (estado.saldosBancos && estado.saldosBancos[b]) || 0; });
+  (estado.fila || []).forEach(function (item) {
+    if (item.tipo === "financa") {
+      const b = normalizarBanco(item.banco);
+      if (b) s[b] += item.valor;
+    } else if (item.tipo === "transferencia") {
+      const o = normalizarBanco(item.origem), d = normalizarBanco(item.destino);
+      if (o) s[o] -= Math.abs(item.valor);
+      if (d) s[d] += Math.abs(item.valor);
+    } else if (item.tipo === "conta-pagar-baixa") {
+      const b = normalizarBanco(item.banco);
+      if (b) s[b] -= Math.abs(item.valor);
+    }
+  });
+  return s;
+}
+function linhaExtratoHtml(l, guia) {
+  const mover = guia === "EXTRATO"
+    ? '<option value="mover-cartao">Mover p/ cartão de crédito</option>' +
+      BANCOS.filter(function (b) { return b !== l.banco; }).map(function (b) {
+        return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("")
+    : BANCOS.map(function (b) {
+        return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("");
+  return "<li>" + escHtml(l.data || "") + " · " + escHtml(l.historico || "") +
+    (l.rotulo ? " · " + escHtml(l.rotulo) : "") +
+    " · <strong>" + reais(l.valor) + "</strong> " +
+    '<select data-acao="' + guia + '" data-banco="' + escHtml(l.banco || "") +
+    '" data-hist="' + encodeURIComponent(l.historico || "") + '" data-valor="' + l.valor +
+    '" data-data="' + escHtml(l.data || "") + '" data-obs="' + encodeURIComponent(l.obs || "") +
+    '"><option value="">Ação ▾</option><option value="excluir">Excluir</option>' +
+    '<option value="editar">Editar</option>' + mover + "</select></li>";
+}
+function desenharFinancas() {
+  const el = document.getElementById("fin-saldo"); if (!el) return;
+  const saldos = saldosComPendentes();
+  const total = BANCOS.reduce(function (a, b) { return a + saldos[b]; }, 0);
+  const totalConf = BANCOS.reduce(function (a, b) {
+    return a + ((estado.saldosBancos && estado.saldosBancos[b]) || 0); }, 0);
+  el.textContent = reais(totalConf);
+  el.style.color = totalConf < 0 ? "#b91c1c" : "#0c756c";
+  const elPend = document.getElementById("fin-saldo-pendente");
+  if (elPend) elPend.textContent = total !== totalConf
+    ? "Com lançamentos aguardando envio, ainda não confirmado: " + reais(total)
+    : "";
+  const caixa = document.getElementById("fin-saldos-bancos");
+  if (caixa) caixa.innerHTML = BANCOS.map(function (b) {
+    const conf = (estado.saldosBancos && estado.saldosBancos[b]) || 0;
+    return '<div style="background:#f1f8f6;padding:12px;border-radius:10px">' +
+      '<span style="display:block;color:#596d70;font-size:13px">🏦 ' + b + " (confirmado)</span>" +
+      '<strong style="font-size:19px;color:' + (conf < 0 ? "#b91c1c" : "#2e1a6b") + '">' + reais(conf) + "</strong>" +
+      (saldos[b] !== conf
+        ? '<span style="display:block;color:#92400e;font-size:13px">⏳ aguardando envio, ainda não confirmado: ' + reais(saldos[b]) + "</span>"
+        : "") + "</div>";
+  }).join("");
+  const cartInfo = cartaoComPendentes();
+  const cart = cartInfo.confirmado;
+  const set = function (id, v) { const e = document.getElementById(id); if (e) e.textContent = reais(v || 0); };
+  const setPend = function (id, v, mostrar) {
+    const e = document.getElementById(id);
+    if (e) e.textContent = mostrar
+      ? "⏳ aguardando envio, ainda não confirmado: " + reais(v) : "";
+  };
+  set("fin-cartao-limite", cart.limiteDisponivel);
+  set("fin-fatura", cart.fatura);
+  set("fin-cartao-divida", cart.divida);
+  setPend("fin-cartao-limite-pendente", cartInfo.comPendentes.limiteDisponivel, cartInfo.nPendentes > 0);
+  setPend("fin-fatura-pendente", cartInfo.comPendentes.fatura, cartInfo.nPendentes > 0);
+  setPend("fin-cartao-divida-pendente", cartInfo.comPendentes.divida, cartInfo.nPendentes > 0);
+  const pendentes = (estado.contasPagar || []).filter(function (c) { return c.status === "Pendente"; });
+  const contasInfo = contasPendentesComFila();
+  const cp = document.getElementById("fin-contas-pendentes");
+  if (cp) cp.textContent = reais(contasInfo.confirmado) +
+    (contasInfo.nConfirmadas ? " (" + contasInfo.nConfirmadas + ")" : "");
+  setPend("fin-contas-pendentes-pendente", contasInfo.comPendentes, contasInfo.nPendentes > 0);
+  const cpPend = document.getElementById("fin-contas-pendentes-pendente");
+  if (cpPend && contasInfo.nPendentes > 0) cpPend.textContent +=
+    " (" + Math.max(contasInfo.nComPendentes, 0) + ")";
+  // Alertas configuráveis: % do limite do cartão e saldo baixo por banco.
+  const alertas = [];
+  const cfg = estado.alertasFin || { creditoPct: 80, saldoBaixo: 50 };
+  if (cart.limiteTotal > 0 && cart.divida >= cart.limiteTotal * cfg.creditoPct / 100) {
+    alertas.push("💳 Cartão usando " + Math.round(cart.divida / cart.limiteTotal * 100) +
+      "% do limite (alerta em " + cfg.creditoPct + "%).");
+  }
+  BANCOS.forEach(function (b) {
+    if (saldos[b] < 0) alertas.push("🏦 " + b + ": saldo negativo de " + reais(saldos[b]) + ".");
+    else if (saldos[b] <= cfg.saldoBaixo) alertas.push("🏦 " + b + ": saldo baixo, " + reais(saldos[b]) + ".");
+  });
+  const caixaAlertas = document.getElementById("fin-alertas");
+  if (caixaAlertas) caixaAlertas.innerHTML = alertas.length
+    ? '<div style="background:#fef3c7;border:2px solid #b45309;padding:12px;border-radius:10px;margin-top:8px;font-size:17px">' +
+      alertas.map(function (a) { return "<div>⚠ " + escHtml(a) + "</div>"; }).join("") + "</div>"
+    : "";
+  const avisoPend = document.getElementById("fin-aviso-pendente");
+  if (avisoPend) {
+    const nPend = (estado.fila || []).filter(function (i) {
+      return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa"].indexOf(i.tipo) >= 0;
+    }).length;
+    avisoPend.textContent = nPend
+      ? "⚠ Valores grandes são os confirmados da planilha. Linhas com ⏳ incluem " + nPend +
+        " lançamento(s) aguardando envio, ainda não confirmados."
+      : "Valores confirmados da planilha, sem lançamento aguardando envio.";
+  }
+  const us = document.getElementById("fin-ultima-sync");
+  if (us) us.textContent = estado.ultimaSync
+    ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
+    : "Ainda não sincronizou neste aparelho.";
+  const ac = document.getElementById("alerta-credito");
+  if (ac && document.activeElement !== ac) ac.value = cfg.creditoPct;
+  const as = document.getElementById("alerta-saldo");
+  if (as && document.activeElement !== as) as.value = cfg.saldoBaixo;
+  // ⏳ Esperando internet, logo acima do Novo lançamento.
+  const pend = document.getElementById("fin-pendentes");
+  if (pend) {
+    const pf = (estado.fila || []).filter(function (i) {
+      return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa",
+              "excluir-transacao", "editar-transacao", "mover-transacao"].indexOf(i.tipo) >= 0;
+    });
+    pend.innerHTML = pf.length
+      ? '<h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">⏳ Esperando internet (' + pf.length + ')</h3><ul class="lista">' +
+        pf.map(function (i) {
+          const onde = i.tipo === "cartao" ? "💳 cartão"
+            : i.tipo === "transferencia" ? "🏦 " + i.origem + " → " + i.destino
+            : "🏦 " + (normalizarBanco(i.banco) || i.banco || "");
+          let linha = "<li>" + escHtml(i.historico || i.descricao || i.tipo) + " · <strong>" +
+            reais(Math.abs(i.valor || 0)) + "</strong> · " + escHtml(onde);
+          if (i.conflito) {
+            const d = i.conflito.detalhe || {};
+            linha += '<div style="background:#fef2f2;border:2px solid #b91c1c;padding:12px;border-radius:10px;margin-top:8px;font-size:17px">' +
+              "<strong>⚠ Conflito — preciso da sua decisão.</strong><br>" +
+              escHtml(i.conflito.mensagem || "") +
+              (d.planilha ? "<br><strong>Na planilha:</strong> " + escHtml(d.planilha) : "") +
+              (d.tentativa ? "<br><strong>O que você tentou:</strong> " + escHtml(d.tentativa) : "") +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+              '<button data-conflito-manter="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Manter a planilha</button>' +
+              '<button data-conflito-aplicar="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Aplicar o meu</button>' +
+              "</div></div>";
+          } else if (i.ultimoErro) {
+            linha += '<div style="color:#92400e;font-size:15px">Último erro: ' + escHtml(i.ultimoErro) + "</div>";
+          }
+          return linha + "</li>";
+        }).join("") + "</ul>"
+      : "";
+  }
+  // Dez mais recentes de cada banco + cartão, com filtro.
+  const f = window.__filtroExtrato || "tudo";
+  const mostra = function (l, banco) {
+    if (f === "tudo") return true;
+    if (f === "entrada" || f === "saida") return l.tipo === f;
+    if (f === "cartao") return banco === "cartao";
+    return banco === f;
+  };
+  const extratos = document.getElementById("fin-extratos-bancos");
+  if (extratos) extratos.innerHTML = BANCOS.map(function (b) {
+    const lista = ((estado.extratoBancos || {})[b] || []).filter(function (l) { return mostra(l, b); });
+    if (f !== "tudo" && f !== "entrada" && f !== "saida" && f !== b) return "";
+    return '<h3 id="fin-extrato-' + b + '" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Extrato ' + b + "</h3>" +
+      '<ul class="lista">' + (lista.length
+        ? lista.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
+        : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>') + "</ul>";
+  }).join("");
+  const ek = document.getElementById("fin-extrato-cartao");
+  if (ek) {
+    const lista = (estado.ultimosCartao || []).filter(function (l) { return mostra(l, "cartao"); });
+    ek.innerHTML = lista.length
+      ? lista.map(function (l) { return linhaExtratoHtml(l, "CARTÃO"); }).join("")
+      : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
+    const titulo = document.getElementById("fin-titulo-cartao");
+    if (titulo) titulo.style.display = (f === "tudo" || f === "entrada" || f === "saida" || f === "cartao") ? "" : "none";
+    ek.style.display = titulo && titulo.style.display === "none" ? "none" : "";
+  }
+  const cl = document.getElementById("fin-contas-lista");
+  if (cl) cl.innerHTML = pendentes.length
+    ? pendentes.map(function (c) {
+        return "<li>" + escHtml(c.vencimento || "") + " · " + escHtml(c.descricao || "") +
+          " · <strong>" + reais(Math.abs(c.valor || 0)) + "</strong> · 🏦 " + escHtml(c.banco || "") +
+          ' <button data-pagar-conta="' + encodeURIComponent(c.descricao || "") +
+          '" data-banco="' + escHtml(c.banco || "") + '" data-valor="' + Math.abs(c.valor || 0) +
+          '" data-vencimento="' + escHtml(c.vencimento || "") + '" data-obs="' + encodeURIComponent(c.obs || "") +
+          '" style="padding:10px 14px;font-size:16px;border-radius:10px">Pagar</button></li>';
+      }).join("")
+    : '<li class="vazio">Nenhuma conta pendente.</li>';
+}
+document.addEventListener("change", function (ev) {
+  const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
+  const historico = decodeURIComponent(s.dataset.hist), valor = parseFloat(s.dataset.valor);
+  const guia = s.dataset.acao, banco = s.dataset.banco || "";
+  const base = { guia: guia, banco: banco, historico: historico, valor: valor,
+    dataOriginal: s.dataset.data || "", obsOriginal: decodeURIComponent(s.dataset.obs || "") };
+  if (s.value === "excluir") {
+    if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) { s.value = ""; return; }
+    enfileirar(Object.assign({ tipo: "excluir-transacao" }, base));
+  } else if (s.value === "editar") {
+    const novoHist = prompt("Descrição:", historico); if (novoHist === null) { s.value = ""; return; }
+    const novoValor = parseFloat((prompt("Valor (R$):", Math.abs(valor).toFixed(2).replace(".", ",")) || "").replace(",", "."));
+    if (!novoValor || novoValor <= 0) { s.value = ""; return; }
+    // Um item só: acha a linha, apaga e relança — sem duplicar se algo falhar.
+    enfileirar(Object.assign({ tipo: "editar-transacao", novoHistorico: novoHist,
+      novoValor: valor < 0 ? -novoValor : novoValor, data: hojeISO() }, base));
+  } else if (s.value === "mover-cartao" || s.value.indexOf("mover-banco:") === 0) {
+    const destino = s.value === "mover-cartao" ? "cartao" : s.value.slice("mover-banco:".length);
+    if (!confirm("Mover " + historico + " (" + reais(valor) + ") para " +
+        (destino === "cartao" ? "o cartão de crédito" : destino) + "?")) { s.value = ""; return; }
+    enfileirar(Object.assign({ tipo: "mover-transacao", destino: destino, data: hojeISO() }, base));
+  }
+  s.value = "";
+});
+document.addEventListener("click", function (ev) {
+  const fb = ev.target.closest("[data-filtro]");
+  if (fb) {
+    window.__filtroExtrato = fb.dataset.filtro; desenharFinancas();
+    const alvo = fb.dataset.filtro === "cartao" ? "fin-titulo-cartao"
+      : BANCOS.indexOf(fb.dataset.filtro) >= 0 ? "fin-extrato-" + fb.dataset.filtro : "fin-extratos-bancos";
+    const el = document.getElementById(alvo); if (el) el.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  const bManter = ev.target.closest("[data-conflito-manter]");
+  if (bManter) {
+    const item = (estado.fila || []).find(function (i) { return i.id === bManter.dataset.conflitoManter; });
+    if (!item) return;
+    if (!confirm("Manter o que está na planilha e descartar este pedido pendente?")) return;
+    estado.fila = estado.fila.filter(function (i) { return i.id !== item.id; });
+    salvar(); desenharFila(); desenharFinancas();
+    return;
+  }
+  const bAplicar = ev.target.closest("[data-conflito-aplicar]");
+  if (bAplicar) {
+    const item = (estado.fila || []).find(function (i) { return i.id === bAplicar.dataset.conflitoAplicar; });
+    if (!item) return;
+    if (!confirm("Aplicar o seu pedido por cima do que está na planilha?")) return;
+    item.forcar = true; delete item.conflito;
+    salvar(); desenharFila(); desenharFinancas();
+    sincronizarSePuder();
+    return;
+  }
+  const bp = ev.target.closest("[data-pagar-conta]");
+  if (bp) {
+    const descricao = decodeURIComponent(bp.dataset.pagarConta);
+    const valor = parseFloat(bp.dataset.valor), banco = bp.dataset.banco;
+    if (!confirm("Pagar " + descricao + " (" + reais(valor) + ") pelo " + banco + "?")) return;
+    enfileirar({ tipo: "conta-pagar-baixa", descricao: descricao, banco: banco, valor: valor, data: hojeISO(),
+      vencimento: bp.dataset.vencimento || "", obsOriginal: decodeURIComponent(bp.dataset.obs || "") });
+  }
+});
+(document.getElementById("lanc-tipo") || document.createElement("form")).addEventListener("change", function (ev) {
+  const campo = document.getElementById("campo-destino");
+  if (campo) campo.hidden = ev.target.value !== "transferencia";
+});
+(document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const tipo = document.getElementById("lanc-tipo").value;
+  const onde = (document.getElementById("lanc-onde") || {}).value || "Itaú";
+  const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
+  const historico = (document.getElementById("lanc-historico").value.trim() || "(sem descrição)") +
+    " (" + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + ")";
+  if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
+  const hoje = hojeISO();
+  if (tipo === "transferencia") {
+    const destino = (document.getElementById("lanc-destino") || {}).value || "";
+    if (onde === "cartao") { alert("Transferência é entre bancos. Escolha o banco de origem em “Onde lançar”."); return; }
+    if (!destino || destino === onde) { alert("Escolha um banco de destino diferente da origem."); return; }
+    enfileirar({ tipo: "transferencia", data: hoje, origem: onde, destino: destino, historico: historico, valor: valor });
+  } else if (onde === "cartao") {
+    // Cartão: saída = compra (+ na dívida), entrada = pagamento/estorno (−).
+    enfileirar({ tipo: "cartao", data: hoje, historico: historico, valor: tipo === "saida" ? valor : -valor });
+  } else {
+    estado.lancamentos.push({ id: novoId(), data: hoje, banco: onde, historico: historico,
+      valor: tipo === "entrada" ? valor : -valor });
+    enfileirar({ tipo: "financa", data: hoje, banco: onde, historico: historico,
+      valor: tipo === "entrada" ? valor : -valor });
+  }
+  document.getElementById("lanc-valor").value = "";
+  document.getElementById("lanc-historico").value = "";
+  salvar(); desenharFinancas();
+  const aviso = document.getElementById("aviso-grande");
+  if (aviso) { aviso.hidden = false; aviso.classList.add("mostrar");
+    setTimeout(function () { aviso.hidden = true; aviso.classList.remove("mostrar"); }, 1800); }
+});
+(document.getElementById("form-conta-pagar") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const vencimento = document.getElementById("conta-vencimento").value;
+  const banco = document.getElementById("conta-banco").value;
+  const descricao = document.getElementById("conta-descricao").value.trim();
+  const valor = parseFloat(document.getElementById("conta-valor").value.replace(",", "."));
+  if (!descricao) { alert("Escreva a descrição da conta."); return; }
+  if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return; }
+  enfileirar({ tipo: "conta-pagar-nova", data: vencimento || hojeISO(), banco: banco,
+    descricao: descricao, historico: descricao, valor: valor });
+  document.getElementById("conta-descricao").value = "";
+  document.getElementById("conta-valor").value = "";
+  salvar(); desenharFinancas();
+});
+(document.getElementById("form-alertas") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const pct = parseFloat(document.getElementById("alerta-credito").value.replace(",", "."));
+  const saldo = parseFloat(document.getElementById("alerta-saldo").value.replace(",", "."));
+  if (isNaN(pct) || pct < 1 || pct > 100) { alert("Alerta do cartão: escreva um número de 1 a 100."); return; }
+  if (isNaN(saldo) || saldo < 0) { alert("Alerta de saldo: escreva um valor de zero para cima."); return; }
+  estado.alertasFin = { creditoPct: pct, saldoBaixo: saldo };
+  enfileirar({ tipo: "alerta-config", creditoPct: pct, saldoBaixo: saldo });
+  salvar(); desenharFinancas();
+  alert("Alertas guardados. Vão para a planilha na próxima sincronização.");
+});
+
+/* ---------- backup exportar / importar ---------- */
+(document.getElementById("btn-exportar") || document.createElement("form")).addEventListener("click", function () {
+  const conteudo = JSON.stringify({ app: "meu-dia-julio", exportadoEm: new Date().toISOString(), estado: estado }, null, 2);
+  const blob = new Blob([conteudo], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "backup-meu-dia-" + hojeISO() + ".json";
+  a.click();
+  URL.revokeObjectURL(a.href);
+});
+(document.getElementById("input-importar") || document.createElement("form")).addEventListener("change", function (ev) {
+  const arquivo = ev.target.files[0];
+  if (!arquivo) return;
+  arquivo.text().then(function (texto) {
+    try {
+      const dados = JSON.parse(texto);
+      const novo = dados.estado || dados;
+      if (!novo || !Array.isArray(novo.tarefas)) throw new Error("formato");
+      if (!confirm("Importar este backup? Ele substitui os dados que estão neste aparelho.")) return;
+      estado = Object.assign(estadoInicial(), novo);
+      migrarEstado();
+      salvar(); desenharTudo();
+      alert("Backup importado.");
+    } catch (e) {
+      alert("Não consegui ler esse arquivo. Confira se é o backup do app.");
+    }
+  });
+});
+
+/* ---------- configuração do Google ---------- */
+document.getElementById("config-client-id").value = estado.config.clientId || "";
+(document.getElementById("form-config") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  estado.config.clientId = document.getElementById("config-client-id").value.trim();
+  salvar();
+  alert(estado.config.clientId ? "Client ID salvo neste aparelho." : "Client ID apagado. O app segue offline.");
+});
+
+/* ---------- sincronização com o Google ----------
+   Só roda com internet, Client ID configurado e o seu toque no botão.
+   Você entra com a sua conta do Google e autoriza; nenhum dado passa
+   por Muse ou por outra IA. As planilhas são as principais:
+   Postagens e Trilha são só leitura aqui; Diário e Finanças recebem
+   os lançamentos da fila por acréscimo (append), sem apagar nada. */
+let tokenGoogle = null; let tokenExpira = 0;
+
+function pedirToken() {
+  if (tokenGoogle && Date.now() < tokenExpira) return Promise.resolve(tokenGoogle);
+  return new Promise(function (resolve, reject) {
+    if (!window.google || !google.accounts || !google.accounts.oauth2) {
+      reject(new Error("A página do Google ainda não carregou. Confira a internet e tente de novo."));
+      return;
+    }
+    const cliente = google.accounts.oauth2.initTokenClient({
+      client_id: estado.config.clientId,
+      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file",
+      callback: function (resposta) {
+        if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; tokenExpira = Date.now() + ((resposta.expires_in || 3600) - 120) * 1000; resolve(tokenGoogle); }
+        else reject(new Error("O Google não autorizou. Tente de novo."));
+      }
+    });
+    cliente.requestAccessToken({ prompt: "", hint: "cmaia.julio@gmail.com" });
+  });
+}
+async function chamarGoogle(url, opcoes) {
+  opcoes = opcoes || {};
+  opcoes.headers = Object.assign({}, opcoes.headers, { Authorization: "Bearer " + tokenGoogle });
+  let resposta = await fetch(url, opcoes);
+  if (resposta.status === 401) { tokenGoogle = null; tokenExpira = 0; await pedirToken();
+    opcoes.headers.Authorization = "Bearer " + tokenGoogle; resposta = await fetch(url, opcoes); }
+  if (!resposta.ok) { let det = ""; try { det = (await resposta.json()).error.message; } catch (e) {}
+    throw new Error("Google respondeu " + resposta.status + (det ? ": " + det : "")); }
+  return resposta.json();
+}
+function lerPlanilha(id, faixa) {
+  return chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa));
+}
+function gravarCelula(id, faixa, valor) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + "?valueInputOption=USER_ENTERED",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [[valor]] }) }
+  );
+}
+function gravarLinha(id, faixa, valores) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + "?valueInputOption=USER_ENTERED",
+    { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [valores] }) }
+  );
+}
+function acrescentarLinha(id, faixa, valores) {
+  return chamarGoogle(
+    "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + ":append?valueInputOption=USER_ENTERED",
+    { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [valores] }) }
+  );
+}
+
+let listaTarefasId = null;
+async function pegarListaTarefas() {
+  if (listaTarefasId) return listaTarefasId;
+  const listas = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/users/@me/lists");
+  const minha = (listas.items || []).find(l => l.title === "Minhas tarefas");
+  if (!minha) throw new Error("Lista “Minhas tarefas” não encontrada no Google Tarefas.");
+  listaTarefasId = minha.id;
+  return listaTarefasId;
+}
+function criarTarefaGoogle(listaId, corpo, paiGoogleId) {
+  const url = "https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks" +
+    (paiGoogleId ? "?parent=" + encodeURIComponent(paiGoogleId) : "");
+  return chamarGoogle(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+}
+
+function centavos(v) { return Math.round(Number(v || 0) * 100); }
+// Linhas da planilha nova. EXTRATO: dados da linha 6. CARTÃO: movimentos
+// da linha 14 (fórmulas F14:F1013). CONTAS A PAGAR: dados da linha 6.
+// Identificador único por operação gravado na coluna Observações
+// (EXTRATO G, CARTÃO C, CONTAS A PAGAR F) como [app:<opId>[-perna]].
+// Antes de gravar qualquer perna, relê a guia e procura o identificador:
+// se já existe, não grava de novo. Nova tentativa nunca duplica.
+function garantirOpId(item) {
+  if (!item.opId) { item.opId = item.id || novoId(); salvar(); }
+  return item.opId;
+}
+function marcadorOp(item, perna) {
+  return "[app:" + garantirOpId(item) + (perna ? "-" + perna : "") + "]";
+}
+function obsComMarcador(obs, marcador) {
+  const atual = String(obs || "").trim();
+  if (atual.indexOf(marcador) >= 0) return atual;
+  return atual ? atual + " " + marcador : marcador;
+}
+function indicesComMarcador(linhas, inicio, colObs, marcador) {
+  const achados = [];
+  (linhas || []).forEach(function (l, i) {
+    if (i >= inicio && String((l || [])[colObs] || "").indexOf(marcador) >= 0) achados.push(i);
+  });
+  return achados;
+}
+function conflito(msg, detalhe) {
+  const e = new Error("Conflito — nada foi alterado: " + msg +
+    " O item ficou pendente; confira na planilha e decida.");
+  e.conflito = true;
+  e.detalhe = detalhe || null; // { planilha: "...", tentativa: "..." }
+  return e;
+}
+function descreverLinha(l, cartao) {
+  l = l || [];
+  if (!l.some(function (c) { return String(c || "").trim(); })) return "(linha vazia)";
+  return cartao
+    ? (l[0] || "") + " · " + (l[1] || "") + " · " + (l[3] || "") + " · " + reais(Math.abs(valorPlanilha(l[5])))
+    : (l[0] || "") + " · " + (l[1] || "") + " · " + (l[2] || "") + " · " + (l[3] || "") + " · " + reais(Math.abs(valorPlanilha(l[5])));
+}
+function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// Dois aparelhos podem ler "não existe" ao mesmo tempo e os dois gravarem.
+// Quem grava relê a guia inteira: se o mesmo identificador aparece em mais
+// de uma linha, ficam só a primeira e as cópias são limpas. Limpar cópia já
+// limpa pelo outro aparelho não faz mal (a linha já está vazia).
+async function limparDuplicados(guia, inicio, colObs, marcador, nColunas) {
+  const r = await lerPlanilha(FONTES.financas, guia + (nColunas === 6 ? "!A:F" : "!A:G"));
+  const achados = indicesComMarcador(r.values || [], inicio, colObs, marcador);
+  for (const indice of achados.slice(1)) {
+    await gravarLinha(FONTES.financas,
+      guia + "!A" + (indice + 1) + (nColunas === 6 ? ":F" : ":G") + (indice + 1),
+      nColunas === 6 ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
+  }
+  return achados;
+}
+// Acrescenta pelo servidor (append): dois aparelhos ao mesmo tempo não
+// calculam a mesma linha. Confere o updatedRange e relê a linha gravada.
+async function acrescentarConferindo(faixaTabela, valores, marcador, colObs, inicio) {
+  const r = await acrescentarLinha(FONTES.financas, faixaTabela, valores);
+  const faixa = r && r.updates && r.updates.updatedRange;
+  const guia = faixaTabela.split("!")[0];
+  const nColunas = valores.length;
+  // Relê a guia inteira e confere o identificador: se outro aparelho gravou
+  // o mesmo lançamento ao mesmo tempo, sobra uma linha só (a primeira).
+  const achados = await limparDuplicados(guia, inicio || 0, colObs, marcador, nColunas);
+  if (!achados.length) {
+    throw new Error("A linha gravada não conferiu (" + (faixa || faixaTabela) +
+      "); o item ficou pendente para nova tentativa segura.");
+  }
+  return achados[0] + 1;
+}
+function linhaExtrato(item, banco, valorAssinado, marcador) {
+  return [dataBR(item.data), banco, item.historico || "",
+    valorAssinado >= 0 ? "Entrada" : "Saída", "Realizado", Math.abs(valorAssinado), marcador || ""];
+}
+function linhaCartao(item, valorAssinado, marcador) {
+  // valorAssinado > 0 = compra (aumenta a dívida); < 0 = pagamento/estorno.
+  return [dataBR(item.data), item.historico || "", marcador || "",
+    valorAssinado >= 0 ? "Compra" : "Pagamento", "Realizado", Math.abs(valorAssinado)];
+}
+async function gravarExtrato(item, banco, valorAssinado, perna, marcadorPronto) {
+  const marcador = marcadorPronto || marcadorOp(item, perna);
+  const antes = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
+  if (indicesComMarcador(antes.values || [], 5, 6, marcador).length) {
+    await limparDuplicados("EXTRATO", 5, 6, marcador, 7); return; // já entrou
+  }
+  await acrescentarConferindo("EXTRATO!A5:G", linhaExtrato(item, banco, valorAssinado, marcador), marcador, 6, 5);
+}
+async function gravarCartao(item, valorAssinado, perna) {
+  const marcador = marcadorOp(item, perna);
+  const antes = await lerPlanilha(FONTES.financas, "CARTÃO!A:F");
+  if (indicesComMarcador(antes.values || [], 12, 2, marcador).length) {
+    await limparDuplicados("CARTÃO", 12, 2, marcador, 6); return;
+  }
+  await acrescentarConferindo("CARTÃO!A12:F", linhaCartao(item, valorAssinado, marcador), marcador, 2, 12);
+}
+async function enviarLancamentoFinanceiro(item) {
+  garantirOpId(item);
+  if (item.tipo === "cartao") { await gravarCartao(item, item.valor); return; }
+  if (item.tipo === "transferencia") {
+    // Duas pernas do MESMO item da fila (opId-saida / opId-entrada):
+    // falhar no meio e tentar de novo completa só a perna que falta.
+    const rotulo = "Transferência " + item.origem + " → " + item.destino + " — " + item.historico;
+    const perna = Object.assign({}, item, { historico: rotulo });
+    await gravarExtrato(perna, normalizarBanco(item.origem), -Math.abs(item.valor), "saida");
+    await gravarExtrato(perna, normalizarBanco(item.destino), Math.abs(item.valor), "entrada");
+    return;
+  }
+  const banco = normalizarBanco(item.banco) || "Itaú";
+  await gravarExtrato(item, banco, item.valor);
+}
+// Localiza a linha de um lançamento: primeiro pelo identificador nas
+// Observações; sem identificador (linha antiga), só aceita se houver
+// UMA candidata exata (data + histórico + valor + banco). Mais de uma
+// ou nenhuma com divergência = conflito, nada é alterado.
+function localizarTransacao(linhas, item) {
+  const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
+  const inicio = cartao ? 12 : 5;
+  const colObs = cartao ? 2 : 6;
+  const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  for (const marcador of marcadores) {
+    const achados = indicesComMarcador(linhas, inicio, colObs, marcador);
+    if (achados.length === 1) return { indice: achados[0], marcador: marcador };
+    if (achados.length > 1) throw conflito("o identificador " + marcador + " aparece em mais de uma linha.");
+  }
+  const candidatas = [];
+  (linhas || []).forEach(function (l, i) {
+    if (i < inicio) return;
+    l = l || [];
+    const hist = cartao ? l[1] : l[2];
+    if (String(hist || "").trim() !== String(item.historico || "").trim()) return;
+    const v = cartao
+      ? Math.abs(valorPlanilha(l[5])) * (String(l[3] || "").trim() === "Pagamento" ? -1 : 1)
+      : Math.abs(valorPlanilha(l[5])) * (String(l[3] || "").trim() === "Saída" ? -1 : 1);
+    if (centavos(v) !== centavos(item.valor)) return;
+    if (!cartao && item.banco && normalizarBanco(l[1]) !== normalizarBanco(item.banco)) return;
+    if (item.dataOriginal && String(l[0] || "").trim() !== String(item.dataOriginal).trim()) return;
+    candidatas.push(i);
+  });
+  if (candidatas.length === 1) return { indice: candidatas[0], marcador: null };
+  if (candidatas.length > 1) {
+    throw conflito("há " + candidatas.length + " lançamentos iguais a “" + item.historico +
+      "” e nenhum tem identificador; não dá para saber qual é o certo.");
+  }
+  return { indice: -1, marcador: null };
+}
+function conferirLinhaAtual(linha, item, cartao) {
+  // A planilha manda: se a linha mudou lá depois do pedido, para e avisa.
+  const l = linha || [];
+  const hist = cartao ? l[1] : l[2];
+  const v = cartao
+    ? Math.abs(valorPlanilha(l[5])) * (String(l[3] || "").trim() === "Pagamento" ? -1 : 1)
+    : Math.abs(valorPlanilha(l[5])) * (String(l[3] || "").trim() === "Saída" ? -1 : 1);
+  if (String(hist || "").trim() !== String(item.historico || "").trim() ||
+      centavos(v) !== centavos(item.valor) ||
+      (!cartao && item.banco && normalizarBanco(l[1]) !== normalizarBanco(item.banco))) {
+    throw conflito("“" + item.historico + "” mudou na planilha depois do seu pedido.", {
+      planilha: descreverLinha(l, cartao),
+      tentativa: (item.tipo === "editar-transacao"
+        ? "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+        : item.tipo === "mover-transacao"
+          ? "mover “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)) +
+            " para " + (item.destino === "cartao" ? "o cartão" : item.destino)
+          : "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)))
+    });
+  }
+}
+// --- Proteção entre a leitura e a gravação (v.114) ---
+// A API do Sheets não tem escrita condicional: ler, conferir e gravar pela
+// linha deixava uma janela em que outro aparelho mudava a linha e esta
+// gravação sobrescrevia/apagava a mudança sem aviso. Agora: relê a linha
+// INTEIRA logo antes, reivindica a linha com marcador temporário nas
+// Observações, espera, relê e só grava se nada divergiu. Divergiu = conflito,
+// a planilha fica como está e o Júlio decide. Outro aparelho com o app vê a
+// reivindicação fresca e espera a próxima sincronização (sem decidir nada);
+// reivindicação velha (aparelho caiu no meio) vira conflito para decisão.
+function celulaTexto(c) { return String(c === undefined || c === null ? "" : c).trim(); }
+function linhaNormalizada(l, nColunas) {
+  const saida = [];
+  for (let i = 0; i < nColunas; i++) saida.push(celulaTexto((l || [])[i]));
+  return saida;
+}
+function linhasIguais(a, b, nColunas) {
+  const na = linhaNormalizada(a, nColunas), nb = linhaNormalizada(b, nColunas);
+  return na.every(function (c, i) { return c === nb[i]; });
+}
+function marcadorReivindicacao(item) {
+  return "[app:reivindicacao:" + garantirOpId(item) + ":" + Date.now() + "]";
+}
+function reivindicacoesNaObs(obs) {
+  return String(obs || "").match(/\[app:reivindicacao:[^\]]+\]/g) || [];
+}
+function obsSemReivindicacao(obs, soMinha, item) {
+  return reivindicacoesNaObs(obs).reduce(function (texto, marcador) {
+    if (soMinha && marcador.indexOf("[app:reivindicacao:" + garantirOpId(item) + ":") !== 0) return texto;
+    return texto.replace(marcador, "");
+  }, String(obs || "")).replace(/\s+/g, " ").trim();
+}
+async function relerLinha(guia, indice, cartao) {
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (indice + 1) + (cartao ? ":F" : ":G") + (indice + 1));
+  return ((relida.values || [])[0]) || [];
+}
+function tentativaDoItem(item) {
+  return item.tipo === "editar-transacao"
+    ? "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    : item.tipo === "mover-transacao"
+      ? "mover “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)) +
+        " para " + (item.destino === "cartao" ? "o cartão" : item.destino)
+      : "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0));
+}
+// Devolve a linha-base (sem reivindicação) pronta para a gravação final.
+async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
+  const nColunas = cartao ? 6 : 7;
+  const colObs = cartao ? 2 : 6;
+  const base = linhaNormalizada(snapshot, nColunas);
+  base[colObs] = obsSemReivindicacao(base[colObs], true, item); // minha reivindicação antiga não conta
+  const alheias = reivindicacoesNaObs(base[colObs]);
+  if (alheias.length) {
+    const quando = Number((alheias[0].match(/:(\d+)\]$/) || [])[1] || 0);
+    if (quando && Date.now() - quando < 120000) {
+      throw new Error("Outro aparelho está mexendo em “" + item.historico +
+        "” agora; o item ficou pendente para a próxima sincronização.");
+    }
+    throw conflito("ficou uma reivindicação antiga na linha de “" + item.historico + "”.", {
+      planilha: descreverLinha(base, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  // 1) Relê logo antes: mudou desde a leitura da guia = conflito, nada gravado.
+  const atual = await relerLinha(guia, indice, cartao);
+  const atualLimpa = linhaNormalizada(atual, nColunas);
+  atualLimpa[colObs] = obsSemReivindicacao(atualLimpa[colObs], true, item);
+  if (!linhasIguais(atualLimpa, base, nColunas)) {
+    throw conflito("“" + item.historico + "” mudou na planilha entre a leitura e a gravação.", {
+      planilha: descreverLinha(atual, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  // 2) Reivindica: grava a MESMA linha, só com o marcador nas Observações.
+  const reivindicacao = marcadorReivindicacao(item);
+  const comMarcador = base.slice();
+  comMarcador[colObs] = obsComMarcador(base[colObs], reivindicacao);
+  await gravarLinha(FONTES.financas,
+    guia + "!A" + (indice + 1) + (cartao ? ":F" : ":G") + (indice + 1), comMarcador);
+  // 3) Espera e relê: outro aparelho mexeu durante a reivindicação = conflito.
+  await esperar(600);
+  const depois = await relerLinha(guia, indice, cartao);
+  if (!linhasIguais(depois, comMarcador, nColunas)) {
+    // Tira só o meu marcador, se ele ainda estiver lá, sem tocar no resto.
+    const depoisLimpa = linhaNormalizada(depois, nColunas);
+    if (depoisLimpa[colObs].indexOf(reivindicacao) >= 0) {
+      depoisLimpa[colObs] = obsSemReivindicacao(depoisLimpa[colObs], true, item);
+      try {
+        await gravarLinha(FONTES.financas,
+          guia + "!A" + (indice + 1) + (cartao ? ":F" : ":G") + (indice + 1), depoisLimpa);
+      } catch (e) { /* o conflito abaixo é o que importa */ }
+    }
+    throw conflito("outro aparelho mexeu em “" + item.historico + "” ao mesmo tempo.", {
+      planilha: descreverLinha(depois, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  return base;
+}
+async function excluirTransacao(item) {
+  garantirOpId(item);
+  const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
+  const guia = cartao ? "CARTÃO" : "EXTRATO";
+  const r = await lerPlanilha(FONTES.financas, guia + (cartao ? "!A:F" : "!A:G"));
+  const loc = localizarTransacao(r.values || [], item);
+  if (loc.indice < 0) return false; // já saiu da planilha: nada a fazer
+  if (!item.forcar) {
+    conferirLinhaAtual((r.values || [])[loc.indice], item, cartao);
+    await reivindicarLinha(guia, loc.indice, cartao, (r.values || [])[loc.indice], item);
+  }
+  await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1),
+    cartao ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
+  // Confere depois: se outro aparelho regravou a linha, avisa e preserva.
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
+  const celulas = ((relida.values || [])[0]) || [];
+  if (celulas.some(function (c) { return String(c || "").trim(); })) {
+    throw conflito("a linha de “" + item.historico + "” voltou a ter conteúdo na planilha.", {
+      planilha: descreverLinha(celulas, cartao),
+      tentativa: "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0))
+    });
+  }
+  return true;
+}
+async function editarTransacao(item) {
+  garantirOpId(item);
+  const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
+  const guia = cartao ? "CARTÃO" : "EXTRATO";
+  const marcador = marcadorOp(item, "edicao");
+  const r = await lerPlanilha(FONTES.financas, guia + (cartao ? "!A:F" : "!A:G"));
+  const linhas = r.values || [];
+  // Retry depois de editar: a linha já tem o marcador da edição e os
+  // valores novos — reconhece e não faz nada de novo.
+  const jaEditada = indicesComMarcador(linhas, cartao ? 12 : 5, cartao ? 2 : 6, marcador);
+  if (jaEditada.length === 1) {
+    const l = linhas[jaEditada[0]] || [];
+    const hist = cartao ? l[1] : l[2];
+    if (String(hist || "").trim() === String(item.novoHistorico || "").trim()) return;
+    if (!item.forcar) throw conflito("a linha editada mudou na planilha depois da edição.", {
+      planilha: descreverLinha(l, cartao),
+      tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    });
+  }
+  if (jaEditada.length > 1) throw conflito("o identificador da edição aparece em mais de uma linha.");
+  const loc = localizarTransacao(linhas, item);
+  if (loc.indice < 0) throw conflito("“" + item.historico + "” não está mais na planilha.", {
+    planilha: "(o lançamento não está mais lá)",
+    tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+  });
+  let l = linhas[loc.indice] || [];
+  if (!item.forcar) {
+    conferirLinhaAtual(l, item, cartao);
+    // Relê + reivindica + reconfere: mudança de outro aparelho entre a
+    // leitura e a gravação vira conflito, sem sobrescrever nada.
+    l = await reivindicarLinha(guia, loc.indice, cartao, l, item);
+  }
+  const obsAtual = cartao ? l[2] : l[6];
+  // Edita NO LUGAR, numa escrita só, mantendo data e banco da linha.
+  const nova = cartao
+    ? [l[0] || dataBR(item.data), item.novoHistorico, obsComMarcador(obsAtual, marcador),
+       item.novoValor >= 0 ? "Compra" : "Pagamento", l[4] || "Realizado", Math.abs(item.novoValor)]
+    : [l[0] || dataBR(item.data), l[1], item.novoHistorico,
+       item.novoValor >= 0 ? "Entrada" : "Saída", l[4] || "Realizado",
+       Math.abs(item.novoValor), obsComMarcador(obsAtual, marcador)];
+  await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1), nova);
+  // Confere depois de gravar (com uma pausa curta): se outro aparelho editou
+  // ao mesmo tempo e a linha ficou diferente do que este aparelho gravou,
+  // nada é regravado por cima — vira conflito para o Júlio decidir.
+  await esperar(600);
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
+  const celulas = ((relida.values || [])[0]) || [];
+  const histRelido = cartao ? celulas[1] : celulas[2];
+  const obsRelida = cartao ? celulas[2] : celulas[6];
+  if (String(histRelido || "").trim() !== String(item.novoHistorico || "").trim() ||
+      centavos(Math.abs(valorPlanilha(celulas[5]))) !== centavos(Math.abs(item.novoValor || 0)) ||
+      String(obsRelida || "").indexOf(marcador) < 0) {
+    throw conflito("outro aparelho editou “" + item.historico + "” ao mesmo tempo.", {
+      planilha: descreverLinha(celulas, cartao),
+      tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    });
+  }
+}
+async function moverTransacao(item) {
+  garantirOpId(item);
+  const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
+  // 1) Destino primeiro, com identificador derivado: retry não duplica.
+  if (item.destino === "cartao") {
+    await gravarCartao({ opId: item.opId, data: item.data, historico: item.historico },
+      item.valor < 0 ? Math.abs(item.valor) : -Math.abs(item.valor), "destino");
+  } else {
+    const v = cartao
+      ? (item.valor > 0 ? -Math.abs(item.valor) : Math.abs(item.valor))
+      : item.valor;
+    await gravarExtrato({ opId: item.opId, data: item.data, historico: item.historico },
+      normalizarBanco(item.destino) || "Itaú", v, "destino");
+  }
+  // 2) Só depois limpa a origem (pelo identificador, com conferência).
+  // Se a origem já sumiu, o destino já está lá: nada a refazer.
+  await excluirTransacao(item);
+}
+async function enviarContaPagarNova(item) {
+  garantirOpId(item);
+  const marcador = marcadorOp(item);
+  const antes = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+  if (indicesComMarcador(antes.values || [], 5, 5, marcador).length) {
+    await limparDuplicados("CONTAS A PAGAR", 5, 5, marcador, 6); return;
+  }
+  await acrescentarConferindo("CONTAS A PAGAR!A5:F",
+    [dataBR(item.data), normalizarBanco(item.banco) || item.banco, item.descricao || "",
+     Math.abs(item.valor), "Pendente", marcador], marcador, 5, 5);
+}
+function localizarConta(linhas, item) {
+  const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  for (const marcador of marcadores) {
+    const achados = indicesComMarcador(linhas, 5, 5, marcador);
+    if (achados.length === 1) return achados[0];
+    if (achados.length > 1) throw conflito("o identificador da conta aparece em mais de uma linha.");
+  }
+  const candidatas = [];
+  (linhas || []).forEach(function (l, i) {
+    if (i < 5) return;
+    l = l || [];
+    if (String(l[2] || "").trim() !== String(item.descricao || "").trim()) return;
+    if (centavos(valorPlanilha(l[3])) !== centavos(item.valor)) return;
+    if (item.banco && normalizarBanco(l[1]) && normalizarBanco(l[1]) !== normalizarBanco(item.banco)) return;
+    if (item.vencimento && String(l[0] || "").trim() !== String(item.vencimento).trim()) return;
+    candidatas.push(i);
+  });
+  if (candidatas.length === 1) return candidatas[0];
+  if (candidatas.length > 1) {
+    throw conflito("há " + candidatas.length + " contas iguais a “" + item.descricao +
+      "” e nenhuma tem identificador; não dá para saber qual pagar.");
+  }
+  return -1;
+}
+// Identidade da CONTA (não do pedido): celular e notebook geram o mesmo
+// marcador de débito/baixa para a mesma conta, então pagar nos dois ao
+// mesmo tempo gera um débito só. Conta antiga sem marcador usa um resumo
+// de descrição+valor+vencimento+banco.
+function identidadeConta(item) {
+  const m = String(item.obsOriginal || "").match(/\[app:([^\]]+)\]/);
+  if (m) return m[1];
+  const base = [item.descricao || "", centavos(item.valor), item.vencimento || "",
+    normalizarBanco(item.banco) || item.banco || ""].join("|");
+  let h = 0;
+  for (let i = 0; i < base.length; i++) h = ((h * 31) + base.charCodeAt(i)) >>> 0;
+  return "conta-" + h.toString(36);
+}
+async function baixarContaPagar(item) {
+  garantirOpId(item);
+  const marcadorDebito = "[app:debito-da-conta:" + identidadeConta(item) + "]";
+  const marcadorDebitoAntigo = marcadorOp(item, "debito");
+  const r = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+  const linhas = r.values || [];
+  const achou = localizarConta(linhas, item);
+  if (achou < 0) throw conflito("a conta “" + item.descricao + "” não está mais na planilha.");
+  const linha = linhas[achou] || [];
+  const jaPaga = String(linha[4] || "").trim() === "Pago";
+  // O débito já existe? (retry ou baixa anterior completa)
+  const rExtrato = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
+  const debitoExiste = indicesComMarcador(rExtrato.values || [], 5, 6, marcadorDebito).length > 0 ||
+    indicesComMarcador(rExtrato.values || [], 5, 6, marcadorDebitoAntigo).length > 0;
+  const jaBaixadaAntes = String(linha[5] || "").indexOf("[app:baixa-da-conta:") >= 0;
+  if (jaPaga && !debitoExiste) {
+    // Não corrige sozinho: avisa e espera a decisão do Júlio.
+    throw conflito("a conta “" + item.descricao + "” está marcada como Pago na planilha, " +
+      "mas não achei o débito dela no extrato. Não lancei nada: confira e me diga o que fazer.");
+  }
+  if (!jaPaga && debitoExiste && jaBaixadaAntes && !item.forcar) {
+    // Já foi paga uma vez e voltou para Pendente: pagar de novo é decisão dele.
+    throw conflito("a conta “" + item.descricao + "” já tinha sido paga antes " +
+      "(o débito está no extrato) e voltou para Pendente. Não lancei outro débito.", {
+      planilha: "conta Pendente, com débito anterior no extrato",
+      tentativa: "pagar “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0)) + " de novo"
+    });
+  }
+  if (!debitoExiste || item.forcar) {
+    // 1) Primeiro o débito no extrato, com o marcador da CONTA (igual nos
+    //    dois aparelhos; histórico fixo, sem hora nova a cada tentativa).
+    await gravarExtrato({ opId: item.opId, data: item.data, historico: item.descricao },
+      normalizarBanco(item.banco) || "Itaú", -Math.abs(item.valor), null,
+      item.forcar && debitoExiste ? marcadorOp(item, "debito") : marcadorDebito);
+  } else {
+    await limparDuplicados("EXTRATO", 5, 6, marcadorDebito, 7);
+  }
+  if (!jaPaga) {
+    // 2) Só depois marca Pago, gravando o marcador da conta nas Observações.
+    const obs = obsComMarcador(linha[5], "[app:baixa-da-conta:" + identidadeConta(item) + "]");
+    await gravarLinha(FONTES.financas, "CONTAS A PAGAR!E" + (achou + 1) + ":F" + (achou + 1), ["Pago", obs]);
+    // 3) Relê a conta: se outro aparelho mexeu nela ao mesmo tempo, avisa.
+    const relida = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A" + (achou + 1) + ":F" + (achou + 1));
+    const celulas = ((relida.values || [])[0]) || [];
+    if (String(celulas[4] || "").trim() !== "Pago") {
+      throw conflito("a conta “" + item.descricao + "” mudou na planilha durante o pagamento.", {
+        planilha: (celulas[2] || "") + " · status " + (celulas[4] || "(vazio)"),
+        tentativa: "pagar “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0))
+      });
+    }
+  }
+}
+
+let _sincronizando = false;
+async function sincronizar() {
+  if (_sincronizando) return;
+  _sincronizando = true;
+  try { await sincronizarDeVerdade(); } finally { _sincronizando = false; }
+}
+async function sincronizarDeVerdade() {
+  const status = document.getElementById("sync-status");
+  if (!navigator.onLine) { status.textContent = "Sem internet agora. A fila continua guardada aqui."; return; }
+  if (!estado.config.clientId) {
+    status.textContent = "Falta configurar o Google: abra “Configurar o Google” aqui embaixo e cole o seu Client ID. O passo a passo está no README.";
+    return;
+  }
+  status.textContent = "Sincronizando…";
+  const falhas = [];
+  window.__falhasSync = falhas;
+  try {
+    await pedirToken();
+
+    // 1) Enviar a fila (Diário e Finanças por acréscimo; tarefas novas)
+    const restantes = estado.fila.slice();
+    for (const item of estado.fila.slice()) {
+      // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
+      if (item.conflito && !item.forcar) continue;
+      try {
+        if (item.tipo === "dose") {
+          await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G",
+            [dataBR(item.data), item.medicacao || "Carbamazepina", item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"]);
+        } else if (item.tipo === "sintoma") {
+          await acrescentarLinha(FONTES.diario, "Diário de Sintomas!A:D",
+            [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"]);
+        } else if (item.tipo === "financa" || item.tipo === "transferencia") {
+          await enviarLancamentoFinanceiro(item);
+        } else if (item.tipo === "nota") {
+          // Todas as notas vão para o documento NOTAS dele no Google Docs.
+          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+          const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId, {});
+          const conteudo = (doc.body && doc.body.content) || [];
+          const fim = conteudo.length ? (conteudo[conteudo.length - 1].endIndex || 2) : 2;
+          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requests: [{ insertText: {
+              location: { index: Math.max(1, fim - 1) },
+              text: "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n"
+            } }] })
+          });
+          const local = (estado.notas || []).find(n => n.id === item.notaId);
+          if (local) local.noDocs = true;
+        } else if (item.tipo === "apagar-nota") {
+          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+          const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
+          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
+            method: "POST", headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ requests: [{ replaceAllText: {
+              containsText: { text: bloco, matchCase: true }, replaceText: ""
+            } }] })
+          });
+        } else if (item.tipo === "solicitacao") {
+          await acrescentarLinha(FONTES.solicitacoes, "Solicitações!B:I",
+            [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, "", item.resumo, "Não", ""]);
+        } else if (item.tipo === "orcamento") {
+          await acrescentarLinha(FONTES.orcamentos, "Orçamentos!A:F",
+            [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
+        } else if (item.tipo === "tema-caixa") {
+          const rcx = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
+          const jaNaCaixa = (rcx.values || []).some(function (l) {
+            return (l[0] || "").trim() === item.tema;
+          });
+          if (!jaNaCaixa) await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
+        } else if (item.tipo === "postagem-mover" || item.tipo === "postagem-status") {
+          // Edição feita pelo Júlio no app: a planilha POSTAGENS continua principal.
+          // Acha a linha pelo título exato antes de escrever, para não mexer na linha errada.
+          if (item.tipo === "postagem-mover") {
+            const rc = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
+            const linhasC = rc.values || [];
+            for (let i = 0; i < linhasC.length; i++) {
+              if ((linhasC[i][0] || "").trim() === item.titulo) {
+                await gravarCelula(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1), "");
+              }
+            }
+            const rp2 = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+            const jaExiste = (rp2.values || []).some(function (l) {
+              return (l[1] || "").trim() === item.titulo;
+            });
+            if (!jaExiste) {
+              await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
+                [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
+            }
+          } else {
+            const rp = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+            const linhasP = rp.values || [];
+            let achou = false;
+            for (let i = 0; i < linhasP.length; i++) {
+              if ((linhasP[i][1] || "").trim() === item.titulo) {
+                await gravarCelula(FONTES.postagens, "PROG. POST.!F" + (i + 1), item.status);
+                if (item.dataTexto) await gravarCelula(FONTES.postagens, "PROG. POST.!E" + (i + 1), item.dataTexto);
+                if (item.hora) await gravarCelula(FONTES.postagens, "PROG. POST.!G" + (i + 1), item.hora);
+                achou = true; break;
+              }
+            }
+            if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
+          }
+        } else if (item.tipo === "limite-cartao") {
+          await gravarCelula(FONTES.financas, "CARTÃO!B4", item.valor);
+        } else if (item.tipo === "alerta-config") {
+          await gravarCelula(FONTES.financas, "RESUMO!H13", item.creditoPct);
+          await gravarCelula(FONTES.financas, "RESUMO!H14", item.saldoBaixo);
+        } else if (item.tipo === "limite-cheque" || item.tipo === "parcelamento-novo") {
+          // Sem equivalente na planilha nova: fica na fila, com aviso, sem apagar.
+          throw new Error("Item antigo (" + item.tipo + ") não existe na planilha nova; ficou guardado na fila.");
+        } else if (item.tipo === "conta-pagar-nova") {
+          await enviarContaPagarNova(item);
+        } else if (item.tipo === "conta-pagar-baixa") {
+          await baixarContaPagar(item);
+        } else if (item.tipo === "excluir-transacao") {
+          await excluirTransacao(item); // se já saiu da planilha, nada a fazer
+        } else if (item.tipo === "editar-transacao") {
+          await editarTransacao(item); // no lugar, uma escrita só
+        } else if (item.tipo === "mover-transacao") {
+          await moverTransacao(item); // destino com ID, depois limpa a origem
+        } else if (item.tipo === "cartao") {
+          await enviarLancamentoFinanceiro(item);
+        } else if (item.tipo === "tarefa-nova") {
+          const listaId = await pegarListaTarefas();
+          const corpo = { title: item.texto };
+          if (item.data) corpo.due = item.data + "T00:00:00.000Z";
+          const criada = await criarTarefaGoogle(listaId, corpo);
+          const local = estado.tarefas.find(t => t.id === item.tarefaId);
+          if (local) local.googleId = criada.id;
+          // subtarefas que já existiam localmente vão vinculadas à tarefa mãe
+          if (local) {
+            for (const sub of (local.subtarefas || [])) {
+              if (!sub.googleId) {
+                const subCriada = await criarTarefaGoogle(listaId,
+                  { title: sub.texto, status: sub.feita ? "completed" : "needsAction" }, criada.id);
+                sub.googleId = subCriada.id;
+              }
+            }
+          }
+        } else if (item.tipo === "subtarefa-nova") {
+          const mae = estado.tarefas.find(t => t.id === item.tarefaId);
+          const sub = mae && (mae.subtarefas || []).find(x => x.id === item.subId);
+          if (sub && sub.googleId) {
+            // já foi enviada junto com a tarefa mãe
+          } else if (mae && mae.googleId) {
+            const listaId = await pegarListaTarefas();
+            const criada = await criarTarefaGoogle(listaId, { title: item.texto }, mae.googleId);
+            if (sub) sub.googleId = criada.id;
+          } else {
+            throw new Error("Tarefa mãe ainda não está no Google Tarefas; subtarefa fica na fila.");
+          }
+        } else if (item.tipo === "tarefa-feita" || item.tipo === "subtarefa-feita") {
+          let googleId = item.googleId;
+          if (!googleId && item.tipo === "tarefa-feita") {
+            const local = estado.tarefas.find(t => t.id === item.tarefaId);
+            googleId = local && local.googleId;
+          }
+          if (!googleId && item.tipo === "subtarefa-feita") {
+            const mae = estado.tarefas.find(t => t.id === item.tarefaId);
+            const sub = mae && (mae.subtarefas || []).find(x => x.id === item.subId);
+            googleId = sub && sub.googleId;
+          }
+          if (googleId) {
+            const listaId = await pegarListaTarefas();
+            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ status: item.feita ? "completed" : "needsAction" }) });
+          }
+          // sem googleId (nunca sincronizou), a marcação fica só no aparelho — ver README
+        } else if (item.tipo === "tarefa-adiar") {
+          let googleId = item.googleId;
+          if (!googleId) {
+            const local = estado.tarefas.find(t => t.id === item.tarefaId);
+            googleId = local && local.googleId;
+          }
+          if (googleId) {
+            const listaId = await pegarListaTarefas();
+            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ due: item.data + "T00:00:00.000Z" }) });
+          }
+        } else if (item.tipo === "compromisso-adiar") {
+          let googleId = item.googleId;
+          if (!googleId) {
+            const local = estado.compromissos.find(c => c.id === item.compromissoId);
+            googleId = local && local.googleId;
+          }
+          if (googleId) {
+            const inicio = new Date(item.data + "T" + item.hora + ":00");
+            const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
+            await chamarGoogle(
+              "https://www.googleapis.com/calendar/v3/calendars/primary/events/" + googleId,
+              { method: "PATCH", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                  end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
+                }) });
+          }
+        } else if (item.tipo === "compromisso-novo") {
+          const inicio = new Date(item.data + "T" + item.hora + ":00");
+          const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
+          const evento = await chamarGoogle(
+            "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+            { method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                summary: item.texto,
+                start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
+              }) });
+          const local = estado.compromissos.find(c => c.id === item.compromissoId);
+          if (local) local.googleId = evento.id;
+        }
+        delete item.conflito; delete item.forcar; delete item.ultimoErro;
+        const indice = restantes.findIndex(function (x) { return x.id === item.id; });
+        if (indice >= 0) restantes.splice(indice, 1);
+        estado.fila = restantes.slice();
+        salvar(); desenharFila();
+      } catch (e) {
+        // Fica na fila, exatamente como estava, para a próxima tentativa — e avisa.
+        // Conflito fica marcado com planilha x tentativa, esperando a decisão.
+        if (e.conflito) {
+          item.conflito = { mensagem: e.message, detalhe: e.detalhe || null,
+            em: new Date().toISOString() };
+          delete item.forcar;
+        } else {
+          item.ultimoErro = e.message;
+        }
+        falhas.push("Não enviado: " + (item.historico || item.descricao || item.tipo) + " — " + e.message);
+        estado.fila = restantes.slice();
+        salvar(); desenharFila();
+      }
+    }
+    estado.fila = restantes;
+
+    // 2) Trazer das fontes um por um, na ordem do Júlio:
+    // calendário e tarefas primeiro, finanças, postagens; o resto depois.
+    for (const passo of [
+    // Hoje: compromissos de hoje e dos próximos 30 dias do Google Agenda
+    (async function () { try {
+      const hoje = hojeISO();
+      const inicio = new Date(hoje + "T00:00:00");
+      const fim = new Date(inicio.getTime() + 31 * 24 * 60 * 60 * 1000);
+      const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
+        "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
+        "&timeMax=" + encodeURIComponent(fim.toISOString()) +
+        "&singleEvents=true&orderBy=startTime";
+      const r = await chamarGoogle(url);
+      const vindos = (r.items || []).map(function (ev) {
+        const diaTodo = ev.start && ev.start.date && !ev.start.dateTime;
+        const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
+        const d = quando && !diaTodo ? new Date(quando) : null;
+        return {
+          id: novoId(), googleId: ev.id, texto: ev.summary || "(sem título)",
+          data: diaTodo ? ev.start.date
+            : d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
+          hora: d
+            ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
+            : "dia todo"
+        };
+      });
+      const locais = estado.compromissos.filter(c => !c.googleId);
+      estado.compromissos = vindos.concat(locais);
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
+    (async function () { try {
+      const listaId = await pegarListaTarefas();
+      const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
+      const itens = r.items || [];
+      if (itens.length) {
+        const maes = itens.filter(t => !t.parent);
+        const vindas = maes.map(function (t) {
+          const anterior = estado.tarefas.find(x => x.googleId === t.id);
+          return {
+            id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
+            feita: t.status === "completed",
+            data: t.due ? t.due.slice(0, 10) : hojeISO(),
+            subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
+              const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
+              return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
+                       texto: x.title, feita: x.status === "completed" };
+            })
+          };
+        });
+        // tarefas locais ainda sem googleId (offline, na fila) não somem
+        const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
+        estado.tarefas = vindas.concat(locais);
+      }
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Finanças (planilha nova): RESUMO, EXTRATO, CARTÃO e CONTAS A PAGAR.
+    (async function () { try {
+      const rResumo = await lerPlanilha(FONTES.financas, "RESUMO!A:H");
+      const resumo = rResumo.values || [];
+      const saldos = {};
+      resumo.slice(4, 8).forEach(function (l) {
+        const b = normalizarBanco(l[0]);
+        if (b) saldos[b] = valorPlanilha(l[4]);
+      });
+      BANCOS.forEach(function (b) { if (!(b in saldos)) saldos[b] = 0; });
+      estado.saldosBancos = saldos;
+      const pct = valorPlanilha(resumo[12] && resumo[12][7]);
+      const saldoMin = valorPlanilha(resumo[13] && resumo[13][7]);
+      const alertaPendente = (estado.fila || []).some(function (i) { return i.tipo === "alerta-config"; });
+      if (!alertaPendente && pct > 0) {
+        estado.alertasFin = { creditoPct: pct, saldoBaixo: saldoMin };
+      }
+      const rExtrato = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
+      const porBanco = {};
+      BANCOS.forEach(function (b) { porBanco[b] = []; });
+      (rExtrato.values || []).slice(5).forEach(function (l) {
+        const banco = normalizarBanco(l[1]);
+        if (!banco || !String(l[2] || "").trim()) return;
+        const saida = String(l[3] || "").trim() === "Saída";
+        porBanco[banco].push({ data: l[0] || "", banco: banco, historico: l[2],
+          valor: Math.abs(valorPlanilha(l[5])) * (saida ? -1 : 1),
+          tipo: saida ? "saida" : "entrada", obs: l[6] || "",
+          rotulo: String(l[4] || "").trim() === "Previsto" ? "previsto" : "" });
+      });
+      BANCOS.forEach(function (b) { porBanco[b] = porBanco[b].slice(-10).reverse(); });
+      estado.extratoBancos = porBanco;
+      const rCartao = await lerPlanilha(FONTES.financas, "CARTÃO!A:F");
+      const cartao = rCartao.values || [];
+      estado.cartaoNovo = {
+        limiteTotal: valorPlanilha(cartao[3] && cartao[3][1]),
+        divida: valorPlanilha(cartao[7] && cartao[7][1]),
+        limiteDisponivel: valorPlanilha(cartao[8] && cartao[8][1]),
+        fatura: valorPlanilha(cartao[10] && cartao[10][1])
+      };
+      estado.ultimosCartao = cartao.slice(12)
+        .filter(function (l) { return String(l[1] || "").trim(); })
+        .slice(-10).reverse()
+        .map(function (l) {
+          const pagamento = String(l[3] || "").trim() === "Pagamento";
+          return { data: l[0] || "", historico: l[1],
+            valor: Math.abs(valorPlanilha(l[5])) * (pagamento ? -1 : 1),
+            tipo: pagamento ? "entrada" : "saida", obs: l[2] || "",
+            rotulo: pagamento ? "pagamento" : "compra" };
+        });
+      const rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+      estado.contasPagar = (rContas.values || []).slice(5)
+        .filter(function (l) { return String(l[2] || "").trim(); })
+        .map(function (l) {
+          return { vencimento: l[0] || "", banco: normalizarBanco(l[1]) || l[1] || "",
+            descricao: l[2], valor: Math.abs(valorPlanilha(l[3])), obs: l[5] || "",
+            status: String(l[4] || "").trim() || "Pendente" };
+        });
+    } catch (e) { falhas.push("Finanças: " + e.message); } })(),
+    // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+      const linhas = (r.values || []).filter(l => l[1]);
+      if (linhas.length) {
+        estado.postagens = linhas.map(l => ({
+          id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
+          status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
+        }));
+      }
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:E");
+      const temas = (r.values || [])
+        .map(function (l) { return (l[0] || "").trim(); })
+        .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
+      estado.caixaEntrada = temas; // última versão manda, mesmo vazia
+    } catch (e) { falhas.push(e.message); } })()
+,
+    ]) { await passo; salvar(); desenharTudo(); }
+    status.textContent = "Parte principal sincronizada. Trazendo o resto…";
+    for (const passo of [
+    // Onde parei: leituras registradas (só leitura)
+    // Diário: doses de hoje da planilha — o que foi registrado no chat aparece aqui
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.diario, "Registro de Medicação!A:G");
+      const hojeBR = dataBR(hojeISO());
+      const hoje = hojeISO();
+      if (!estado.doses[hoje]) estado.doses[hoje] = {};
+      (r.values || []).forEach(function (linha) {
+        if ((linha[1] || "").trim() !== hojeBR) return;
+        const nome = (linha[2] || "").trim().toLowerCase();
+        const previsto = (linha[3] || "").trim();
+        const registrado = (linha[4] || "").trim();
+        if (!nome || !previsto || !registrado) return;
+        const med = estado.medicacoes.find(function (m) { return m.nome.toLowerCase() === nome; });
+        const chave = (med ? med.id : nome) + "|" + previsto;
+        if (!estado.doses[hoje][chave]) estado.doses[hoje][chave] = registrado;
+      });
+    } catch (e) { falhas.push(e.message); } })()
+,
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.ondeParei, "ONDE PAREI!A:G");
+      const linhas = (r.values || []).filter(l => l[0] && /\d{2}\/\d{2}\/\d{4}/.test(l[0]));
+      if (linhas.length) estado.ondeParei = linhas.map(l => ({
+        data: l[0], historico: l[1] || "", inicio: l[2] || "", fim: l[3] || "",
+        minutos: l[4] || "", referencia: l[5] || "", obs: l[6] || ""
+      }));
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Transferências e Parcelamentos retirados da sincronização em 28/12/2026 a pedido do Júlio
+,
+    // Documento NOTAS: traz o texto para mostrar no botão Anotações
+    (async function () { try {
+      const doc = await chamarGoogle(
+        "https://docs.googleapis.com/v1/documents/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0", {});
+      let texto = "";
+      ((doc.body && doc.body.content) || []).forEach(function (bloco) {
+        ((bloco.paragraph && bloco.paragraph.elements) || []).forEach(function (el) {
+          if (el.textRun && el.textRun.content) texto += el.textRun.content;
+        });
+      });
+      estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
+    (async function () { try {
+      const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
+      estado.solicitacoesPlanilha = (r.values || []).slice(4)
+        .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
+        .map(function (linha) {
+          return { protocolo: linha[0] || "", data: linha[1] || "", quem: linha[2] || "",
+            tipo: linha[3] || "", resposta: linha[4] || "", resumo: linha[5] || "",
+            respondida: linha[6] || "", dataResposta: linha[7] || "" };
+        });
+    } catch (e) { falhas.push(e.message); } })()
+,
+    ]) { await passo; }
+    estado.ultimaSync = new Date().toISOString();
+    estado.ultimoErroSync = falhas.length ? falhas[0] : "";
+    salvar(); desenharTudo();
+    const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    status.textContent = falhas.length
+      ? "Sincronizou às " + hora + ", mas " + falhas.length + " parte(s) falharam: " + falhas[0]
+      : estado.fila.length === 0
+        ? "Sincronizado às " + hora + ". Tudo num lugar só."
+        : "Sincronizei às " + hora + "; " + estado.fila.length + " item(ns) ficaram na fila.";
+  } catch (e) {
+    estado.ultimoErroSync = e.message;
+    salvar(); desenharFila();
+    status.textContent = "Não deu para sincronizar: " + e.message + " Nada foi apagado; a fila continua aqui.";
+  }
+}
+(document.getElementById("btn-sincronizar-topo") || document.createElement("form")).addEventListener("click", function () {
+  const b = document.getElementById("btn-sincronizar-topo");
+  b.textContent = "⟳ Sincronizando…";
+  sincronizar().then(function () { b.textContent = "⟳ Sincronizar"; });
+});
+(document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", sincronizar);
+if ("serviceWorker" in navigator) {
+  let recarregou = false;
+  navigator.serviceWorker.addEventListener("controllerchange", function () {
+    if (recarregou) return; recarregou = true; location.reload();
+  });
+}
+function sincronizarSePuder() { if (navigator.onLine && estado.config.clientId) sincronizar(); }
+window.addEventListener("online", sincronizarSePuder);
+document.addEventListener("visibilitychange", function () {
+  if (document.visibilityState === "visible" && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 60000)) sincronizarSePuder();
+});
+setInterval(sincronizarSePuder, 60 * 1000);
+setTimeout(sincronizarSePuder, 1500);
+
+/* ---------- desenho geral ---------- */
+function desenharSolicitacoes() {
+  const caixa = document.getElementById("tabela-solicitacoes");
+  if (!caixa || !estado.solicitacoesPlanilha) return;
+  caixa.innerHTML = "";
+  if (estado.solicitacoesPlanilha.length === 0) {
+    caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação na planilha ainda.</p>';
+    return;
+  }
+  estado.solicitacoesPlanilha.forEach(function (sol) {
+    const cartao = document.createElement("div");
+    cartao.className = "solicitacao";
+    const cabeca = document.createElement("div");
+    cabeca.className = "sol-cabeca";
+    const data = document.createElement("span");
+    data.className = "sol-data";
+    data.textContent = sol.data + (sol.tipo ? " · " + sol.tipo : "");
+    const status = document.createElement("span");
+    const respondida = String(sol.respondida || "").toLowerCase().startsWith("s");
+    status.className = "sol-status" + (respondida ? " respondida" : "");
+    status.textContent = respondida ? "Respondida" : "Aguardando resposta";
+    cabeca.append(data, status);
+    cartao.appendChild(cabeca);
+    function linha(rotulo, valor) {
+      if (!valor) return;
+      const p = document.createElement("p");
+      const b = document.createElement("span");
+      b.className = "sol-rotulo"; b.textContent = rotulo + ": ";
+      p.append(b, document.createTextNode(valor));
+      cartao.appendChild(p);
+    }
+    linha("Quem atendeu", sol.quem);
+    linha("Protocolo", sol.protocolo);
+    linha("Resumo", sol.resumo);
+    linha("Resposta", sol.resposta);
+    linha("Data da resposta", sol.dataResposta);
+    caixa.appendChild(cartao);
+  });
+}
+(document.getElementById("form-solicitacao") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const resumo = document.getElementById("sol-resumo").value.trim();
+  if (!resumo) { alert("Escreva o resumo da solicitação."); return; }
+  enfileirar({ tipo: "solicitacao", data: hojeISO(),
+    protocolo: document.getElementById("sol-protocolo").value.trim(),
+    quem: document.getElementById("sol-quem").value.trim(),
+    tipoSol: document.getElementById("sol-tipo").value,
+    resumo: resumo });
+  document.getElementById("sol-protocolo").value = "";
+  document.getElementById("sol-quem").value = "";
+  document.getElementById("sol-resumo").value = "";
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha MINHAS SOLICITAÇÕES na próxima sincronização.");
+});
+function desenharOrcamentos() {
+  const caixa = document.getElementById("tabela-orcamentos");
+  if (!caixa || !estado.orcamentosPlanilha) return;
+  caixa.innerHTML = "";
+  if (estado.orcamentosPlanilha.length === 0) {
+    caixa.innerHTML = '<p class="ajuda">Nenhum orçamento na planilha ainda.</p>';
+    return;
+  }
+  const tabela = document.createElement("table");
+  tabela.className = "tabela";
+  const cab = document.createElement("tr");
+  ["Data", "O que", "Onde", "Valor", "Status"].forEach(function (titulo) {
+    const th = document.createElement("th"); th.textContent = titulo; cab.appendChild(th);
+  });
+  tabela.appendChild(cab);
+  estado.orcamentosPlanilha.forEach(function (orc) {
+    const tr = document.createElement("tr");
+    [orc.data, orc.oque, orc.onde, reais(orc.valor), orc.status].forEach(function (valor) {
+      const td = document.createElement("td"); td.textContent = valor || ""; tr.appendChild(td);
+    });
+    tabela.appendChild(tr);
+  });
+  caixa.appendChild(tabela);
+}
+(document.getElementById("form-orcamento") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const oque = document.getElementById("orc-oque").value.trim();
+  const valor = parseFloat(document.getElementById("orc-valor").value.replace(",", "."));
+  if (!oque) { alert("Escreva o que é o orçamento."); return; }
+  enfileirar({ tipo: "orcamento", data: hojeISO(), oque: oque,
+    onde: document.getElementById("orc-onde").value.trim(),
+    valor: isNaN(valor) ? 0 : valor,
+    status: document.getElementById("orc-status").value,
+    obs: document.getElementById("orc-obs").value.trim() });
+  ["orc-oque", "orc-onde", "orc-valor", "orc-obs"].forEach(function (id) {
+    document.getElementById(id).value = "";
+  });
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha Orçamentos na próxima sincronização.");
+});
+const _fp=document.getElementById("form-parcelamento"); if(_fp) _fp.addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const descricao = document.getElementById("parc-descricao").value.trim();
+  const valor = parseFloat(document.getElementById("parc-valor").value.replace(",", "."));
+  const total = parseInt(document.getElementById("parc-total").value, 10);
+  const mes = document.getElementById("parc-mes").value;
+  if (!descricao || !valor || !total || !mes) { alert("Preencha descrição, valor da parcela, total de parcelas e mês da 1ª parcela."); return; }
+  const meses = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
+  const partes = mes.split("-");
+  const primeira = meses[parseInt(partes[1], 10) - 1] + "/" + partes[0];
+  enfileirar({ tipo: "parcelamento-novo", descricao: descricao, valorParcela: valor,
+    totalParcelas: total, primeiraParcela: primeira });
+  document.getElementById("parc-descricao").value = "";
+  document.getElementById("parc-valor").value = "";
+  document.getElementById("parc-total").value = "";
+  salvar(); desenharFila();
+  alert("Guardado. Vai para a planilha PARCELAMENTOS na próxima sincronização; parcela atual, falta pagar e término calculam lá.");
+});
+(document.getElementById("form-caixa") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const tema = document.getElementById("novo-tema-caixa").value.trim();
+  if (!tema) return;
+  estado.caixaEntrada = estado.caixaEntrada || [];
+  estado.caixaEntrada.push(tema);
+  enfileirar({ tipo: "tema-caixa", tema: tema });
+  document.getElementById("novo-tema-caixa").value = "";
+  salvar(); desenharPostagens(); desenharFila();
+});
+
+function desenharResumo() {
+  const ul = document.getElementById("resumo-geral");
+  if (!ul) return;
+  const hoje = hojeISO();
+  const deHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje && !t.exemplo);
+  const atrasadas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje && !t.exemplo);
+  const eventosHoje = (estado.compromissos || []).filter(c => c.data === hoje)
+    .sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
+  const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
+  const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
+  ul.innerHTML = "";
+  function tituloResumo(texto) {
+    const li = document.createElement("li");
+    li.className = "resumo-titulo";
+    li.textContent = texto;
+    ul.appendChild(li);
+  }
+  function linhaTarefaResumo(t, atrasada) {
+    const li = document.createElement("li");
+    li.className = "resumo-item";
+    const check = document.createElement("input");
+    check.type = "checkbox"; check.checked = false;
+    check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
+    check.addEventListener("change", function () {
+      t.feita = true; salvar(); desenharTudo();
+      enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: true, googleId: t.googleId || null });
+    });
+    const span = document.createElement("span");
+    span.className = "texto" + (atrasada ? " vencida" : "");
+    span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
+    li.append(check, span, botaoAdiarTarefa(t));
+    ul.appendChild(li);
+  }
+  tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
+  atrasadas.forEach(function (t) { linhaTarefaResumo(t, true); });
+  deHoje.forEach(function (t) { linhaTarefaResumo(t, false); });
+  if (!deHoje.length && !atrasadas.length) {
+    const li = document.createElement("li");
+    li.className = "vazio"; li.textContent = "Nenhuma tarefa para hoje.";
+    ul.appendChild(li);
+  }
+  tituloResumo("Eventos de hoje: " + eventosHoje.length);
+  eventosHoje.forEach(function (c) {
+    const li = document.createElement("li");
+    li.className = "resumo-item";
+    const span = document.createElement("span");
+    span.className = "texto";
+    span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
+    li.append(span, botaoAdiarCompromisso(c));
+    ul.appendChild(li);
+  });
+  if (!eventosHoje.length) {
+    const li = document.createElement("li");
+    li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
+    ul.appendChild(li);
+  }
+  const linhas = [
+    proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
+    ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
+    estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"
+  ];
+  linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
+}
+function desenharTudo() {
+  [desenharResumo,desenharCabecalho,desenharCompromissos,desenharTarefas,desenharPrazos,
+   desenharTrilha,desenharPostagens,desenharDiario,desenharFinancas,desenharNotas,
+   desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharFila]
+   .forEach(function(f){ try { f(); } catch(e) {} });
+}
+
+
+function desenharOndeParei() {
+  const ul = document.getElementById("lista-onde-parei");
+  if (!ul) return;
+  ul.innerHTML = "";
+  const itens = (estado.ondeParei || []).slice().reverse();
+  if (!itens.length) { ul.innerHTML = '<li class="vazio">Sincronize para ver onde você parou na leitura.</li>'; return; }
+  itens.forEach(function (r) {
+    const li = document.createElement("li");
+    li.textContent = r.data + " — " + r.historico +
+      (r.referencia ? " · " + r.referencia : "") +
+      (r.minutos ? " · " + r.minutos + " min" : "") +
+      (r.obs ? " · " + r.obs : "");
+    ul.appendChild(li);
+  });
+}
+function desenharPedagogico() {
+  const mapa = [["ped-atividades","atividades"],["ped-planejamentos","planejamentos"],
+                ["ped-planos","planos"],["ped-organizacoes","organizacoes"]];
+  mapa.forEach(function ([id, chave]) {
+    const ul = document.getElementById(id);
+    if (!ul) return;
+    ul.innerHTML = "";
+    const linhas = (estado.pedagogico && estado.pedagogico[chave]) || [];
+    const dados = linhas.filter(l => !/^(série|serie|título|titulo)$/i.test(String(l[0]||"").trim()) && l.length > 1);
+    if (!dados.length) { ul.innerHTML = '<li class="vazio">Sincronize para ver aqui.</li>'; return; }
+    dados.forEach(function (l) {
+      const li = document.createElement("li");
+      li.className = "cartao-item";
+      const titulo = document.createElement("div");
+      titulo.className = "cartao-titulo";
+      titulo.textContent = l.filter(c => String(c).trim()).slice(0, 3).join(" · ");
+      li.appendChild(titulo);
+      const resto = l.filter(c => String(c).trim()).slice(3);
+      resto.forEach(function (c) {
+        const d = document.createElement("div");
+        d.className = "cartao-linha";
+        if (/^https?:\/\//.test(String(c).trim())) {
+          const a = document.createElement("a");
+          a.href = String(c).trim(); a.target = "_blank"; a.rel = "noopener";
+          a.textContent = "Abrir link";
+          d.appendChild(a);
+        } else d.textContent = c;
+        li.appendChild(d);
+      });
+      ul.appendChild(li);
+    });
+  });
+}
+
+/* ---------- Notas (Google Docs) ---------- */
+function desenharNotas() {
+  const doc = document.getElementById("anotacoes-doc");
+  if (doc && estado.anotacoesDoc) doc.textContent = estado.anotacoesDoc;
+  const ul = document.getElementById("lista-notas");
+  if (!ul) return;
+  ul.innerHTML = "";
+  (estado.notas || []).slice().reverse().forEach(function (nota) {
+    const li = document.createElement("li");
+    const texto = document.createElement("span");
+    texto.textContent = dataBR(nota.data) + " — " + nota.titulo +
+      (nota.noDocs ? " (no Google Docs)" : " (esperando sincronizar)");
+    const apagar = document.createElement("button");
+    apagar.type = "button";
+    apagar.textContent = "Apagar";
+    apagar.addEventListener("click", function () {
+      if (!confirm("Apagar esta nota do app e do documento NOTAS?")) return;
+      estado.notas = (estado.notas || []).filter(n => n.id !== nota.id);
+      estado.fila = estado.fila.filter(item => !(item.tipo === "nota" && item.notaId === nota.id));
+      if (nota.noDocs) {
+        enfileirar({ tipo: "apagar-nota", data: nota.data, titulo: nota.titulo, texto: nota.texto });
+      }
+      salvar(); desenharNotas(); desenharFila();
+    });
+    li.append(texto, apagar);
+    ul.appendChild(li);
+  });
+  if (!estado.notas || estado.notas.length === 0) {
+    ul.innerHTML = '<li class="vazio">Nenhuma nota ainda.</li>';
+  }
+}
+(document.getElementById("form-nota") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const titulo = document.getElementById("nota-titulo").value.trim() || "Nota sem título";
+  const texto = document.getElementById("nota-texto").value.trim();
+  if (!texto) { alert("Escreva a nota antes de guardar."); return; }
+  const nota = { id: novoId(), data: hojeISO(), titulo: titulo, texto: texto, noDocs: false };
+  if (!Array.isArray(estado.notas)) estado.notas = [];
+  estado.notas.push(nota);
+  enfileirar({ tipo: "nota", notaId: nota.id, data: nota.data, titulo: titulo, texto: texto });
+  document.getElementById("nota-titulo").value = "";
+  document.getElementById("nota-texto").value = "";
+  salvar(); desenharNotas(); desenharFila();
+});
+document.getElementById("nova-tarefa-data").value = hojeISO();
+document.getElementById("compromisso-data").value = hojeISO();
+desenharTudo();
+
+/* ---------- funcionar offline (service worker) ---------- */
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", function () {
+    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem instalar */ });
+  });
+}
+
+// Cronômetro Pomodoro: 30 min foco, 5 min pausa, 3 blocos.
+(function () {
+  var tempo = document.getElementById("pomodoro-tempo");
+  var fase = document.getElementById("pomodoro-fase");
+  if (!tempo) return;
+  var FOCO = 30 * 60, PAUSA = 5 * 60;
+  var restante = FOCO, bloco = 1, emPausa = false, timer = null;
+  function mostrar() {
+    var m = Math.floor(restante / 60), seg = restante % 60;
+    tempo.textContent = (m < 10 ? "0" : "") + m + ":" + (seg < 10 ? "0" : "") + seg;
+  }
+  function apitar() {
+    try {
+      var ctx = new (window.AudioContext || window.webkitAudioContext)();
+      var o = ctx.createOscillator(), g = ctx.createGain();
+      o.connect(g); g.connect(ctx.destination);
+      o.frequency.value = 880; g.gain.value = 0.15;
+      o.start(); o.stop(ctx.currentTime + 0.6);
+    } catch (e) { /* sem som, sem problema */ }
+    if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+  }
+  function tick() {
+    restante--;
+    if (restante < 0) {
+      apitar();
+      if (!emPausa && bloco < 3) {
+        emPausa = true; restante = PAUSA;
+        fase.textContent = "Pausa de 5 minutos. Respira, levanta, bebe água.";
+      } else if (emPausa) {
+        emPausa = false; bloco++; restante = FOCO;
+        fase.textContent = "Bloco " + bloco + " de 3 — foco.";
+      } else {
+        parar();
+        fase.textContent = "Estudo do dia feito. Três blocos completos. 🎉";
+        restante = 0;
+      }
+    }
+    mostrar();
+  }
+  function parar() { if (timer) { clearInterval(timer); timer = null; } }
+  (document.getElementById("pomodoro-iniciar") || document.createElement("form")).addEventListener("click", function () {
+    if (timer) return;
+    if (restante === 0) { restante = FOCO; bloco = 1; emPausa = false; }
+    fase.textContent = emPausa ? "Pausa de 5 minutos." : "Bloco " + bloco + " de 3 — foco.";
+    timer = setInterval(tick, 1000);
+  });
+  (document.getElementById("pomodoro-pausar") || document.createElement("form")).addEventListener("click", function () {
+    parar();
+    fase.textContent = "Pausado. Quando voltar, toca em Começar.";
+  });
+  (document.getElementById("pomodoro-zerar") || document.createElement("form")).addEventListener("click", function () {
+    parar(); restante = FOCO; bloco = 1; emPausa = false;
+    fase.textContent = "Pronto para começar";
+    mostrar();
+  });
+  mostrar();
+})();
+
+
