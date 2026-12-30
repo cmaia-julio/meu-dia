@@ -387,3 +387,18 @@ button:focus-visible, select:focus-visible, summary:focus-visible, a:focus-visib
   .grade-resumo { grid-template-columns: 1fr 1fr; }
   h2 { font-size: 28px; }
 }
+
+/* v.116 Planilhas dentro do app (somente leitura, celular) */
+.planilha-cartao { background: var(--cartao, #fff); border: 2px solid #c4b5fd;
+  border-radius: 16px; padding: 10px 14px; margin: 12px 0; }
+.planilha-cartao summary { font-size: 21px; font-weight: 800; color: #2e1a6b;
+  padding: 12px 0; cursor: pointer; }
+.aba-planilha h4 { font-size: 18px; color: #6d28d9; margin: 16px 0 8px; }
+.tabela-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+table.planilha { border-collapse: collapse; width: 100%; font-size: 17px; }
+table.planilha th { background: #6d28d9; color: #fff; text-align: left;
+  padding: 10px; white-space: nowrap; }
+table.planilha td { padding: 10px; border-bottom: 1px solid #e7e1f4;
+  vertical-align: top; }
+table.planilha tbody tr:nth-child(even) { background: #f5f0ff; }
+table.planilha tfoot td { background: #dcfce7; border-top: 2px solid #16a34a; }

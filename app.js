@@ -216,7 +216,7 @@ function desenharFila() {
       ? "✓ Sincronização em dia — nada pendente."
       : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização." +
         (nConflitos ? " " + nConflitos + (nConflitos === 1 ? " conflito esperando" : " conflitos esperando") +
-          " a sua decisão em Finanças." : " Toque em ⟳ Sincronizar.");
+          " a sua decisão (em Finanças ou em Guardar e sincronizar)." : " Toque em ⟳ Sincronizar.");
     topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
   }
   const ult = document.getElementById("ultima-sync-topo");
@@ -225,9 +225,33 @@ function desenharFila() {
     : "Ainda não sincronizou neste aparelho.") +
     (estado.ultimoErroSync ? " ⚠ Último erro: " + estado.ultimoErroSync : "");
   const el = document.getElementById("fila-status");
-  el.textContent = estado.fila.length === 0
+  if (el) el.textContent = estado.fila.length === 0
     ? "Nada esperando sincronização."
     : estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " para sincronizar com o Google.";
+  // Conflitos fora das finanças (postagens, tarefas, agenda, notas...):
+  // mesma caixa vermelha e mesmos botões de decisão, aqui em Ajustes.
+  // Os de finanças continuam em Finanças, sem duplicar.
+  const caixa = document.getElementById("fila-conflitos");
+  if (caixa) {
+    const tiposFinancas = ["financa", "cartao", "transferencia", "conta-pagar-nova",
+      "conta-pagar-baixa", "excluir-transacao", "editar-transacao", "mover-transacao",
+      "restaurar-transacao", "limite-cartao", "alerta-config"];
+    const conflitos = (estado.fila || []).filter(function (i) {
+      return i.conflito && tiposFinancas.indexOf(i.tipo) < 0;
+    });
+    caixa.innerHTML = conflitos.map(function (i) {
+      const d = i.conflito.detalhe || {};
+      return '<div style="background:#fef2f2;border:2px solid #b91c1c;padding:12px;border-radius:10px;margin-top:8px;font-size:17px">' +
+        "<strong>⚠ Conflito — preciso da sua decisão.</strong><br>" +
+        escHtml(i.conflito.mensagem || "") +
+        (d.planilha ? "<br><strong>No Google:</strong> " + escHtml(d.planilha) : "") +
+        (d.tentativa ? "<br><strong>O que você tentou:</strong> " + escHtml(d.tentativa) : "") +
+        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+        '<button data-conflito-manter="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Manter o do Google</button>' +
+        '<button data-conflito-aplicar="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Aplicar o meu</button>' +
+        "</div></div>";
+    }).join("");
+  }
 }
 
 /* ---------- Hoje: compromissos (Agenda) e tarefas (Tarefas) ---------- */
@@ -248,9 +272,11 @@ function botaoAdiarTarefa(t) {
   b.addEventListener("click", function () {
     const nova = pedirNovaData("Adiar a tarefa “" + t.texto + "” para quando?", t.data);
     if (!nova) return;
+    const anterior = t.data || "";
     t.data = nova;
     salvar(); desenharTarefas(); desenharPrazos(); desenharCompromissos(); desenharResumo();
-    enfileirar({ tipo: "tarefa-adiar", tarefaId: t.id, texto: t.texto, data: nova, googleId: t.googleId || null });
+    enfileirar({ tipo: "tarefa-adiar", tarefaId: t.id, texto: t.texto, data: nova,
+      anterior: anterior, googleId: t.googleId || null });
   });
   return b;
 }
@@ -261,9 +287,11 @@ function botaoAdiarCompromisso(c) {
   b.addEventListener("click", function () {
     const nova = pedirNovaData("Adiar o compromisso “" + c.texto + "” (" + c.hora + ") para quando?", c.data);
     if (!nova) return;
+    const anterior = c.data || "";
     c.data = nova;
     salvar(); desenharCompromissos(); desenharResumo();
-    enfileirar({ tipo: "compromisso-adiar", compromissoId: c.id, texto: c.texto, data: nova, hora: c.hora, googleId: c.googleId || null });
+    enfileirar({ tipo: "compromisso-adiar", compromissoId: c.id, texto: c.texto, data: nova,
+      hora: c.hora, anterior: anterior, googleId: c.googleId || null });
   });
   return b;
 }
@@ -340,8 +368,10 @@ function cartaoTarefa(t) {
   check.type = "checkbox"; check.checked = !!t.feita;
   check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
   check.addEventListener("change", function () {
+    const anterior = !!t.feita;
     t.feita = check.checked; salvar(); desenharTarefas(); desenharPrazos(); desenharResumo();
-    enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita, googleId: t.googleId || null });
+    enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita,
+      anterior: anterior, googleId: t.googleId || null });
   });
   const span = document.createElement("span");
   span.className = "texto";
@@ -369,8 +399,10 @@ function cartaoTarefa(t) {
     c.type = "checkbox"; c.checked = !!sub.feita;
     c.setAttribute("aria-label", "Marcar subtarefa como feita: " + sub.texto);
     c.addEventListener("change", function () {
+      const anterior = !!sub.feita;
       sub.feita = c.checked; salvar(); desenharTarefas(); desenharPrazos();
-      enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto, feita: sub.feita, googleId: sub.googleId || null });
+      enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto,
+        feita: sub.feita, anterior: anterior, googleId: sub.googleId || null });
     });
     const txt = document.createElement("span");
     txt.className = "texto"; txt.textContent = sub.texto;
@@ -538,8 +570,10 @@ function editorPostagem(p) {
   btn.className = "grande"; btn.textContent = "Salvar alteração";
   btn.addEventListener("click", function () {
     const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
-    estado.fila.push({ tipo: "postagem-status", titulo: p.titulo, status: sel.value,
-      dataTexto: dataTexto, hora: campoHora.inp.value || "" });
+    enfileirar({ tipo: "postagem-status", titulo: p.titulo, status: sel.value,
+      dataTexto: dataTexto, hora: campoHora.inp.value || "",
+      anterior: { status: String(p.status || "").trim(), dataTexto: String(p.dataTexto || "").trim(),
+                  hora: String(p.hora || "").trim() } });
     p.status = sel.value;
     if (dataTexto) p.dataTexto = dataTexto;
     if (campoHora.inp.value) p.hora = campoHora.inp.value;
@@ -565,7 +599,7 @@ function editorCaixa(tema) {
   btn.className = "grande"; btn.textContent = "Mover";
   btn.addEventListener("click", function () {
     const dataTexto = campoData.inp.value ? dataBR(campoData.inp.value) : "";
-    estado.fila.push({ tipo: "postagem-mover", titulo: tema,
+    enfileirar({ tipo: "postagem-mover", titulo: tema,
       disciplina: campoDisc.inp.value.trim(), status: sel.value,
       dataTexto: dataTexto, hora: campoHora.inp.value || "" });
     estado.caixaEntrada = (estado.caixaEntrada || []).filter(function (t) { return t !== tema; });
@@ -844,6 +878,15 @@ function linhaExtratoHtml(l, guia) {
     '"><option value="">Ação ▾</option><option value="excluir">Excluir</option>' +
     '<option value="editar">Editar</option>' + mover + "</select></li>";
 }
+// --- Prévia visual "Meu dinheiro" (só no teste, NÃO aplicada aqui) ---
+// Separável da sincronização: aplicar depois = portar do teste apenas
+// (1) a seção de finanças do index.html, (2) os estilos .hero* do
+// styles.css e (3) textos/leituras dentro de desenharFinancas().
+// NÃO tocar em sincronizar/sincronizarDeVerdade, na fila (enfileirar),
+// nos envios (enviar*/baixar*/excluir*/editar*/mover*/patchProtegido) nem
+// nos handlers que enfileiram. Elementos novos da prévia (fin-tem etc.)
+// precisam de guarda "if (el)" aqui, como os demais, para a tela antiga
+// e a nova conviverem sem quebrar a sincronização.
 function desenharFinancas() {
   const el = document.getElementById("fin-saldo"); if (!el) return;
   const saldos = saldosComPendentes();
@@ -1040,8 +1083,8 @@ document.addEventListener("click", function (ev) {
     estado.fila = estado.fila.filter(function (i) { return i.id !== item.id; });
     if (recuperacao) {
       enfileirar(Object.assign({ tipo: "restaurar-transacao" }, recuperacao));
-      sincronizarSePuder();
     }
+    sincronizarSePuder(); // traz o estado do Google de volta para a tela
     salvar(); desenharFila(); desenharFinancas();
     return;
   }
@@ -1273,26 +1316,29 @@ function indicesComMarcador(linhas, inicio, colObs, marcador, incluirInativas) {
 // o conteúdo preservado. É a escrita condicional que a API de valores não
 // tem. Verificado na planilha fictícia em 30/12/2026 (texto, marcador em
 // Observações, célula vazia via regex ^$ e substituição vazia).
-let _sheetIdsFinancas = null;
-async function sheetIdDaGuia(guia) {
-  if (!_sheetIdsFinancas) {
+// v.116: a mesma troca condicional vale para QUALQUER planilha do app
+// (finanças, postagens e as demais), não só para a de finanças.
+const _sheetIdsPorPlanilha = {};
+async function sheetIdDaGuiaEm(idPlanilha, guia) {
+  if (!_sheetIdsPorPlanilha[idPlanilha]) {
     const r = await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
-      FONTES.financas + "?fields=sheets.properties(sheetId,title)");
-    _sheetIdsFinancas = {};
+      idPlanilha + "?fields=sheets.properties(sheetId,title)");
+    _sheetIdsPorPlanilha[idPlanilha] = {};
     (r.sheets || []).forEach(function (g) {
-      if (g.properties) _sheetIdsFinancas[g.properties.title] = g.properties.sheetId;
+      if (g.properties) _sheetIdsPorPlanilha[idPlanilha][g.properties.title] = g.properties.sheetId;
     });
   }
-  if (_sheetIdsFinancas[guia] === undefined) {
+  if (_sheetIdsPorPlanilha[idPlanilha][guia] === undefined) {
     throw new Error("Não achei a guia " + guia + " na planilha; nada foi alterado.");
   }
-  return _sheetIdsFinancas[guia];
+  return _sheetIdsPorPlanilha[idPlanilha][guia];
 }
-async function trocarCelulaSe(guia, indice, coluna, de, para) {
-  const sheetId = await sheetIdDaGuia(guia);
+async function sheetIdDaGuia(guia) { return sheetIdDaGuiaEm(FONTES.financas, guia); }
+async function trocarCelulaSeEm(idPlanilha, guia, indice, coluna, de, para) {
+  const sheetId = await sheetIdDaGuiaEm(idPlanilha, guia);
   const vazio = String(de === undefined || de === null ? "" : de).trim() === "";
   const r = await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
-    FONTES.financas + ":batchUpdate", {
+    idPlanilha + ":batchUpdate", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ requests: [{ findReplace: {
       find: vazio ? "^\\s*$" : String(de), replacement: String(para),
@@ -1304,12 +1350,78 @@ async function trocarCelulaSe(guia, indice, coluna, de, para) {
   const rep = r && r.replies && r.replies[0] && r.replies[0].findReplace;
   return (rep && rep.occurrencesChanged) || 0;
 }
+function trocarCelulaSe(guia, indice, coluna, de, para) {
+  return trocarCelulaSeEm(FONTES.financas, guia, indice, coluna, de, para);
+}
 function conflito(msg, detalhe) {
   const e = new Error("Conflito — nada foi alterado: " + msg +
     " O item ficou pendente; confira na planilha e decida.");
   e.conflito = true;
   e.detalhe = detalhe || null; // { planilha: "...", tentativa: "..." }
   return e;
+}
+// --- v.116: proteção fora das finanças ---
+// Tarefas/Agenda/Docs não têm troca condicional de célula. O que dá para
+// fazer, e o app faz: reler imediatamente antes de gravar, comparar com o
+// valor que havia quando o Júlio pediu (item.anterior), gravar com
+// If-Match (etag) quando o Google aceita, e reler depois conferindo.
+// Divergiu em qualquer ponto = conflito visível, com o conteúdo do outro
+// lado preservado; nunca sobrescreve em silêncio. Janela residual: uma
+// edição caindo exatamente durante o trânsito do PATCH, se o Google
+// ignorar o If-Match, ainda pode ser sobrescrita nesse campo — é o limite
+// dessas APIs (documentado no resumo da v.116).
+async function patchProtegido(item, url, corpo, lerAtual, rotulo, valorNovo, valorAnterior) {
+  const antes = await chamarGoogle(url);
+  const atual = lerAtual(antes);
+  if (atual === valorNovo) return antes; // outro aparelho já fez o mesmo
+  if (!item.forcar && valorAnterior !== undefined && valorAnterior !== null &&
+      atual !== valorAnterior) {
+    throw conflito(rotulo + " mudou no Google depois do seu pedido.", {
+      planilha: rotulo + ": " + atual, tentativa: rotulo + ": " + valorNovo
+    });
+  }
+  const cabecalhos = { "Content-Type": "application/json" };
+  if (antes && antes.etag) cabecalhos["If-Match"] = antes.etag;
+  try {
+    await chamarGoogle(url, { method: "PATCH", headers: cabecalhos,
+      body: JSON.stringify(corpo) });
+  } catch (e) {
+    if (/\b412\b/.test(e.message || "")) {
+      const agora = await chamarGoogle(url);
+      if (lerAtual(agora) === valorNovo) return agora; // outro aparelho fez o mesmo
+      throw conflito(rotulo + " mudou no Google no instante da gravação.", {
+        planilha: rotulo + ": " + lerAtual(agora), tentativa: rotulo + ": " + valorNovo
+      });
+    }
+    throw e;
+  }
+  const depois = await chamarGoogle(url);
+  if (lerAtual(depois) !== valorNovo) {
+    throw conflito(rotulo + " mudou no Google logo depois da gravação; " +
+      "o que está lá ficou preservado.", {
+      planilha: rotulo + ": " + lerAtual(depois), tentativa: rotulo + ": " + valorNovo
+    });
+  }
+  return depois;
+}
+// Acréscimo (append) com conferência de duplicidade só na nova tentativa:
+// item.tentouAntes marca que uma tentativa anterior pode já ter gravado
+// (resposta perdida). Na primeira tentativa nunca suprime um lançamento
+// legítimo igual a outro; na nova, se a linha idêntica já está lá, não
+// grava de novo.
+async function acrescentarSemDuplicar(item, idPlanilha, faixa, valores, faixaLeitura, iguais) {
+  if (item.tentouAntes) {
+    const r = await lerPlanilha(idPlanilha, faixaLeitura);
+    const jaExiste = (r.values || []).some(function (l) { return iguais(l || []); });
+    if (jaExiste) return;
+  }
+  item.tentouAntes = true; salvar();
+  await acrescentarLinha(idPlanilha, faixa, valores);
+}
+function celulasIguais(linha, valores, deslocamento) {
+  return valores.every(function (v, j) {
+    return celulaTexto((linha || [])[(deslocamento || 0) + j]) === celulaTexto(v);
+  });
 }
 function descreverLinha(l, cartao) {
   l = l || [];
@@ -1405,10 +1517,31 @@ function localizarTransacao(linhas, item) {
   const inicio = cartao ? 12 : 5;
   const colObs = cartao ? 2 : 6;
   const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  // v.116: linha histórica reativada na planilha (Situação de volta para
+  // Realizado) volta a contar e aparece no extrato normalmente. Ela pode
+  // dividir o identificador original com a linha nova da edição; nesse
+  // caso desempata pelo marcador mais específico e, depois, por
+  // descrição+valor+banco+data. Só vira conflito se continuar ambíguo.
+  let ambiguo = null;
   for (const marcador of marcadores) {
     const achados = indicesComMarcador(linhas, inicio, colObs, marcador);
     if (achados.length === 1) return { indice: achados[0], marcador: marcador };
-    if (achados.length > 1) throw conflito("o identificador " + marcador + " aparece em mais de uma linha.");
+    if (achados.length > 1 && !ambiguo) ambiguo = { marcador: marcador, achados: achados };
+  }
+  if (ambiguo) {
+    const compativeis = ambiguo.achados.filter(function (i) {
+      const l = linhas[i] || [];
+      const hist = cartao ? l[1] : l[2];
+      const v = Math.abs(valorPlanilha(l[5])) *
+        (String(l[3] || "").trim() === (cartao ? "Pagamento" : "Saída") ? -1 : 1);
+      return String(hist || "").trim() === String(item.historico || "").trim() &&
+        centavos(v) === centavos(item.valor) &&
+        (cartao || !item.banco || normalizarBanco(l[1]) === normalizarBanco(item.banco)) &&
+        (!item.dataOriginal || String(l[0] || "").trim() === String(item.dataOriginal).trim());
+    });
+    if (compativeis.length === 1) return { indice: compativeis[0], marcador: ambiguo.marcador };
+    throw conflito("o identificador " + ambiguo.marcador + " aparece em mais de uma linha ativa " +
+      "(talvez uma linha antiga tenha sido reativada na planilha).");
   }
   const candidatas = [];
   (linhas || []).forEach(function (l, i) {
@@ -1948,6 +2081,151 @@ async function baixarContaPagar(item) {
   }
 }
 
+// --- v.116: postagens e notas com a mesma proteção das finanças ---
+// POSTAGENS (planilha): só trocas condicionais de célula. Se status/data/
+// hora mudaram na planilha depois do pedido (item.anterior) ou no trânsito
+// da gravação, nada é sobrescrito: conflito para o Júlio decidir.
+async function enviarPostagem(item) {
+  if (item.tipo === "postagem-mover") {
+    // 1) Destino primeiro (acréscimo, nunca sobrescreve); retry reconhece
+    //    o título e não duplica.
+    const rp2 = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+    const jaExiste = (rp2.values || []).some(function (l) {
+      return (l[1] || "").trim() === item.titulo;
+    });
+    if (!jaExiste) {
+      await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
+        [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
+    }
+    // 2) Só depois limpa a caixa, com troca condicional: se a célula do
+    //    tema mudou no trânsito, o conteúdo novo fica preservado.
+    const rc = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
+    const linhasC = rc.values || [];
+    for (let i = 0; i < linhasC.length; i++) {
+      const celula = celulaTexto((linhasC[i] || [])[0]);
+      if (celula === item.titulo) {
+        if (item.forcar) {
+          await gravarCelula(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1), "");
+        } else {
+          const trocou = await trocarCelulaSeEm(FONTES.postagens, "CAIXA ENTRADA", i, 2, celula, "");
+          if (!trocou) {
+            const agora = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1) + ":C" + (i + 1));
+            const conteudo = celulaTexto(((agora.values || [])[0] || [])[0]);
+            if (conteudo) throw conflito("a caixa de entrada mudou na planilha durante a mudança de “" +
+              item.titulo + "”; o tema já está em postagens e nada foi apagado da caixa.", {
+              planilha: "caixa: " + conteudo, tentativa: "mover “" + item.titulo + "” para postagens"
+            });
+          }
+        }
+      }
+    }
+    return;
+  }
+  // postagem-status
+  const rp = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
+  const linhasP = rp.values || [];
+  let indice = -1;
+  for (let i = 0; i < linhasP.length; i++) {
+    if (celulaTexto((linhasP[i] || [])[1]) === item.titulo) { indice = i; break; }
+  }
+  if (indice < 0) throw new Error("Tema não encontrado na planilha: " + item.titulo);
+  const linha = linhasP[indice] || [];
+  // Campos: [coluna na planilha, valor atual, valor pedido, valor anterior, nome]
+  const campos = [
+    [5, celulaTexto(linha[3]), item.status,
+     item.anterior ? celulaTexto(item.anterior.status) : null, "status"],
+    [4, celulaTexto(linha[2]), item.dataTexto || "",
+     item.anterior ? celulaTexto(item.anterior.dataTexto) : null, "data"],
+    [6, celulaTexto(linha[4]), item.hora || "",
+     item.anterior ? celulaTexto(item.anterior.hora) : null, "hora"]
+  ].filter(function (c) { return c[2] !== ""; }); // campo vazio no pedido = não mexer
+  const descrever = function (vals) {
+    return "“" + item.titulo + "” · " + vals.filter(Boolean).join(" · ");
+  };
+  if (!item.forcar) {
+    for (const c of campos) {
+      if (c[3] !== null && c[1] !== c[3] && c[1] !== c[2]) {
+        throw conflito("“" + item.titulo + "” mudou na planilha depois do seu pedido (" + c[4] + ").", {
+          planilha: descrever([celulaTexto(linha[3]), celulaTexto(linha[2]), celulaTexto(linha[4])]),
+          tentativa: descrever([item.status, item.dataTexto, item.hora])
+        });
+      }
+    }
+  }
+  for (const c of campos) {
+    if (c[1] === c[2]) continue; // já está como pedido (outro aparelho fez igual)
+    if (item.forcar) {
+      const letra = "ABCDEFG"[c[0]];
+      await gravarCelula(FONTES.postagens, "PROG. POST.!" + letra + (indice + 1), c[2]);
+      continue;
+    }
+    const trocou = await trocarCelulaSeEm(FONTES.postagens, "PROG. POST.", indice, c[0], c[1], c[2]);
+    if (!trocou) {
+      const agora = await lerPlanilha(FONTES.postagens, "PROG. POST.!C" + (indice + 1) + ":G" + (indice + 1));
+      const l2 = ((agora.values || [])[0]) || [];
+      const atualCampo = celulaTexto(l2[c[0] - 2]);
+      if (atualCampo !== c[2]) {
+        throw conflito("“" + item.titulo + "” mudou na planilha no instante da gravação (" + c[4] + "); " +
+          "o que está lá ficou preservado.", {
+          planilha: descrever([celulaTexto(l2[3]), celulaTexto(l2[2]), celulaTexto(l2[4])]),
+          tentativa: descrever([item.status, item.dataTexto, item.hora])
+        });
+      }
+    }
+  }
+}
+// Notas (Google Docs): acrescentar no FIM do documento sem depender de
+// índice (endOfSegmentLocation), então edição simultânea não faz a nota
+// cair no meio do texto; e bloco já presente não duplica na nova tentativa.
+const DOC_NOTAS_ID = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+function textoDoDoc(doc) {
+  let texto = "";
+  ((doc && doc.body && doc.body.content) || []).forEach(function (bloco) {
+    ((bloco.paragraph && bloco.paragraph.elements) || []).forEach(function (el) {
+      if (el.textRun && el.textRun.content) texto += el.textRun.content;
+    });
+  });
+  return texto;
+}
+async function enviarNota(item) {
+  const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID, {});
+  if (textoDoDoc(doc).indexOf(bloco.trim()) < 0) {
+    await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ insertText: {
+        endOfSegmentLocation: { segmentId: "" }, text: bloco
+      } }] })
+    });
+    const depois = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID, {});
+    if (textoDoDoc(depois).indexOf(bloco.trim()) < 0) {
+      throw new Error("A nota não conferiu no documento; ficou pendente para nova tentativa segura.");
+    }
+  }
+  const local = (estado.notas || []).find(n => n.id === item.notaId);
+  if (local) local.noDocs = true;
+}
+async function apagarNota(item) {
+  const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
+  const r = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID + ":batchUpdate", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ replaceAllText: {
+      containsText: { text: bloco, matchCase: true }, replaceText: ""
+    } }] })
+  });
+  const rep = r && r.replies && r.replies[0] && r.replies[0].replaceAllText;
+  if (rep && rep.occurrencesChanged) return;
+  // Nada trocou: ou já foi apagada, ou foi editada no documento ao mesmo
+  // tempo. Editada = conflito, sem apagar o conteúdo novo.
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID, {});
+  const texto = textoDoDoc(doc);
+  if (!item.forcar && texto.indexOf(item.titulo) >= 0) {
+    throw conflito("a nota “" + item.titulo + "” foi editada no documento; não apaguei nada.", {
+      planilha: "nota editada no documento NOTAS", tentativa: "apagar a nota “" + item.titulo + "”"
+    });
+  }
+}
+
 let _sincronizando = false;
 async function sincronizar() {
   if (_sincronizando) return;
@@ -1974,43 +2252,38 @@ async function sincronizarDeVerdade() {
       if (item.conflito && !item.forcar) continue;
       try {
         if (item.tipo === "dose") {
-          await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G",
-            [dataBR(item.data), item.medicacao || "Carbamazepina", item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"]);
+          // Dose é única por dia+remédio+hora: se já está lá (outro
+          // aparelho ou nova tentativa), não duplica.
+          const doseValores = [dataBR(item.data), item.medicacao || "Carbamazepina",
+            item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"];
+          const rDoses = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
+          const doseJa = (rDoses.values || []).some(function (l) {
+            return celulaTexto((l || [])[0]) === doseValores[0] &&
+              celulaTexto((l || [])[1]).toLowerCase() === doseValores[1].toLowerCase() &&
+              celulaTexto((l || [])[2]) === celulaTexto(doseValores[2]);
+          });
+          if (!doseJa) await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
         } else if (item.tipo === "sintoma") {
-          await acrescentarLinha(FONTES.diario, "Diário de Sintomas!A:D",
-            [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"]);
+          const sintomaValores = [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"];
+          await acrescentarSemDuplicar(item, FONTES.diario, "Diário de Sintomas!A:D",
+            sintomaValores, "Diário de Sintomas!A:D",
+            function (l) { return celulasIguais(l, sintomaValores, 0); });
         } else if (item.tipo === "financa" || item.tipo === "transferencia") {
           await enviarLancamentoFinanceiro(item);
         } else if (item.tipo === "nota") {
-          // Todas as notas vão para o documento NOTAS dele no Google Docs.
-          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
-          const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId, {});
-          const conteudo = (doc.body && doc.body.content) || [];
-          const fim = conteudo.length ? (conteudo[conteudo.length - 1].endIndex || 2) : 2;
-          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ requests: [{ insertText: {
-              location: { index: Math.max(1, fim - 1) },
-              text: "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n"
-            } }] })
-          });
-          const local = (estado.notas || []).find(n => n.id === item.notaId);
-          if (local) local.noDocs = true;
+          await enviarNota(item);
         } else if (item.tipo === "apagar-nota") {
-          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
-          const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
-          await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
-            method: "POST", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ requests: [{ replaceAllText: {
-              containsText: { text: bloco, matchCase: true }, replaceText: ""
-            } }] })
-          });
+          await apagarNota(item);
         } else if (item.tipo === "solicitacao") {
-          await acrescentarLinha(FONTES.solicitacoes, "Solicitações!B:I",
-            [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, "", item.resumo, "Não", ""]);
+          const solValores = [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, "", item.resumo, "Não", ""];
+          await acrescentarSemDuplicar(item, FONTES.solicitacoes, "Solicitações!B:I",
+            solValores, "Solicitações!B:I",
+            function (l) { return celulasIguais(l, solValores, 0); });
         } else if (item.tipo === "orcamento") {
-          await acrescentarLinha(FONTES.orcamentos, "Orçamentos!A:F",
-            [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs]);
+          const orcValores = [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs];
+          await acrescentarSemDuplicar(item, FONTES.orcamentos, "Orçamentos!A:F",
+            orcValores, "Orçamentos!A:F",
+            function (l) { return celulasIguais(l, orcValores, 0); });
         } else if (item.tipo === "tema-caixa") {
           const rcx = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
           const jaNaCaixa = (rcx.values || []).some(function (l) {
@@ -2018,38 +2291,7 @@ async function sincronizarDeVerdade() {
           });
           if (!jaNaCaixa) await acrescentarLinha(FONTES.postagens, "CAIXA ENTRADA!C:C", [item.tema]);
         } else if (item.tipo === "postagem-mover" || item.tipo === "postagem-status") {
-          // Edição feita pelo Júlio no app: a planilha POSTAGENS continua principal.
-          // Acha a linha pelo título exato antes de escrever, para não mexer na linha errada.
-          if (item.tipo === "postagem-mover") {
-            const rc = await lerPlanilha(FONTES.postagens, "CAIXA ENTRADA!C:C");
-            const linhasC = rc.values || [];
-            for (let i = 0; i < linhasC.length; i++) {
-              if ((linhasC[i][0] || "").trim() === item.titulo) {
-                await gravarCelula(FONTES.postagens, "CAIXA ENTRADA!C" + (i + 1), "");
-              }
-            }
-            const rp2 = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
-            const jaExiste = (rp2.values || []).some(function (l) {
-              return (l[1] || "").trim() === item.titulo;
-            });
-            if (!jaExiste) {
-              await acrescentarLinha(FONTES.postagens, "PROG. POST.!C:G",
-                [item.disciplina || "", item.titulo, item.dataTexto || "", item.status, item.hora || ""]);
-            }
-          } else {
-            const rp = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
-            const linhasP = rp.values || [];
-            let achou = false;
-            for (let i = 0; i < linhasP.length; i++) {
-              if ((linhasP[i][1] || "").trim() === item.titulo) {
-                await gravarCelula(FONTES.postagens, "PROG. POST.!F" + (i + 1), item.status);
-                if (item.dataTexto) await gravarCelula(FONTES.postagens, "PROG. POST.!E" + (i + 1), item.dataTexto);
-                if (item.hora) await gravarCelula(FONTES.postagens, "PROG. POST.!G" + (i + 1), item.hora);
-                achou = true; break;
-              }
-            }
-            if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
-          }
+          await enviarPostagem(item);
         } else if (item.tipo === "limite-cartao") {
           const atualLimite = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
           const deLimite = celulaTexto(((atualLimite.values || [])[0] || [])[0]);
@@ -2089,10 +2331,24 @@ async function sincronizarDeVerdade() {
           await enviarLancamentoFinanceiro(item);
         } else if (item.tipo === "tarefa-nova") {
           const listaId = await pegarListaTarefas();
-          const corpo = { title: item.texto };
-          if (item.data) corpo.due = item.data + "T00:00:00.000Z";
-          const criada = await criarTarefaGoogle(listaId, corpo);
           const local = estado.tarefas.find(t => t.id === item.tarefaId);
+          let criada = null;
+          if (item.tentouAntes) {
+            // Nova tentativa: se a anterior gravou e a resposta se perdeu,
+            // adota a tarefa já criada em vez de duplicar.
+            const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId +
+              "/tasks?showCompleted=true&maxResults=100");
+            criada = (r.items || []).find(function (t) {
+              return !t.parent && t.title === item.texto &&
+                (!item.data || String(t.due || "").slice(0, 10) === item.data);
+            }) || null;
+          }
+          if (!criada) {
+            item.tentouAntes = true; salvar();
+            const corpo = { title: item.texto };
+            if (item.data) corpo.due = item.data + "T00:00:00.000Z";
+            criada = await criarTarefaGoogle(listaId, corpo);
+          }
           if (local) local.googleId = criada.id;
           // subtarefas que já existiam localmente vão vinculadas à tarefa mãe
           if (local) {
@@ -2111,7 +2367,18 @@ async function sincronizarDeVerdade() {
             // já foi enviada junto com a tarefa mãe
           } else if (mae && mae.googleId) {
             const listaId = await pegarListaTarefas();
-            const criada = await criarTarefaGoogle(listaId, { title: item.texto }, mae.googleId);
+            let criada = null;
+            if (item.tentouAntes) {
+              const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId +
+                "/tasks?showCompleted=true&maxResults=100");
+              criada = (r.items || []).find(function (t) {
+                return t.parent === mae.googleId && t.title === item.texto;
+              }) || null;
+            }
+            if (!criada) {
+              item.tentouAntes = true; salvar();
+              criada = await criarTarefaGoogle(listaId, { title: item.texto }, mae.googleId);
+            }
             if (sub) sub.googleId = criada.id;
           } else {
             throw new Error("Tarefa mãe ainda não está no Google Tarefas; subtarefa fica na fila.");
@@ -2129,9 +2396,14 @@ async function sincronizarDeVerdade() {
           }
           if (googleId) {
             const listaId = await pegarListaTarefas();
-            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
-              { method: "PATCH", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ status: item.feita ? "completed" : "needsAction" }) });
+            const novoStatus = item.feita ? "completed" : "needsAction";
+            const anteriorStatus = item.anterior === undefined ? null
+              : (item.anterior ? "completed" : "needsAction");
+            await patchProtegido(item,
+              "https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { status: novoStatus },
+              function (t) { return (t && t.status) || ""; },
+              "a tarefa “" + (item.texto || "") + "”", novoStatus, anteriorStatus);
           }
           // sem googleId (nunca sincronizou), a marcação fica só no aparelho — ver README
         } else if (item.tipo === "tarefa-adiar") {
@@ -2142,9 +2414,12 @@ async function sincronizarDeVerdade() {
           }
           if (googleId) {
             const listaId = await pegarListaTarefas();
-            await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
-              { method: "PATCH", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ due: item.data + "T00:00:00.000Z" }) });
+            await patchProtegido(item,
+              "https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks/" + googleId,
+              { due: item.data + "T00:00:00.000Z" },
+              function (t) { return String((t && t.due) || "").slice(0, 10); },
+              "a data da tarefa “" + (item.texto || "") + "”", item.data,
+              item.anterior || null);
           }
         } else if (item.tipo === "compromisso-adiar") {
           let googleId = item.googleId;
@@ -2155,25 +2430,47 @@ async function sincronizarDeVerdade() {
           if (googleId) {
             const inicio = new Date(item.data + "T" + item.hora + ":00");
             const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
-            await chamarGoogle(
+            await patchProtegido(item,
               "https://www.googleapis.com/calendar/v3/calendars/primary/events/" + googleId,
-              { method: "PATCH", headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
-                  end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
-                }) });
+              { start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                end: { dateTime: fim.toISOString(), timeZone: "America/Recife" } },
+              function (ev) {
+                const q = ev && ev.start && (ev.start.dateTime || ev.start.date) || "";
+                if (!q) return "";
+                if (ev.start.date && !ev.start.dateTime) return ev.start.date;
+                const d = new Date(q);
+                return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+                  "-" + String(d.getDate()).padStart(2, "0");
+              },
+              "a data do compromisso “" + (item.texto || "") + "”", item.data,
+              item.anterior || null);
           }
         } else if (item.tipo === "compromisso-novo") {
           const inicio = new Date(item.data + "T" + item.hora + ":00");
           const fim = new Date(inicio.getTime() + 60 * 60 * 1000);
-          const evento = await chamarGoogle(
-            "https://www.googleapis.com/calendar/v3/calendars/primary/events",
-            { method: "POST", headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                summary: item.texto,
-                start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
-                end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
-              }) });
+          let evento = null;
+          if (item.tentouAntes) {
+            const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
+              "?timeMin=" + encodeURIComponent(new Date(inicio.getTime() - 60000).toISOString()) +
+              "&timeMax=" + encodeURIComponent(new Date(fim.getTime() + 60000).toISOString()) +
+              "&singleEvents=true";
+            const r = await chamarGoogle(url);
+            evento = (r.items || []).find(function (ev) {
+              return ev.summary === item.texto && ev.start &&
+                new Date(ev.start.dateTime || ev.start.date).getTime() === inicio.getTime();
+            }) || null;
+          }
+          if (!evento) {
+            item.tentouAntes = true; salvar();
+            evento = await chamarGoogle(
+              "https://www.googleapis.com/calendar/v3/calendars/primary/events",
+              { method: "POST", headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  summary: item.texto,
+                  start: { dateTime: inicio.toISOString(), timeZone: "America/Recife" },
+                  end: { dateTime: fim.toISOString(), timeZone: "America/Recife" }
+                }) });
+          }
           const local = estado.compromissos.find(c => c.id === item.compromissoId);
           if (local) local.googleId = evento.id;
         }
@@ -2576,8 +2873,10 @@ function desenharResumo() {
     check.type = "checkbox"; check.checked = false;
     check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
     check.addEventListener("change", function () {
+      const anterior = !!t.feita;
       t.feita = true; salvar(); desenharTudo();
-      enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: true, googleId: t.googleId || null });
+      enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: true,
+        anterior: anterior, googleId: t.googleId || null });
     });
     const span = document.createElement("span");
     span.className = "texto" + (atrasada ? " vencida" : "");
@@ -2615,10 +2914,164 @@ function desenharResumo() {
   ];
   linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
 }
+
+/* ---------- Planilhas dentro do app (v.116, somente leitura) ----------
+   Mostra, no celular, as planilhas e abas a partir do que a sincronização
+   JÁ traz para o aparelho (estado). Não busca nada novo e não escreve
+   nada: é só leitura organizada, com somas do que está na tela. Aba que a
+   sincronização não traz aparece marcada como tal, sem inventar dado. */
+function montarPlanilhasHtml(e) {
+  e = e || {};
+  const esc = escHtml;
+  const tabela = function (cabecalhos, linhas, rodape) {
+    if (!linhas.length) return '<p class="ajuda">Nada aqui ainda. Sincronize para trazer.</p>';
+    return '<div class="tabela-wrap"><table class="planilha"><thead><tr>' +
+      cabecalhos.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") +
+      "</tr></thead><tbody>" +
+      linhas.map(function (l) {
+        return "<tr>" + l.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>";
+      }).join("") + "</tbody>" +
+      (rodape ? "<tfoot><tr>" + rodape.map(function (c) {
+        return "<td><strong>" + esc(c) + "</strong></td>"; }).join("") + "</tr></tfoot>" : "") +
+      "</table></div>";
+  };
+  const aba = function (nome, conteudo) {
+    return '<div class="aba-planilha"><h4>' + esc(nome) + "</h4>" + conteudo + "</div>";
+  };
+  const planilha = function (nome, abas, aberta) {
+    return '<details class="planilha-cartao"' + (aberta ? " open" : "") +
+      '><summary>📊 ' + esc(nome) + "</summary>" + abas.join("") + "</details>";
+  };
+  const soma = function (lista, f) {
+    return (lista || []).reduce(function (a, x) { return a + (f ? f(x) : x); }, 0);
+  };
+
+  // Finanças por banco e cartão — nova
+  const saldos = e.saldosBancos || {};
+  const totalBancos = soma(BANCOS, function (b) { return saldos[b] || 0; });
+  const extratoLinhas = [];
+  let entradasTela = 0, saidasTela = 0;
+  BANCOS.forEach(function (b) {
+    ((e.extratoBancos || {})[b] || []).forEach(function (l) {
+      extratoLinhas.push([l.data || "", b, l.historico || "",
+        l.valor >= 0 ? "Entrada" : "Saída", reais(Math.abs(l.valor || 0))]);
+      if (l.valor >= 0) entradasTela += l.valor; else saidasTela += Math.abs(l.valor);
+    });
+  });
+  const cartao = e.cartaoNovo || {};
+  const contas = e.contasPagar || [];
+  const pendentes = contas.filter(function (c) {
+    return String(c.status || "Pendente").trim() === "Pendente";
+  });
+  const financas = planilha("Finanças por banco e cartão — nova", [
+    aba("RESUMO", tabela(["Banco", "Saldo confirmado"],
+      BANCOS.map(function (b) { return [b, reais(saldos[b] || 0)]; }),
+      ["Total nos bancos", reais(totalBancos)])),
+    aba("EXTRATO (10 mais recentes de cada banco)", tabela(
+      ["Data", "Banco", "Descrição", "Tipo", "Valor"], extratoLinhas,
+      ["Soma do que está aqui", "", "", "Entradas " + reais(entradasTela),
+       "Saídas " + reais(saidasTela)])),
+    aba("CARTÃO", tabela(["", "Valor"], [
+      ["Limite total", reais(cartao.limiteTotal || 0)],
+      ["Limite disponível", reais(cartao.limiteDisponivel || 0)],
+      ["Dívida total", reais(cartao.divida || 0)],
+      ["Fatura aberta", reais(cartao.fatura || 0)]
+    ]) + tabela(["Data", "Descrição", "Tipo", "Valor"],
+      (e.ultimosCartao || []).map(function (l) {
+        return [l.data || "", l.historico || "", l.rotulo || "", reais(Math.abs(l.valor || 0))];
+      }),
+      ["Soma do que está aqui", "", "", reais(soma(e.ultimosCartao,
+        function (l) { return Math.abs(l.valor || 0); }))])),
+    aba("CONTAS A PAGAR", tabela(["Vencimento", "Banco", "Descrição", "Valor", "Status"],
+      contas.map(function (c) {
+        return [c.vencimento || "", c.banco || "", c.descricao || "",
+          reais(Math.abs(c.valor || 0)), c.status || "Pendente"];
+      }),
+      ["Total pendente", "", "", reais(soma(pendentes,
+        function (c) { return Math.abs(c.valor || 0); })), pendentes.length + " conta(s)"])),
+    aba("PLANEJAMENTO MENSAL",
+      '<p class="ajuda">Esta aba não vem na sincronização do app; veja na planilha.</p>')
+  ], true);
+
+  // POSTAGENS
+  const postagens = e.postagens || [];
+  const porStatus = {};
+  postagens.forEach(function (p) {
+    const st = String(p.status || "(sem status)").trim().toUpperCase();
+    porStatus[st] = (porStatus[st] || 0) + 1;
+  });
+  const post = planilha("POSTAGENS", [
+    aba("PROG. POST.", tabela(["Disciplina", "Tema", "Data", "Status", "Hora"],
+      postagens.map(function (p) {
+        return [p.disciplina || "", p.titulo || "", p.dataTexto || "",
+          p.status || "", p.hora || ""];
+      }),
+      ["Total", postagens.length + " tema(s)",
+       Object.keys(porStatus).map(function (st) {
+         return st + ": " + porStatus[st]; }).join(" · "), "", ""])),
+    aba("CAIXA ENTRADA", tabela(["Tema"],
+      (e.caixaEntrada || []).map(function (t) { return [t]; }),
+      ["Total", (e.caixaEntrada || []).length + " ideia(s)"]))
+  ]);
+
+  // Diário de sintomas (doses de hoje já trazidas)
+  const hoje = hojeISO();
+  const dosesHoje = (e.doses || {})[hoje] || {};
+  const diario = planilha("Diário de sintomas", [
+    aba("Registro de Medicação (hoje)", tabela(["Remédio", "Hora programada", "Hora tomada"],
+      Object.keys(dosesHoje).sort().map(function (chave) {
+        const partes = chave.split("|");
+        const med = (e.medicacoes || []).find(function (m) { return m.id === partes[0]; });
+        return [med ? med.nome : partes[0], partes[1] || "", dosesHoje[chave]];
+      }),
+      ["Total hoje", Object.keys(dosesHoje).length + " dose(s) registrada(s)", ""]))
+  ]);
+
+  // ONDE PAREI
+  const onde = planilha("ONDE PAREI", [
+    aba("ONDE PAREI", tabela(["Data", "Leitura", "Referência", "Minutos"],
+      (e.ondeParei || []).slice().reverse().map(function (r) {
+        return [r.data || "", r.historico || "", r.referencia || "", r.minutos || ""];
+      }),
+      ["Total", (e.ondeParei || []).length + " registro(s)", "",
+       soma(e.ondeParei, function (r) { return Number(r.minutos) || 0; }) + " min"]))
+  ]);
+
+  // MINHAS SOLICITAÇÕES
+  const sols = e.solicitacoesPlanilha || [];
+  const respondidas = sols.filter(function (x) {
+    return String(x.respondida || "").toLowerCase().startsWith("s");
+  }).length;
+  const solicitacoes = planilha("MINHAS SOLICITAÇÕES", [
+    aba("Solicitações", tabela(["Protocolo", "Data", "Quem", "Resumo", "Respondida"],
+      sols.map(function (x) {
+        return [x.protocolo || "", x.data || "", x.quem || "", x.resumo || "",
+          x.respondida || ""];
+      }),
+      ["Total", sols.length + " solicitação(ões)", respondidas + " respondida(s)", "", ""]))
+  ]);
+
+  const cabeca = '<p class="ajuda">Somente leitura: o que a sincronização já trouxe ' +
+    'para este aparelho. Nada aqui altera as planilhas.' +
+    (e.ultimaSync
+      ? " Última sincronização: " + new Date(e.ultimaSync).toLocaleString("pt-BR",
+          { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
+      : " Ainda não sincronizou neste aparelho — sincronize para trazer os dados.") +
+    ((e.fila || []).length
+      ? " Há " + e.fila.length + " item(ns) esperando envio, ainda não confirmados nas planilhas."
+      : "") + "</p>";
+  return cabeca + financas + post + diario + onde + solicitacoes;
+}
+function desenharPlanilhas() {
+  const caixa = document.getElementById("planilhas-conteudo");
+  if (!caixa) return;
+  caixa.innerHTML = montarPlanilhasHtml(estado);
+}
+
 function desenharTudo() {
   [desenharResumo,desenharCabecalho,desenharCompromissos,desenharTarefas,desenharPrazos,
    desenharTrilha,desenharPostagens,desenharDiario,desenharFinancas,desenharNotas,
-   desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharFila]
+   desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharPlanilhas,desenharFila]
    .forEach(function(f){ try { f(); } catch(e) {} });
 }
 

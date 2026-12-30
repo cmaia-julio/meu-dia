@@ -11,7 +11,7 @@
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.115</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.116</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -26,6 +26,7 @@
   <button data-tela="financas">💰 Finanças</button>
   <button data-tela="notas">📝 Notas</button>
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
+  <button data-tela="planilhas">📊 Planilhas</button>
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
   <!-- Pedagógico retirado em 28/12/2026 a pedido do Júlio -->
   <button id="btn-sincronizar-topo" class="sincronizar-topo">⟳ Sincronizar</button>
@@ -380,10 +381,17 @@
     </div>
   </section>
 
+  <!-- PLANILHAS (somente leitura, do que a sincronização já traz) -->
+  <section id="tela-planilhas" class="tela">
+    <h2>Planilhas</h2>
+    <div id="planilhas-conteudo"></div>
+  </section>
+
   <!-- AJUSTES / BACKUP / SINCRONIZAÇÃO -->
   <section class="cartao ajustes">
     <h2>Guardar e sincronizar</h2>
     <p id="fila-status" class="ajuda"></p>
+    <div id="fila-conflitos"></div>
     <button id="btn-sincronizar" class="grande">Sincronizar com o Google agora</button>
     <p id="sync-status" class="ajuda" role="status"></p>
     <div class="linha-botoes">
@@ -414,7 +422,7 @@
 </main>
 
 <footer>
-  <p>v.115. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.116. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
