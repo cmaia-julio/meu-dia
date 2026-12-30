@@ -6,14 +6,14 @@
    As planilhas são as principais; o app nunca apaga nada nelas. */
 
 const FONTES = {
-  trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
-  postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
-  diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
+  trilha: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k",     // bloco_estudos_pnd_docencia_letras
+  postagens: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k",  // POSTAGENS (principal, só leitura aqui)
+  diario: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k",     // Diário de sintomas (principal)
   financas: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k", // Finanças por banco e cartão — nova (30/12/2026)
-  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
-  orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
-  ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
-  pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
+  solicitacoes: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k", // MINHAS SOLICITAÇÕES
+  orcamentos: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k", // Orçamentos
+  ondeParei: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k",  // ONDE PAREI
+  pedagogico: "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k" // Pedagógico — por botão
 };
 const BANCOS = ["Itaú", "Inter", "Santander", "Jota"]; // bancos da planilha nova
 const MESES_GUIA = ["janeiro","fevereiro","março","abril","maio","junho","julho","agosto","setembro","outubro","novembro","dezembro"];
@@ -1727,7 +1727,7 @@ async function sincronizarDeVerdade() {
           await enviarLancamentoFinanceiro(item);
         } else if (item.tipo === "nota") {
           // Todas as notas vão para o documento NOTAS dele no Google Docs.
-          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+          const docId = "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k";
           const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId, {});
           const conteudo = (doc.body && doc.body.content) || [];
           const fim = conteudo.length ? (conteudo[conteudo.length - 1].endIndex || 2) : 2;
@@ -1741,7 +1741,7 @@ async function sincronizarDeVerdade() {
           const local = (estado.notas || []).find(n => n.id === item.notaId);
           if (local) local.noDocs = true;
         } else if (item.tipo === "apagar-nota") {
-          const docId = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+          const docId = "1cDCD-GzQTcNWO9LLMSYtVTQol1-2vFYm073y7w0QP3k";
           const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
           await chamarGoogle("https://docs.googleapis.com/v1/documents/" + docId + ":batchUpdate", {
             method: "POST", headers: { "Content-Type": "application/json" },
