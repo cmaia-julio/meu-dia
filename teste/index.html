@@ -7,12 +7,13 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=111">
+<link rel="stylesheet" href="styles.css?v=previa1">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
   <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.114</span></h1>
   <p id="data-hoje"></p>
+  <p class="previa-banner">🧪 PRÉVIA DE TESTE — dados fictícios, nada aqui é o seu dinheiro de verdade.</p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
 </header>
@@ -23,7 +24,7 @@
   <button data-tela="trilha">📚 Trilha de estudos</button>
   <button data-tela="postagens">🎴 Postagens</button>
   <button data-tela="diario">💊 Diário</button>
-  <button data-tela="financas">💰 Finanças</button>
+  <button data-tela="financas">💰 Meu dinheiro</button>
   <button data-tela="notas">📝 Notas</button>
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
@@ -35,6 +36,7 @@
   <!-- HOJE -->
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
+    <p class="ajuda">Aqui fica o seu dia: eventos com hora e tarefas sem hora. Toque no quadradinho quando terminar.</p>
     <div class="atalhos">
       <button data-atalho="diario">💊 Remédio de hoje</button>
       <button data-atalho="postagens">🎴 Postagens</button>
@@ -87,6 +89,7 @@
   <!-- TRILHA -->
   <section id="tela-trilha" class="tela">
     <h2>Trilha de estudos</h2>
+    <p class="ajuda">A matéria de hoje e o cronômetro pra estudar em blocos de 30 minutos.</p>
     <div class="cartao destaque">
       <p class="rotulo">Matéria de hoje</p>
       <p id="materia-hoje" class="valor-grande"></p>
@@ -148,6 +151,7 @@
   <!-- DIÁRIO -->
   <section id="tela-diario" class="tela">
     <h2>Diário</h2>
+    <p class="ajuda">Remédio de hoje: um toque no botão registra que você tomou.</p>
     <p class="ajuda">Medicações de hoje. Um toque registra a dose.</p>
     <div id="doses"></div>
     <div class="cartao">
@@ -177,20 +181,31 @@
 
   <!-- FINANÇAS -->
   <section id="tela-financas" class="tela">
-    <h2>Finanças</h2>
+    <h2>Meu dinheiro</h2>
+    <p class="ajuda">Três perguntas, três respostas: o que você <strong>tem</strong>, o que você <strong>deve</strong> e o que <strong>vence</strong> em seguida.</p>
+    <div class="hero-grid">
+      <div class="hero hero-tem"><span class="hero-rotulo">💚 O que você tem</span><strong id="fin-tem">—</strong><small>nos bancos, confirmado</small></div>
+      <div class="hero hero-deve"><span class="hero-rotulo">💳 O que você deve</span><strong id="fin-deve">—</strong><small id="fin-deve-detalhe">cartão + contas, confirmado</small></div>
+      <div class="hero hero-vence"><span class="hero-rotulo">📌 Próximos vencimentos</span><div id="fin-proximos">—</div></div>
+    </div>
+    <div class="acoes-rapidas">
+      <button type="button" data-acao-rapida="entrada" class="acao-entrada">➕ Recebi dinheiro</button>
+      <button type="button" data-acao-rapida="saida" class="acao-saida">➖ Gastei / paguei</button>
+      <button type="button" data-acao-rapida="conta" class="acao-conta">📌 Conta pra pagar</button>
+    </div>
     <div class="cartao">
-      <h3>Saldo total nos bancos (confirmado)</h3>
-      <p class="ajuda">Direto da planilha nova, por banco.</p>
+      <h3>🏦 Dinheiro em cada banco</h3>
+      <p class="ajuda">Valores confirmados da planilha. “Ainda não carregou” quer dizer que o app ainda não buscou — não é zero.</p>
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
-      <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
+      <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">—</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
       <div id="fin-saldos-bancos" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px"></div>
       <h3 class="secao-financas secao-cartao">💳 Cartão de crédito</h3>
       <div class="grade-resumo">
-        <div class="caixa-resumo"><span>Limite disponível do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo"><span>Fatura em aberto (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo"><span>Dívida total do cartão (confirmada)</span><strong id="fin-cartao-divida">R$ 0,00</strong><small id="fin-cartao-divida-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo caixa-contas"><span>📌 Contas pendentes (sem cartão, confirmadas)</span><strong id="fin-contas-pendentes">R$ 0,00</strong><small id="fin-contas-pendentes-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Quanto ainda pode usar no cartão</span><strong id="fin-cartao-limite">—</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Fatura pra pagar</span><strong id="fin-fatura">—</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Total que deve no cartão</span><strong id="fin-cartao-divida">—</strong><small id="fin-cartao-divida-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo caixa-contas"><span>📌 Contas pra pagar (sem cartão)</span><strong id="fin-contas-pendentes">—</strong><small id="fin-contas-pendentes-pendente" class="ajuda" role="status"></small></div>
       </div>
       <div id="fin-alertas"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
@@ -209,7 +224,8 @@
       <ul id="fin-extrato-cartao" class="lista"></ul>
     </div>
     <div class="cartao">
-      <div id="fin-pendentes"></div><h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <div id="fin-pendentes"></div><h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">✏️ Registrar entrada ou gasto</h3>
+      <p class="ajuda">Recebeu? Entrada. Gastou ou pagou? Saída. No cartão, saída é compra.</p>
       <form id="form-lancamento">
         <label>Onde lançar
           <select id="lanc-onde">
@@ -222,9 +238,9 @@
         </label>
         <label>Tipo
           <select id="lanc-tipo">
-            <option value="entrada">Entrada</option>
-            <option value="saida">Saída</option>
-            <option value="transferencia">Transferência p/ outro banco</option>
+            <option value="entrada">➕ Entrada — recebi dinheiro</option>
+            <option value="saida">➖ Saída — gastei ou paguei</option>
+            <option value="transferencia">🔁 Mover pra outro banco meu</option>
           </select>
         </label>
         <label id="campo-destino" hidden>Banco de destino
@@ -242,11 +258,12 @@
         <label>Descrição
           <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
         </label>
-        <button type="submit" class="grande">Adicionar lançamento</button>
+        <button type="submit" class="grande">Guardar</button>
       </form>
     </div>
     <div class="cartao">
-      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar (sem cartão)</h3>
+      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas pra pagar depois</h3>
+      <p class="ajuda">Conta que ainda vai vencer: guarde aqui e ela aparece nos vencimentos. Quando pagar, toque em Pagar.</p>
       <ul id="fin-contas-lista" class="lista"></ul>
       <form id="form-conta-pagar">
         <label>Vencimento
@@ -266,7 +283,7 @@
         <label>Valor em reais
           <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 120,00" required aria-label="Valor da conta em reais">
         </label>
-        <button type="submit" class="grande">Adicionar conta pendente</button>
+        <button type="submit" class="grande">Guardar conta pra pagar</button>
       </form>
     </div>
     <div class="cartao">
@@ -287,6 +304,7 @@
   <!-- NOTAS -->
   <section id="tela-notas" class="tela">
     <h2>Notas</h2>
+    <p class="ajuda">Escreva qualquer ideia aqui pra não esquecer. Fica guardada neste aparelho e sincroniza depois.</p>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/document/d/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0/edit" target="_blank" rel="noopener">Abrir documento NOTAS</a></p>
     <p class="ajuda">Escreva aqui, mesmo sem internet. Na sincronização, a nota entra no seu documento NOTAS do Google Docs, com a data. O que você escrever lá também aparece aqui ao sincronizar.</p>
     <div class="cartao">
@@ -313,6 +331,7 @@
   <!-- MINHAS SOLICITAÇÕES -->
   <section id="tela-solicitacoes" class="tela">
     <h2>Minhas solicitações</h2>
+    <p class="ajuda">Pedidos que você fez a órgãos e empresas, com protocolo, pra acompanhar a resposta.</p>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1ik9gxCWHG1n9ObkUhjt9STdXiT5_mufaLeG2xZnvmbw/edit" target="_blank" rel="noopener">Abrir MINHAS SOLICITAÇÕES</a></p>
     <p class="ajuda">Sincroniza com a planilha MINHAS SOLICITAÇÕES, guia Solicitações. A planilha continua sendo a principal.</p>
     <div class="cartao">
@@ -418,7 +437,7 @@
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=111"></script>
+<script src="app.js?v=previa1"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

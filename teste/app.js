@@ -213,11 +213,12 @@ function desenharFila() {
   if (topo) {
     const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
     topo.textContent = estado.fila.length === 0
-      ? "✓ Sincronização em dia — nada pendente."
+      ? (estado.ultimaSync ? "✓ Sincronização em dia — nada pendente."
+        : "⏳ Ainda não sincronizou neste aparelho — toque em ⟳ Sincronizar para carregar seus dados.")
       : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização." +
         (nConflitos ? " " + nConflitos + (nConflitos === 1 ? " conflito esperando" : " conflitos esperando") +
           " a sua decisão em Finanças." : " Toque em ⟳ Sincronizar.");
-    topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
+    topo.className = "status " + (estado.fila.length === 0 && estado.ultimaSync ? "online" : "offline");
   }
   const ult = document.getElementById("ultima-sync-topo");
   if (ult) ult.textContent = (estado.ultimaSync
@@ -226,7 +227,8 @@ function desenharFila() {
     (estado.ultimoErroSync ? " ⚠ Último erro: " + estado.ultimoErroSync : "");
   const el = document.getElementById("fila-status");
   el.textContent = estado.fila.length === 0
-    ? "Nada esperando sincronização."
+    ? (estado.ultimaSync ? "Nada esperando sincronização."
+      : "Ainda não sincronizou neste aparelho. Toque no botão abaixo para carregar.")
     : estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " para sincronizar com o Google.";
 }
 
@@ -846,11 +848,12 @@ function linhaExtratoHtml(l, guia) {
 }
 function desenharFinancas() {
   const el = document.getElementById("fin-saldo"); if (!el) return;
+  const carregou = !!estado.ultimaSync; // sem 1a sync, valor nao e zero: e "ainda nao carregou"
   const saldos = saldosComPendentes();
   const total = BANCOS.reduce(function (a, b) { return a + saldos[b]; }, 0);
   const totalConf = BANCOS.reduce(function (a, b) {
     return a + ((estado.saldosBancos && estado.saldosBancos[b]) || 0); }, 0);
-  el.textContent = reais(totalConf);
+  el.textContent = carregou ? reais(totalConf) : "— ainda não carregou";
   el.style.color = totalConf < 0 ? "#b91c1c" : "#0c756c";
   const elPend = document.getElementById("fin-saldo-pendente");
   if (elPend) elPend.textContent = total !== totalConf
@@ -861,14 +864,14 @@ function desenharFinancas() {
     const conf = (estado.saldosBancos && estado.saldosBancos[b]) || 0;
     return '<div style="background:#f1f8f6;padding:12px;border-radius:10px">' +
       '<span style="display:block;color:#596d70;font-size:13px">🏦 ' + b + " (confirmado)</span>" +
-      '<strong style="font-size:19px;color:' + (conf < 0 ? "#b91c1c" : "#2e1a6b") + '">' + reais(conf) + "</strong>" +
+      '<strong style="font-size:19px;color:' + (conf < 0 ? "#b91c1c" : "#2e1a6b") + '">' + (carregou ? reais(conf) : "— ainda não carregou") + "</strong>" +
       (saldos[b] !== conf
         ? '<span style="display:block;color:#92400e;font-size:13px">⏳ aguardando envio, ainda não confirmado: ' + reais(saldos[b]) + "</span>"
         : "") + "</div>";
   }).join("");
   const cartInfo = cartaoComPendentes();
   const cart = cartInfo.confirmado;
-  const set = function (id, v) { const e = document.getElementById(id); if (e) e.textContent = reais(v || 0); };
+  const set = function (id, v) { const e = document.getElementById(id); if (e) e.textContent = carregou ? reais(v || 0) : "—"; };
   const setPend = function (id, v, mostrar) {
     const e = document.getElementById(id);
     if (e) e.textContent = mostrar
@@ -883,7 +886,7 @@ function desenharFinancas() {
   const pendentes = (estado.contasPagar || []).filter(function (c) { return c.status === "Pendente"; });
   const contasInfo = contasPendentesComFila();
   const cp = document.getElementById("fin-contas-pendentes");
-  if (cp) cp.textContent = reais(contasInfo.confirmado) +
+  if (cp) cp.textContent = (carregou ? reais(contasInfo.confirmado) : "—") +
     (contasInfo.nConfirmadas ? " (" + contasInfo.nConfirmadas + ")" : "");
   setPend("fin-contas-pendentes-pendente", contasInfo.comPendentes, contasInfo.nPendentes > 0);
   const cpPend = document.getElementById("fin-contas-pendentes-pendente");
@@ -897,6 +900,7 @@ function desenharFinancas() {
       "% do limite (alerta em " + cfg.creditoPct + "%).");
   }
   BANCOS.forEach(function (b) {
+    if (!carregou) return;
     if (saldos[b] < 0) alertas.push("🏦 " + b + ": saldo negativo de " + reais(saldos[b]) + ".");
     else if (saldos[b] <= cfg.saldoBaixo) alertas.push("🏦 " + b + ": saldo baixo, " + reais(saldos[b]) + ".");
   });
@@ -910,10 +914,34 @@ function desenharFinancas() {
     const nPend = (estado.fila || []).filter(function (i) {
       return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa"].indexOf(i.tipo) >= 0;
     }).length;
-    avisoPend.textContent = nPend
+    avisoPend.textContent = !carregou
+      ? "⏳ Ainda não carregou: toque em ⟳ Sincronizar. Os traços (—) não são zero."
+      : nPend
       ? "⚠ Valores grandes são os confirmados da planilha. Linhas com ⏳ incluem " + nPend +
         " lançamento(s) aguardando envio, ainda não confirmados."
       : "Valores confirmados da planilha, sem lançamento aguardando envio.";
+  }
+  const heroTem = document.getElementById("fin-tem");
+  if (heroTem) heroTem.textContent = carregou ? reais(totalConf) : "—";
+  const heroDeve = document.getElementById("fin-deve");
+  const deveTotal = (cart.divida || 0) + contasInfo.confirmado;
+  if (heroDeve) heroDeve.textContent = carregou ? reais(deveTotal) : "—";
+  const heroDetalhe = document.getElementById("fin-deve-detalhe");
+  if (heroDetalhe) heroDetalhe.textContent = carregou
+    ? "cartão " + reais(cart.divida || 0) + " + contas " + reais(contasInfo.confirmado)
+    : "ainda não carregou";
+  const heroVence = document.getElementById("fin-proximos");
+  if (heroVence) {
+    if (!carregou) heroVence.textContent = "— ainda não carregou";
+    else if (!pendentes.length) heroVence.textContent = "Nenhuma conta pendente 🎉";
+    else heroVence.innerHTML = pendentes.slice().sort(function (a, b) {
+        const pa = String(a.vencimento || "").split("/").reverse().join("-");
+        const pb = String(b.vencimento || "").split("/").reverse().join("-");
+        return pa < pb ? -1 : pa > pb ? 1 : 0;
+      }).slice(0, 3).map(function (c) {
+        return "<div>" + escHtml(c.vencimento || "") + " · " + escHtml(c.descricao || "") +
+          " · <strong>" + reais(Math.abs(c.valor || 0)) + "</strong></div>";
+      }).join("");
   }
   const us = document.getElementById("fin-ultima-sync");
   if (us) us.textContent = estado.ultimaSync
@@ -993,7 +1021,7 @@ function desenharFinancas() {
           '" data-vencimento="' + escHtml(c.vencimento || "") + '" data-obs="' + encodeURIComponent(c.obs || "") +
           '" style="padding:10px 14px;font-size:16px;border-radius:10px">Pagar</button></li>';
       }).join("")
-    : '<li class="vazio">Nenhuma conta pendente.</li>';
+    : '<li class="vazio">' + (carregou ? "Nenhuma conta pendente 🎉" : "Ainda não carregou — sincronize para ver.") + "</li>";
 }
 document.addEventListener("change", function (ev) {
   const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
@@ -1020,6 +1048,20 @@ document.addEventListener("change", function (ev) {
   s.value = "";
 });
 document.addEventListener("click", function (ev) {
+  const rapida = ev.target.closest("[data-acao-rapida]");
+  if (rapida) {
+    const acao = rapida.dataset.acaoRapida;
+    if (acao === "conta") {
+      const f = document.getElementById("form-conta-pagar");
+      if (f) { f.scrollIntoView({ behavior: "smooth" }); const d = document.getElementById("conta-descricao"); if (d) d.focus(); }
+    } else {
+      const tipo = document.getElementById("lanc-tipo");
+      if (tipo) { tipo.value = acao; tipo.dispatchEvent(new Event("change")); }
+      const f = document.getElementById("form-lancamento");
+      if (f) { f.scrollIntoView({ behavior: "smooth" }); const v = document.getElementById("lanc-valor"); if (v) v.focus(); }
+    }
+    return;
+  }
   const fb = ev.target.closest("[data-filtro]");
   if (fb) {
     window.__filtroExtrato = fb.dataset.filtro; desenharFinancas();
