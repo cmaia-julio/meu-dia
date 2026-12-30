@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=109">
+<link rel="stylesheet" href="styles.css?v=110">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.109</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.110</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -179,19 +179,30 @@
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
     <div class="cartao">
-      <h3>Saldo total</h3>
-      <p class="ajuda">Conta corrente, direto da planilha.</p>
+      <h3>Saldo total nos bancos</h3>
+      <p class="ajuda">Direto da planilha nova, por banco.</p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px">
-        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Limite do cartão</span><strong id="fin-cartao-total">R$ 0,00</strong></div>
-        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Fatura em aberto</span><strong id="fin-fatura">R$ 165,42</strong></div>
-        <div style="background:#fff7ed;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">🏦 Você deve de cheque especial</span><strong id="fin-cheque-usado">R$ 48,10</strong></div>
-        <div style="background:#fff7ed;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">🏦 Limite de cheque que sobrou</span><strong>R$ 1,90</strong></div>
-        
+      <div id="fin-saldos-bancos" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
+        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Limite disponível do cartão</span><strong id="fin-cartao-limite">R$ 0,00</strong></div>
+        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Fatura em aberto</span><strong id="fin-fatura">R$ 0,00</strong></div>
+        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Dívida total do cartão</span><strong id="fin-cartao-divida">R$ 0,00</strong></div>
+        <div style="background:#fff7ed;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">📌 Contas pendentes (sem cartão)</span><strong id="fin-contas-pendentes">R$ 0,00</strong></div>
       </div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0"><button data-filtro="tudo" style="padding:16px;font-size:18px;border-radius:12px">Tudo</button><button data-filtro="entrada" style="padding:16px;font-size:18px;border-radius:12px">🟢 Entradas</button><button data-filtro="saida" style="padding:16px;font-size:18px;border-radius:12px">🔴 Saídas</button><button data-filtro="conta" style="padding:16px;font-size:18px;border-radius:12px">🏦 Conta corrente</button><button data-filtro="cartao" style="padding:16px;font-size:18px;border-radius:12px">💳 Cartão de crédito</button></div><h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Extrato conta corrente</h3>
-      <ul id="fin-extrato-conta" class="lista"></ul>
-      <h3 style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
+      <div id="fin-alertas"></div>
+      <p id="fin-ultima-sync" class="ajuda"></p>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
+        <button data-filtro="tudo" style="padding:16px;font-size:18px;border-radius:12px">Tudo</button>
+        <button data-filtro="entrada" style="padding:16px;font-size:18px;border-radius:12px">🟢 Entradas</button>
+        <button data-filtro="saida" style="padding:16px;font-size:18px;border-radius:12px">🔴 Saídas</button>
+        <button data-filtro="Itaú" style="padding:16px;font-size:18px;border-radius:12px">🏦 Itaú</button>
+        <button data-filtro="Inter" style="padding:16px;font-size:18px;border-radius:12px">🏦 Inter</button>
+        <button data-filtro="Santander" style="padding:16px;font-size:18px;border-radius:12px">🏦 Santander</button>
+        <button data-filtro="Jota" style="padding:16px;font-size:18px;border-radius:12px">🏦 Jota</button>
+        <button data-filtro="cartao" style="padding:16px;font-size:18px;border-radius:12px">💳 Cartão de crédito</button>
+      </div>
+      <div id="fin-extratos-bancos"></div>
+      <h3 id="fin-titulo-cartao" style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
       <ul id="fin-extrato-cartao" class="lista"></ul>
     </div>
     <div class="cartao">
@@ -199,7 +210,10 @@
       <form id="form-lancamento">
         <label>Onde lançar
           <select id="lanc-onde">
-            <option value="conta">🏦 Conta corrente</option>
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Inter">🏦 Inter</option>
+            <option value="Santander">🏦 Santander</option>
+            <option value="Jota">🏦 Jota</option>
             <option value="cartao">💳 Cartão de crédito</option>
           </select>
         </label>
@@ -207,8 +221,18 @@
           <select id="lanc-tipo">
             <option value="entrada">Entrada</option>
             <option value="saida">Saída</option>
+            <option value="transferencia">Transferência p/ outro banco</option>
           </select>
         </label>
+        <label id="campo-destino" hidden>Banco de destino
+          <select id="lanc-destino">
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Inter">🏦 Inter</option>
+            <option value="Santander">🏦 Santander</option>
+            <option value="Jota">🏦 Jota</option>
+          </select>
+        </label>
+        <p class="ajuda">No cartão: Saída = compra; Entrada = pagamento ou estorno. Transferência sai de um banco e entra no outro, sem contar duas vezes.</p>
         <label>Valor em reais
           <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90">
         </label>
@@ -218,7 +242,43 @@
         <button type="submit" class="grande">Adicionar lançamento</button>
       </form>
     </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1AiiACIYNfJB-d_NuHqk0zpW64egp20GkbMyr5xyCOjY/edit" target="_blank" rel="noopener">Abrir Planilha de finanças</a><br>Sincroniza automaticamente com a planilha da pasta ADM.</p>
+    <div class="cartao">
+      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar (sem cartão)</h3>
+      <ul id="fin-contas-lista" class="lista"></ul>
+      <form id="form-conta-pagar">
+        <label>Vencimento
+          <input id="conta-vencimento" type="date">
+        </label>
+        <label>Banco de pagamento
+          <select id="conta-banco">
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Inter">🏦 Inter</option>
+            <option value="Santander">🏦 Santander</option>
+            <option value="Jota">🏦 Jota</option>
+          </select>
+        </label>
+        <label>Descrição
+          <input id="conta-descricao" type="text" placeholder="Ex.: energia" autocomplete="off">
+        </label>
+        <label>Valor em reais
+          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 120,00">
+        </label>
+        <button type="submit" class="grande">Adicionar conta pendente</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>⚠ Alertas</h3>
+      <form id="form-alertas">
+        <label>Avisar quando o cartão passar de (% do limite)
+          <input id="alerta-credito" type="number" step="1" min="1" max="100" inputmode="numeric">
+        </label>
+        <label>Avisar quando o saldo do banco ficar abaixo de (R$)
+          <input id="alerta-saldo" type="number" step="0.01" min="0" inputmode="decimal">
+        </label>
+        <button type="submit" class="grande">Guardar alertas</button>
+      </form>
+    </div>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1_8Qc1eHPTMGkVOLAbpbmWbLqXcDYizJqiOBbhbBChH4/edit" target="_blank" rel="noopener">Abrir Finanças por banco e cartão — nova</a><br>Sincroniza automaticamente, mão dupla, com a planilha nova.</p>
   </section>
 
   <!-- NOTAS -->
@@ -351,11 +411,11 @@
 </main>
 
 <footer>
-  <p>v.109. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.110. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=109"></script>
+<script src="app.js?v=110"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
