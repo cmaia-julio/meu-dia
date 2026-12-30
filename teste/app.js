@@ -1181,6 +1181,9 @@ function pedirToken() {
   });
 }
 async function chamarGoogle(url, opcoes) {
+  if (/tasks\.googleapis|googleapis\.com\/calendar|docs\.googleapis/.test(url)) {
+    throw new Error("TESTE isolado: Agenda/Tarefas/Docs reais desativados.");
+  }
   opcoes = opcoes || {};
   opcoes.headers = Object.assign({}, opcoes.headers, { Authorization: "Bearer " + tokenGoogle });
   let resposta = await fetch(url, opcoes);
@@ -1717,6 +1720,9 @@ async function sincronizarDeVerdade() {
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
       try {
+        if (!["financa","transferencia","cartao","conta-pagar","excluir-transacao","editar-transacao","mover-transacao"].includes(item.tipo)) {
+          continue; // TESTE: pendente de outra area fica guardado, nao envia
+        }
         if (item.tipo === "dose") {
           await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G",
             [dataBR(item.data), item.medicacao || "Carbamazepina", item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"]);
