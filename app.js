@@ -211,9 +211,12 @@ window.addEventListener("offline", desenharCabecalho);
 function desenharFila() {
   const topo = document.getElementById("fila-topo");
   if (topo) {
+    const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
     topo.textContent = estado.fila.length === 0
       ? "✓ Sincronização em dia — nada pendente."
-      : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização. Toque em ⟳ Sincronizar.";
+      : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização." +
+        (nConflitos ? " " + nConflitos + (nConflitos === 1 ? " conflito esperando" : " conflitos esperando") +
+          " a sua decisão em Finanças." : " Toque em ⟳ Sincronizar.");
     topo.className = "status " + (estado.fila.length === 0 ? "online" : "offline");
   }
   const ult = document.getElementById("ultima-sync-topo");
@@ -933,8 +936,23 @@ function desenharFinancas() {
           const onde = i.tipo === "cartao" ? "💳 cartão"
             : i.tipo === "transferencia" ? "🏦 " + i.origem + " → " + i.destino
             : "🏦 " + (normalizarBanco(i.banco) || i.banco || "");
-          return "<li>" + escHtml(i.historico || i.descricao || i.tipo) + " · <strong>" +
-            reais(Math.abs(i.valor || 0)) + "</strong> · " + escHtml(onde) + "</li>";
+          let linha = "<li>" + escHtml(i.historico || i.descricao || i.tipo) + " · <strong>" +
+            reais(Math.abs(i.valor || 0)) + "</strong> · " + escHtml(onde);
+          if (i.conflito) {
+            const d = i.conflito.detalhe || {};
+            linha += '<div style="background:#fef2f2;border:2px solid #b91c1c;padding:12px;border-radius:10px;margin-top:8px;font-size:17px">' +
+              "<strong>⚠ Conflito — preciso da sua decisão.</strong><br>" +
+              escHtml(i.conflito.mensagem || "") +
+              (d.planilha ? "<br><strong>Na planilha:</strong> " + escHtml(d.planilha) : "") +
+              (d.tentativa ? "<br><strong>O que você tentou:</strong> " + escHtml(d.tentativa) : "") +
+              '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+              '<button data-conflito-manter="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Manter a planilha</button>' +
+              '<button data-conflito-aplicar="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Aplicar o meu</button>' +
+              "</div></div>";
+          } else if (i.ultimoErro) {
+            linha += '<div style="color:#92400e;font-size:15px">Último erro: ' + escHtml(i.ultimoErro) + "</div>";
+          }
+          return linha + "</li>";
         }).join("") + "</ul>"
       : "";
   }
@@ -1008,6 +1026,25 @@ document.addEventListener("click", function (ev) {
     const alvo = fb.dataset.filtro === "cartao" ? "fin-titulo-cartao"
       : BANCOS.indexOf(fb.dataset.filtro) >= 0 ? "fin-extrato-" + fb.dataset.filtro : "fin-extratos-bancos";
     const el = document.getElementById(alvo); if (el) el.scrollIntoView({ behavior: "smooth" });
+    return;
+  }
+  const bManter = ev.target.closest("[data-conflito-manter]");
+  if (bManter) {
+    const item = (estado.fila || []).find(function (i) { return i.id === bManter.dataset.conflitoManter; });
+    if (!item) return;
+    if (!confirm("Manter o que está na planilha e descartar este pedido pendente?")) return;
+    estado.fila = estado.fila.filter(function (i) { return i.id !== item.id; });
+    salvar(); desenharFila(); desenharFinancas();
+    return;
+  }
+  const bAplicar = ev.target.closest("[data-conflito-aplicar]");
+  if (bAplicar) {
+    const item = (estado.fila || []).find(function (i) { return i.id === bAplicar.dataset.conflitoAplicar; });
+    if (!item) return;
+    if (!confirm("Aplicar o seu pedido por cima do que está na planilha?")) return;
+    item.forcar = true; delete item.conflito;
+    salvar(); desenharFila(); desenharFinancas();
+    sincronizarSePuder();
     return;
   }
   const bp = ev.target.closest("[data-pagar-conta]");
@@ -1216,29 +1253,50 @@ function indicesComMarcador(linhas, inicio, colObs, marcador) {
   });
   return achados;
 }
-function conflito(msg) {
+function conflito(msg, detalhe) {
   const e = new Error("Conflito — nada foi alterado: " + msg +
     " O item ficou pendente; confira na planilha e decida.");
   e.conflito = true;
+  e.detalhe = detalhe || null; // { planilha: "...", tentativa: "..." }
   return e;
+}
+function descreverLinha(l, cartao) {
+  l = l || [];
+  if (!l.some(function (c) { return String(c || "").trim(); })) return "(linha vazia)";
+  return cartao
+    ? (l[0] || "") + " · " + (l[1] || "") + " · " + (l[3] || "") + " · " + reais(Math.abs(valorPlanilha(l[5])))
+    : (l[0] || "") + " · " + (l[1] || "") + " · " + (l[2] || "") + " · " + (l[3] || "") + " · " + reais(Math.abs(valorPlanilha(l[5])));
+}
+function esperar(ms) { return new Promise(function (r) { setTimeout(r, ms); }); }
+// Dois aparelhos podem ler "não existe" ao mesmo tempo e os dois gravarem.
+// Quem grava relê a guia inteira: se o mesmo identificador aparece em mais
+// de uma linha, ficam só a primeira e as cópias são limpas. Limpar cópia já
+// limpa pelo outro aparelho não faz mal (a linha já está vazia).
+async function limparDuplicados(guia, inicio, colObs, marcador, nColunas) {
+  const r = await lerPlanilha(FONTES.financas, guia + (nColunas === 6 ? "!A:F" : "!A:G"));
+  const achados = indicesComMarcador(r.values || [], inicio, colObs, marcador);
+  for (const indice of achados.slice(1)) {
+    await gravarLinha(FONTES.financas,
+      guia + "!A" + (indice + 1) + (nColunas === 6 ? ":F" : ":G") + (indice + 1),
+      nColunas === 6 ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
+  }
+  return achados;
 }
 // Acrescenta pelo servidor (append): dois aparelhos ao mesmo tempo não
 // calculam a mesma linha. Confere o updatedRange e relê a linha gravada.
-async function acrescentarConferindo(faixaTabela, valores, marcador, colObs) {
+async function acrescentarConferindo(faixaTabela, valores, marcador, colObs, inicio) {
   const r = await acrescentarLinha(FONTES.financas, faixaTabela, valores);
   const faixa = r && r.updates && r.updates.updatedRange;
-  const m = faixa && String(faixa).match(/![A-Z]+(\d+)/);
-  if (m) {
-    const linha = parseInt(m[1], 10);
-    const guia = faixaTabela.split("!")[0];
-    const relida = await lerPlanilha(FONTES.financas, guia + "!A" + linha + ":G" + linha);
-    const celulas = (relida.values || [])[0] || [];
-    if (String(celulas[colObs] || "").indexOf(marcador) < 0) {
-      throw new Error("A linha gravada não conferiu (" + faixa + "); o item ficou pendente para nova tentativa segura.");
-    }
-    return linha;
+  const guia = faixaTabela.split("!")[0];
+  const nColunas = valores.length;
+  // Relê a guia inteira e confere o identificador: se outro aparelho gravou
+  // o mesmo lançamento ao mesmo tempo, sobra uma linha só (a primeira).
+  const achados = await limparDuplicados(guia, inicio || 0, colObs, marcador, nColunas);
+  if (!achados.length) {
+    throw new Error("A linha gravada não conferiu (" + (faixa || faixaTabela) +
+      "); o item ficou pendente para nova tentativa segura.");
   }
-  return null;
+  return achados[0] + 1;
 }
 function linhaExtrato(item, banco, valorAssinado, marcador) {
   return [dataBR(item.data), banco, item.historico || "",
@@ -1249,17 +1307,21 @@ function linhaCartao(item, valorAssinado, marcador) {
   return [dataBR(item.data), item.historico || "", marcador || "",
     valorAssinado >= 0 ? "Compra" : "Pagamento", "Realizado", Math.abs(valorAssinado)];
 }
-async function gravarExtrato(item, banco, valorAssinado, perna) {
-  const marcador = marcadorOp(item, perna);
+async function gravarExtrato(item, banco, valorAssinado, perna, marcadorPronto) {
+  const marcador = marcadorPronto || marcadorOp(item, perna);
   const antes = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
-  if (indicesComMarcador(antes.values || [], 5, 6, marcador).length) return; // já entrou
-  await acrescentarConferindo("EXTRATO!A5:G", linhaExtrato(item, banco, valorAssinado, marcador), marcador, 6);
+  if (indicesComMarcador(antes.values || [], 5, 6, marcador).length) {
+    await limparDuplicados("EXTRATO", 5, 6, marcador, 7); return; // já entrou
+  }
+  await acrescentarConferindo("EXTRATO!A5:G", linhaExtrato(item, banco, valorAssinado, marcador), marcador, 6, 5);
 }
 async function gravarCartao(item, valorAssinado, perna) {
   const marcador = marcadorOp(item, perna);
   const antes = await lerPlanilha(FONTES.financas, "CARTÃO!A:F");
-  if (indicesComMarcador(antes.values || [], 12, 2, marcador).length) return;
-  await acrescentarConferindo("CARTÃO!A12:F", linhaCartao(item, valorAssinado, marcador), marcador, 2);
+  if (indicesComMarcador(antes.values || [], 12, 2, marcador).length) {
+    await limparDuplicados("CARTÃO", 12, 2, marcador, 6); return;
+  }
+  await acrescentarConferindo("CARTÃO!A12:F", linhaCartao(item, valorAssinado, marcador), marcador, 2, 12);
 }
 async function enviarLancamentoFinanceiro(item) {
   garantirOpId(item);
@@ -1321,7 +1383,15 @@ function conferirLinhaAtual(linha, item, cartao) {
   if (String(hist || "").trim() !== String(item.historico || "").trim() ||
       centavos(v) !== centavos(item.valor) ||
       (!cartao && item.banco && normalizarBanco(l[1]) !== normalizarBanco(item.banco))) {
-    throw conflito("“" + item.historico + "” mudou na planilha depois do seu pedido.");
+    throw conflito("“" + item.historico + "” mudou na planilha depois do seu pedido.", {
+      planilha: descreverLinha(l, cartao),
+      tentativa: (item.tipo === "editar-transacao"
+        ? "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+        : item.tipo === "mover-transacao"
+          ? "mover “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)) +
+            " para " + (item.destino === "cartao" ? "o cartão" : item.destino)
+          : "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)))
+    });
   }
 }
 async function excluirTransacao(item) {
@@ -1331,9 +1401,19 @@ async function excluirTransacao(item) {
   const r = await lerPlanilha(FONTES.financas, guia + (cartao ? "!A:F" : "!A:G"));
   const loc = localizarTransacao(r.values || [], item);
   if (loc.indice < 0) return false; // já saiu da planilha: nada a fazer
-  conferirLinhaAtual((r.values || [])[loc.indice], item, cartao);
+  if (!item.forcar) conferirLinhaAtual((r.values || [])[loc.indice], item, cartao);
   await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1),
     cartao ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
+  // Confere depois: se outro aparelho regravou a linha, avisa e preserva.
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
+  const celulas = ((relida.values || [])[0]) || [];
+  if (celulas.some(function (c) { return String(c || "").trim(); })) {
+    throw conflito("a linha de “" + item.historico + "” voltou a ter conteúdo na planilha.", {
+      planilha: descreverLinha(celulas, cartao),
+      tentativa: "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0))
+    });
+  }
   return true;
 }
 async function editarTransacao(item) {
@@ -1350,12 +1430,18 @@ async function editarTransacao(item) {
     const l = linhas[jaEditada[0]] || [];
     const hist = cartao ? l[1] : l[2];
     if (String(hist || "").trim() === String(item.novoHistorico || "").trim()) return;
-    throw conflito("a linha editada mudou na planilha depois da edição.");
+    if (!item.forcar) throw conflito("a linha editada mudou na planilha depois da edição.", {
+      planilha: descreverLinha(l, cartao),
+      tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    });
   }
   if (jaEditada.length > 1) throw conflito("o identificador da edição aparece em mais de uma linha.");
   const loc = localizarTransacao(linhas, item);
-  if (loc.indice < 0) throw conflito("“" + item.historico + "” não está mais na planilha.");
-  conferirLinhaAtual(linhas[loc.indice], item, cartao);
+  if (loc.indice < 0) throw conflito("“" + item.historico + "” não está mais na planilha.", {
+    planilha: "(o lançamento não está mais lá)",
+    tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+  });
+  if (!item.forcar) conferirLinhaAtual(linhas[loc.indice], item, cartao);
   const l = linhas[loc.indice] || [];
   const obsAtual = cartao ? l[2] : l[6];
   // Edita NO LUGAR, numa escrita só, mantendo data e banco da linha.
@@ -1366,6 +1452,23 @@ async function editarTransacao(item) {
        item.novoValor >= 0 ? "Entrada" : "Saída", l[4] || "Realizado",
        Math.abs(item.novoValor), obsComMarcador(obsAtual, marcador)];
   await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1), nova);
+  // Confere depois de gravar (com uma pausa curta): se outro aparelho editou
+  // ao mesmo tempo e a linha ficou diferente do que este aparelho gravou,
+  // nada é regravado por cima — vira conflito para o Júlio decidir.
+  await esperar(600);
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
+  const celulas = ((relida.values || [])[0]) || [];
+  const histRelido = cartao ? celulas[1] : celulas[2];
+  const obsRelida = cartao ? celulas[2] : celulas[6];
+  if (String(histRelido || "").trim() !== String(item.novoHistorico || "").trim() ||
+      centavos(Math.abs(valorPlanilha(celulas[5]))) !== centavos(Math.abs(item.novoValor || 0)) ||
+      String(obsRelida || "").indexOf(marcador) < 0) {
+    throw conflito("outro aparelho editou “" + item.historico + "” ao mesmo tempo.", {
+      planilha: descreverLinha(celulas, cartao),
+      tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    });
+  }
 }
 async function moverTransacao(item) {
   garantirOpId(item);
@@ -1389,10 +1492,12 @@ async function enviarContaPagarNova(item) {
   garantirOpId(item);
   const marcador = marcadorOp(item);
   const antes = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
-  if (indicesComMarcador(antes.values || [], 5, 5, marcador).length) return;
+  if (indicesComMarcador(antes.values || [], 5, 5, marcador).length) {
+    await limparDuplicados("CONTAS A PAGAR", 5, 5, marcador, 6); return;
+  }
   await acrescentarConferindo("CONTAS A PAGAR!A5:F",
     [dataBR(item.data), normalizarBanco(item.banco) || item.banco, item.descricao || "",
-     Math.abs(item.valor), "Pendente", marcador], marcador, 5);
+     Math.abs(item.valor), "Pendente", marcador], marcador, 5, 5);
 }
 function localizarConta(linhas, item) {
   const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
@@ -1418,9 +1523,23 @@ function localizarConta(linhas, item) {
   }
   return -1;
 }
+// Identidade da CONTA (não do pedido): celular e notebook geram o mesmo
+// marcador de débito/baixa para a mesma conta, então pagar nos dois ao
+// mesmo tempo gera um débito só. Conta antiga sem marcador usa um resumo
+// de descrição+valor+vencimento+banco.
+function identidadeConta(item) {
+  const m = String(item.obsOriginal || "").match(/\[app:([^\]]+)\]/);
+  if (m) return m[1];
+  const base = [item.descricao || "", centavos(item.valor), item.vencimento || "",
+    normalizarBanco(item.banco) || item.banco || ""].join("|");
+  let h = 0;
+  for (let i = 0; i < base.length; i++) h = ((h * 31) + base.charCodeAt(i)) >>> 0;
+  return "conta-" + h.toString(36);
+}
 async function baixarContaPagar(item) {
   garantirOpId(item);
-  const marcadorDebito = marcadorOp(item, "debito");
+  const marcadorDebito = "[app:debito-da-conta:" + identidadeConta(item) + "]";
+  const marcadorDebitoAntigo = marcadorOp(item, "debito");
   const r = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
   const linhas = r.values || [];
   const achou = localizarConta(linhas, item);
@@ -1429,22 +1548,44 @@ async function baixarContaPagar(item) {
   const jaPaga = String(linha[4] || "").trim() === "Pago";
   // O débito já existe? (retry ou baixa anterior completa)
   const rExtrato = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
-  const debitoExiste = indicesComMarcador(rExtrato.values || [], 5, 6, marcadorDebito).length > 0;
+  const debitoExiste = indicesComMarcador(rExtrato.values || [], 5, 6, marcadorDebito).length > 0 ||
+    indicesComMarcador(rExtrato.values || [], 5, 6, marcadorDebitoAntigo).length > 0;
+  const jaBaixadaAntes = String(linha[5] || "").indexOf("[app:baixa-da-conta:") >= 0;
   if (jaPaga && !debitoExiste) {
     // Não corrige sozinho: avisa e espera a decisão do Júlio.
     throw conflito("a conta “" + item.descricao + "” está marcada como Pago na planilha, " +
       "mas não achei o débito dela no extrato. Não lancei nada: confira e me diga o que fazer.");
   }
-  if (!debitoExiste) {
-    // 1) Primeiro o débito no extrato, com identificador (histórico fixo
-    //    do item, sem hora nova a cada tentativa).
+  if (!jaPaga && debitoExiste && jaBaixadaAntes && !item.forcar) {
+    // Já foi paga uma vez e voltou para Pendente: pagar de novo é decisão dele.
+    throw conflito("a conta “" + item.descricao + "” já tinha sido paga antes " +
+      "(o débito está no extrato) e voltou para Pendente. Não lancei outro débito.", {
+      planilha: "conta Pendente, com débito anterior no extrato",
+      tentativa: "pagar “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0)) + " de novo"
+    });
+  }
+  if (!debitoExiste || item.forcar) {
+    // 1) Primeiro o débito no extrato, com o marcador da CONTA (igual nos
+    //    dois aparelhos; histórico fixo, sem hora nova a cada tentativa).
     await gravarExtrato({ opId: item.opId, data: item.data, historico: item.descricao },
-      normalizarBanco(item.banco) || "Itaú", -Math.abs(item.valor), "debito");
+      normalizarBanco(item.banco) || "Itaú", -Math.abs(item.valor), null,
+      item.forcar && debitoExiste ? marcadorOp(item, "debito") : marcadorDebito);
+  } else {
+    await limparDuplicados("EXTRATO", 5, 6, marcadorDebito, 7);
   }
   if (!jaPaga) {
-    // 2) Só depois marca Pago, gravando o identificador nas Observações.
-    const obs = obsComMarcador(linha[5], marcadorOp(item, "baixa"));
+    // 2) Só depois marca Pago, gravando o marcador da conta nas Observações.
+    const obs = obsComMarcador(linha[5], "[app:baixa-da-conta:" + identidadeConta(item) + "]");
     await gravarLinha(FONTES.financas, "CONTAS A PAGAR!E" + (achou + 1) + ":F" + (achou + 1), ["Pago", obs]);
+    // 3) Relê a conta: se outro aparelho mexeu nela ao mesmo tempo, avisa.
+    const relida = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A" + (achou + 1) + ":F" + (achou + 1));
+    const celulas = ((relida.values || [])[0]) || [];
+    if (String(celulas[4] || "").trim() !== "Pago") {
+      throw conflito("a conta “" + item.descricao + "” mudou na planilha durante o pagamento.", {
+        planilha: (celulas[2] || "") + " · status " + (celulas[4] || "(vazio)"),
+        tentativa: "pagar “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0))
+      });
+    }
   }
 }
 
@@ -1470,6 +1611,8 @@ async function sincronizarDeVerdade() {
     // 1) Enviar a fila (Diário e Finanças por acréscimo; tarefas novas)
     const restantes = estado.fila.slice();
     for (const item of estado.fila.slice()) {
+      // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
+      if (item.conflito && !item.forcar) continue;
       try {
         if (item.tipo === "dose") {
           await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G",
@@ -1658,12 +1801,21 @@ async function sincronizarDeVerdade() {
           const local = estado.compromissos.find(c => c.id === item.compromissoId);
           if (local) local.googleId = evento.id;
         }
+        delete item.conflito; delete item.forcar; delete item.ultimoErro;
         const indice = restantes.findIndex(function (x) { return x.id === item.id; });
         if (indice >= 0) restantes.splice(indice, 1);
         estado.fila = restantes.slice();
         salvar(); desenharFila();
       } catch (e) {
         // Fica na fila, exatamente como estava, para a próxima tentativa — e avisa.
+        // Conflito fica marcado com planilha x tentativa, esperando a decisão.
+        if (e.conflito) {
+          item.conflito = { mensagem: e.message, detalhe: e.detalhe || null,
+            em: new Date().toISOString() };
+          delete item.forcar;
+        } else {
+          item.ultimoErro = e.message;
+        }
         falhas.push("Não enviado: " + (item.historico || item.descricao || item.tipo) + " — " + e.message);
         estado.fila = restantes.slice();
         salvar(); desenharFila();
