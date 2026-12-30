@@ -25,7 +25,7 @@ function guiaDaData(iso) {
   const mes = parseInt(partes[1], 10);
   return (mes >= 1 && mes <= 12) ? MESES_GUIA[mes - 1] : guiaDoMes();
 }
-const CHAVE = "meu-dia-julio-v2"; // 28/12/2026: finanças zeradas a pedido do Júlio
+const CHAVE = "meu-dia-TESTE-v114"; // 28/12/2026: finanças zeradas a pedido do Júlio
 
 const MATERIAS = {
   0: "Descanso",
@@ -186,7 +186,7 @@ function abrirTela(nome) {
   document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
   btn.classList.add("ativo");
   tela.classList.add("ativa");
-  try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
+  try { localStorage.setItem("meu-dia-TESTE-ultima-tela", nome); } catch (e) {}
 }
 document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela(btn.dataset.tela); });
@@ -195,7 +195,7 @@ document.querySelectorAll("[data-atalho]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela(btn.dataset.atalho); window.scrollTo(0, 0); });
 });
 try {
-  const ultima = localStorage.getItem("meu-dia-ultima-tela");
+  const ultima = localStorage.getItem("meu-dia-TESTE-ultima-tela");
   if (ultima) abrirTela(ultima);
 } catch (e) {}
 
@@ -1720,7 +1720,7 @@ async function sincronizarDeVerdade() {
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
       try {
-        if (!["financa","transferencia","cartao","conta-pagar","excluir-transacao","editar-transacao","mover-transacao"].includes(item.tipo)) {
+        if (!["financa","transferencia","cartao","conta-pagar-nova","conta-pagar-baixa","excluir-transacao","editar-transacao","mover-transacao","limite-cartao","alerta-config"].includes(item.tipo)) {
           continue; // TESTE: pendente de outra area fica guardado, nao envia
         }
         if (item.tipo === "dose") {
@@ -2455,7 +2455,7 @@ desenharTudo();
 /* ---------- funcionar offline (service worker) ---------- */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem instalar */ });
+    /* TESTE sem service worker */
   });
 }
 
