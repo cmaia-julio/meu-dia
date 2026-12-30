@@ -928,7 +928,8 @@ function desenharFinancas() {
   if (pend) {
     const pf = (estado.fila || []).filter(function (i) {
       return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa",
-              "excluir-transacao", "editar-transacao", "mover-transacao"].indexOf(i.tipo) >= 0;
+              "excluir-transacao", "editar-transacao", "mover-transacao",
+              "restaurar-transacao", "limite-cartao", "alerta-config"].indexOf(i.tipo) >= 0;
     });
     pend.innerHTML = pf.length
       ? '<h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">⏳ Esperando internet (' + pf.length + ')</h3><ul class="lista">' +
@@ -1032,8 +1033,15 @@ document.addEventListener("click", function (ev) {
   if (bManter) {
     const item = (estado.fila || []).find(function (i) { return i.id === bManter.dataset.conflitoManter; });
     if (!item) return;
-    if (!confirm("Manter o que está na planilha e descartar este pedido pendente?")) return;
+    const recuperacao = item.conflito && item.conflito.detalhe && item.conflito.detalhe.recuperacao;
+    if (!confirm(recuperacao
+      ? "Manter o que está na planilha? A linha antiga volta a valer e a gravada pelo app sai dos totais."
+      : "Manter o que está na planilha e descartar este pedido pendente?")) return;
     estado.fila = estado.fila.filter(function (i) { return i.id !== item.id; });
+    if (recuperacao) {
+      enfileirar(Object.assign({ tipo: "restaurar-transacao" }, recuperacao));
+      sincronizarSePuder();
+    }
     salvar(); desenharFila(); desenharFinancas();
     return;
   }
@@ -1246,12 +1254,55 @@ function obsComMarcador(obs, marcador) {
   if (atual.indexOf(marcador) >= 0) return atual;
   return atual ? atual + " " + marcador : marcador;
 }
-function indicesComMarcador(linhas, inicio, colObs, marcador) {
+function linhaInativa(l) {
+  const sit = String((l || [])[4] || "").trim();
+  return sit === "Substituído" || sit === "Excluído";
+}
+function indicesComMarcador(linhas, inicio, colObs, marcador, incluirInativas) {
   const achados = [];
   (linhas || []).forEach(function (l, i) {
-    if (i >= inicio && String((l || [])[colObs] || "").indexOf(marcador) >= 0) achados.push(i);
+    if (i >= inicio && (incluirInativas || !linhaInativa(l)) &&
+        String((l || [])[colObs] || "").indexOf(marcador) >= 0) achados.push(i);
   });
   return achados;
+}
+// Substituição CONDICIONAL de uma célula (find/replace de célula inteira):
+// só troca se a célula ainda tiver exatamente o valor esperado. Se uma
+// edição manual (ou outro aparelho) mudou a célula enquanto o pedido
+// viajava, nada é sobrescrito e devolve 0 — quem chamou gera conflito com
+// o conteúdo preservado. É a escrita condicional que a API de valores não
+// tem. Verificado na planilha fictícia em 30/12/2026 (texto, marcador em
+// Observações, célula vazia via regex ^$ e substituição vazia).
+let _sheetIdsFinancas = null;
+async function sheetIdDaGuia(guia) {
+  if (!_sheetIdsFinancas) {
+    const r = await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
+      FONTES.financas + "?fields=sheets.properties(sheetId,title)");
+    _sheetIdsFinancas = {};
+    (r.sheets || []).forEach(function (g) {
+      if (g.properties) _sheetIdsFinancas[g.properties.title] = g.properties.sheetId;
+    });
+  }
+  if (_sheetIdsFinancas[guia] === undefined) {
+    throw new Error("Não achei a guia " + guia + " na planilha; nada foi alterado.");
+  }
+  return _sheetIdsFinancas[guia];
+}
+async function trocarCelulaSe(guia, indice, coluna, de, para) {
+  const sheetId = await sheetIdDaGuia(guia);
+  const vazio = String(de === undefined || de === null ? "" : de).trim() === "";
+  const r = await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
+    FONTES.financas + ":batchUpdate", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ findReplace: {
+      find: vazio ? "^\\s*$" : String(de), replacement: String(para),
+      matchCase: true, matchEntireCell: true, searchByRegex: vazio,
+      range: { sheetId: sheetId, startRowIndex: indice, endRowIndex: indice + 1,
+               startColumnIndex: coluna, endColumnIndex: coluna + 1 }
+    } }] })
+  });
+  const rep = r && r.replies && r.replies[0] && r.replies[0].findReplace;
+  return (rep && rep.occurrencesChanged) || 0;
 }
 function conflito(msg, detalhe) {
   const e = new Error("Conflito — nada foi alterado: " + msg +
@@ -1276,9 +1327,16 @@ async function limparDuplicados(guia, inicio, colObs, marcador, nColunas) {
   const r = await lerPlanilha(FONTES.financas, guia + (nColunas === 6 ? "!A:F" : "!A:G"));
   const achados = indicesComMarcador(r.values || [], inicio, colObs, marcador);
   for (const indice of achados.slice(1)) {
-    await gravarLinha(FONTES.financas,
-      guia + "!A" + (indice + 1) + (nColunas === 6 ? ":F" : ":G") + (indice + 1),
-      nColunas === 6 ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
+    // Cópia duplicada não é apagada: só sai dos totais (Situação), com
+    // troca condicional. Se alguém mexeu nela no trânsito, vira conflito
+    // com o conteúdo preservado, em vez de sumir sem aviso.
+    const linhaDup = (r.values || [])[indice] || [];
+    const para = guia === "CONTAS A PAGAR" ? "Excluído" : "Substituído";
+    const trocou = await trocarCelulaSe(guia, indice, 4, celulaTexto(linhaDup[4]), para);
+    if (!trocou) throw conflito("uma cópia duplicada mudou na planilha ao mesmo tempo.", {
+      planilha: descreverLinha(linhaDup, guia === "CARTÃO"),
+      tentativa: "deixar um lançamento só"
+    });
   }
   return achados;
 }
@@ -1354,7 +1412,7 @@ function localizarTransacao(linhas, item) {
   }
   const candidatas = [];
   (linhas || []).forEach(function (l, i) {
-    if (i < inicio) return;
+    if (i < inicio || linhaInativa(l)) return;
     l = l || [];
     const hist = cartao ? l[1] : l[2];
     if (String(hist || "").trim() !== String(item.historico || "").trim()) return;
@@ -1394,80 +1452,365 @@ function conferirLinhaAtual(linha, item, cartao) {
     });
   }
 }
+// --- Proteção entre a leitura e a gravação (v.114) ---
+// A API do Sheets não tem escrita condicional: ler, conferir e gravar pela
+// linha deixava uma janela em que outro aparelho mudava a linha e esta
+// gravação sobrescrevia/apagava a mudança sem aviso. Agora: relê a linha
+// INTEIRA logo antes, reivindica a linha com marcador temporário nas
+// Observações, espera, relê e só grava se nada divergiu. Divergiu = conflito,
+// a planilha fica como está e o Júlio decide. Outro aparelho com o app vê a
+// reivindicação fresca e espera a próxima sincronização (sem decidir nada);
+// reivindicação velha (aparelho caiu no meio) vira conflito para decisão.
+function celulaTexto(c) { return String(c === undefined || c === null ? "" : c).trim(); }
+function linhaNormalizada(l, nColunas) {
+  const saida = [];
+  for (let i = 0; i < nColunas; i++) saida.push(celulaTexto((l || [])[i]));
+  return saida;
+}
+function linhasIguais(a, b, nColunas) {
+  const na = linhaNormalizada(a, nColunas), nb = linhaNormalizada(b, nColunas);
+  return na.every(function (c, i) { return c === nb[i]; });
+}
+function marcadorReivindicacao(item) {
+  return "[app:reivindicacao:" + garantirOpId(item) + ":" + Date.now() + "]";
+}
+function reivindicacoesNaObs(obs) {
+  return String(obs || "").match(/\[app:reivindicacao:[^\]]+\]/g) || [];
+}
+function obsSemReivindicacao(obs, soMinha, item) {
+  return reivindicacoesNaObs(obs).reduce(function (texto, marcador) {
+    if (soMinha && marcador.indexOf("[app:reivindicacao:" + garantirOpId(item) + ":") !== 0) return texto;
+    return texto.replace(marcador, "");
+  }, String(obs || "")).replace(/\s+/g, " ").trim();
+}
+async function relerLinha(guia, indice, cartao) {
+  const relida = await lerPlanilha(FONTES.financas,
+    guia + "!A" + (indice + 1) + (cartao ? ":F" : ":G") + (indice + 1));
+  return ((relida.values || [])[0]) || [];
+}
+function tentativaDoItem(item) {
+  return item.tipo === "editar-transacao"
+    ? "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+    : item.tipo === "mover-transacao"
+      ? "mover “" + item.historico + "” · " + reais(Math.abs(item.valor || 0)) +
+        " para " + (item.destino === "cartao" ? "o cartão" : item.destino)
+      : "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0));
+}
+// Devolve { base, comMarcador }: linha-base (sem reivindicação) e a linha
+// como ficou reivindicada, para a releitura colada na gravação final.
+async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
+  const nColunas = cartao ? 6 : 7;
+  const colObs = cartao ? 2 : 6;
+  const base = linhaNormalizada(snapshot, nColunas);
+  base[colObs] = obsSemReivindicacao(base[colObs], true, item); // minha reivindicação antiga não conta
+  const alheias = reivindicacoesNaObs(base[colObs]);
+  if (alheias.length) {
+    const quando = Number((alheias[0].match(/:(\d+)\]$/) || [])[1] || 0);
+    if (quando && Date.now() - quando < 120000) {
+      throw new Error("Outro aparelho está mexendo em “" + item.historico +
+        "” agora; o item ficou pendente para a próxima sincronização.");
+    }
+    throw conflito("ficou uma reivindicação antiga na linha de “" + item.historico + "”.", {
+      planilha: descreverLinha(base, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  // 1) Relê logo antes: mudou desde a leitura da guia = conflito, nada gravado.
+  const atual = await relerLinha(guia, indice, cartao);
+  const atualLimpa = linhaNormalizada(atual, nColunas);
+  atualLimpa[colObs] = obsSemReivindicacao(atualLimpa[colObs], true, item);
+  if (!linhasIguais(atualLimpa, base, nColunas)) {
+    throw conflito("“" + item.historico + "” mudou na planilha entre a leitura e a gravação.", {
+      planilha: descreverLinha(atual, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  // 2) Reivindica: troca CONDICIONAL só da célula de Observações. Gravar a
+  // linha inteira aqui sobrescreveria uma edição manual feita enquanto o
+  // pedido viajava; com a troca condicional, se as Observações mudaram,
+  // nada é gravado e vira conflito com o conteúdo preservado.
+  const reivindicacao = marcadorReivindicacao(item);
+  const comMarcador = base.slice();
+  comMarcador[colObs] = obsComMarcador(base[colObs], reivindicacao);
+  const reivindicou = await trocarCelulaSe(guia, indice, colObs, base[colObs], comMarcador[colObs]);
+  if (!reivindicou) {
+    const agora = await relerLinha(guia, indice, cartao);
+    throw conflito("“" + item.historico + "” mudou na planilha no instante da gravação.", {
+      planilha: descreverLinha(agora, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  // 3) Espera e relê: outro aparelho mexeu durante a reivindicação = conflito.
+  await esperar(600);
+  const depois = await relerLinha(guia, indice, cartao);
+  if (!linhasIguais(depois, comMarcador, nColunas)) {
+    // Tira só o meu marcador, se ele ainda estiver lá, sem tocar no resto.
+    const depoisLimpa = linhaNormalizada(depois, nColunas);
+    if (depoisLimpa[colObs].indexOf(reivindicacao) >= 0) {
+      try {
+        await trocarCelulaSe(guia, indice, colObs, depoisLimpa[colObs],
+          obsSemReivindicacao(depoisLimpa[colObs], true, item));
+      } catch (e) { /* o conflito abaixo é o que importa */ }
+    }
+    throw conflito("outro aparelho mexeu em “" + item.historico + "” ao mesmo tempo.", {
+      planilha: descreverLinha(depois, cartao), tentativa: tentativaDoItem(item)
+    });
+  }
+  return { base: base, comMarcador: comMarcador, reivindicacao: reivindicacao };
+}
+// Releitura COLADA na gravação final: encolhe a janela residual para o
+// tempo de trânsito do pedido de gravação. Se uma edição manual na
+// planilha caiu depois da reconferência da reivindicação, ela aparece
+// aqui e vira conflito preservado, em vez de ser sobrescrita/apagada.
+async function conferirColadoAntesFinal(guia, indice, cartao, reivindicada, item) {
+  const nColunas = cartao ? 6 : 7;
+  const colObs = cartao ? 2 : 6;
+  const atual = await relerLinha(guia, indice, cartao);
+  if (linhasIguais(atual, reivindicada.comMarcador, nColunas)) return;
+  const limpa = linhaNormalizada(atual, nColunas);
+  if (limpa[colObs].indexOf(reivindicada.reivindicacao) >= 0) {
+    try {
+      await trocarCelulaSe(guia, indice, colObs, limpa[colObs],
+        obsSemReivindicacao(limpa[colObs], true, item));
+    } catch (e) { /* o conflito abaixo é o que importa */ }
+  }
+  throw conflito("“" + item.historico + "” mudou na planilha no instante da gravação.", {
+    planilha: descreverLinha(atual, cartao), tentativa: tentativaDoItem(item)
+  });
+}
+// --- v.115: nada é apagado nem sobrescrito (detecção + recuperação) ---
+// A janela residual da v.114 era: edição manual caindo enquanto o pedido
+// de gravação viajava era sobrescrita/apagada sem o app nunca ver. Não há
+// como detectar depois uma edição que nunca foi observada — então a
+// gravação deixou de ser destrutiva:
+// - Editar: grava a linha NOVA (append) e neutraliza a antiga mudando só
+//   a Situação para "Substituído" (fora dos totais: as fórmulas somam só
+//   "Realizado", conferido nas fórmulas da planilha em 30/12/2026).
+// - Excluir/mover: a linha antiga fica, com Situação "Excluído".
+// - A troca de Situação é CONDICIONAL (trocarCelulaSe): se a célula mudou
+//   no trânsito, nada é sobrescrito.
+// - Depois, o app relê a linha antiga e compara célula a célula com a
+//   cópia que ele tinha: qualquer edição manual que caiu no meio aparece
+//   aqui, preservada na linha antiga, e vira conflito para o Júlio decidir
+//   (Manter a planilha desfaz a neutralização; Aplicar o meu mantém).
+// A linha antiga fica visível na planilha como histórico, marcada
+// Substituído/Excluído, e some do extrato do app.
+async function conferirLinhaAntiga(guia, indice, cartao, esperada, item, recuperacao) {
+  const nColunas = cartao ? 6 : 7;
+  const colObs = cartao ? 2 : 6;
+  const divergiuDe = function (atual) {
+    return atual.some(function (c, i) {
+      return i !== 4 && c !== celulaTexto(esperada[i]);
+    }) || !linhaInativa(atual);
+  };
+  const lancarConflito = async function (atual) {
+    // Tira só o meu marcador de reivindicação, se ainda estiver lá, com
+    // troca condicional: observação manual nunca é sobrescrita.
+    if (atual[colObs].indexOf("[app:reivindicacao:" + garantirOpId(item) + ":") >= 0) {
+      try {
+        await trocarCelulaSe(guia, indice, colObs, atual[colObs],
+          obsSemReivindicacao(atual[colObs], true, item));
+      } catch (e) { /* o conflito abaixo é o que importa */ }
+    }
+    throw conflito("“" + item.historico + "” foi mexido na planilha ao mesmo tempo; " +
+      "o conteúdo de lá ficou preservado na linha antiga, marcada " +
+      (celulaTexto(atual[4]) || "sem situação") + ".", {
+      planilha: descreverLinha(atual, cartao),
+      tentativa: tentativaDoItem(item),
+      recuperacao: recuperacao || null
+    });
+  };
+  for (let vez = 0; vez < 2; vez++) {
+    if (vez) await esperar(600);
+    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao), nColunas);
+    if (divergiuDe(atual)) await lancarConflito(atual);
+  }
+  // Sem divergência: limpa o marcador de reivindicação da linha antiga
+  // (troca condicional) e confere uma última vez.
+  const obsEsperada = celulaTexto(esperada[colObs]);
+  const obsLimpa = obsSemReivindicacao(obsEsperada, true, item);
+  if (obsLimpa !== obsEsperada) {
+    const trocou = await trocarCelulaSe(guia, indice, colObs, obsEsperada, obsLimpa);
+    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao), nColunas);
+    const esperadaLimpa = esperada.slice(); esperadaLimpa[colObs] = obsLimpa;
+    const divergiu = atual.some(function (c, i) {
+      return i !== 4 && c !== celulaTexto(esperadaLimpa[i]);
+    }) || !linhaInativa(atual);
+    if (!trocou || divergiu) await lancarConflito(atual);
+  }
+}
+async function neutralizarLinha(guia, indice, cartao, situacaoBase, para, item, recuperacao) {
+  const trocou = await trocarCelulaSe(guia, indice, 4, situacaoBase, para);
+  if (trocou) return;
+  const atual = await relerLinha(guia, indice, cartao);
+  if (celulaTexto(atual[4]) === para) return; // outro aparelho já neutralizou
+  throw conflito("a Situação de “" + item.historico + "” mudou na planilha no instante da gravação.", {
+    planilha: descreverLinha(atual, cartao),
+    tentativa: tentativaDoItem(item),
+    recuperacao: recuperacao || null
+  });
+}
 async function excluirTransacao(item) {
   garantirOpId(item);
   const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
   const guia = cartao ? "CARTÃO" : "EXTRATO";
+  const colObs = cartao ? 2 : 6;
   const r = await lerPlanilha(FONTES.financas, guia + (cartao ? "!A:F" : "!A:G"));
-  const loc = localizarTransacao(r.values || [], item);
-  if (loc.indice < 0) return false; // já saiu da planilha: nada a fazer
-  if (!item.forcar) conferirLinhaAtual((r.values || [])[loc.indice], item, cartao);
-  await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1),
-    cartao ? ["", "", "", "", "", ""] : ["", "", "", "", "", "", ""]);
-  // Confere depois: se outro aparelho regravou a linha, avisa e preserva.
-  const relida = await lerPlanilha(FONTES.financas,
-    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
-  const celulas = ((relida.values || [])[0]) || [];
-  if (celulas.some(function (c) { return String(c || "").trim(); })) {
-    throw conflito("a linha de “" + item.historico + "” voltou a ter conteúdo na planilha.", {
-      planilha: descreverLinha(celulas, cartao),
-      tentativa: "excluir “" + item.historico + "” · " + reais(Math.abs(item.valor || 0))
+  const linhas = r.values || [];
+  const loc = localizarTransacao(linhas, item);
+  if (loc.indice < 0) {
+    // Já neutralizada antes (retry ou decisão anterior): nada a fazer.
+    const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+    const jaInativa = marcadores.some(function (m) {
+      return indicesComMarcador(linhas, cartao ? 12 : 5, colObs, m, true)
+        .some(function (i) { return linhaInativa(linhas[i]); });
     });
+    return jaInativa;
   }
+  let reivindicada = null;
+  if (!item.forcar) {
+    conferirLinhaAtual(linhas[loc.indice], item, cartao);
+    reivindicada = await reivindicarLinha(guia, loc.indice, cartao, linhas[loc.indice], item);
+    await conferirColadoAntesFinal(guia, loc.indice, cartao, reivindicada, item);
+  }
+  const esperada = reivindicada ? reivindicada.comMarcador
+    : linhaNormalizada(linhas[loc.indice], cartao ? 6 : 7);
+  const situacaoBase = celulaTexto(esperada[4]);
+  const recuperacao = { guia: guia, marcador: loc.marcador, historico: item.historico,
+    situacaoOriginal: situacaoBase || "Realizado",
+    neutralizar: item._destinoMarcador
+      ? { guia: item._destinoGuia, marcador: item._destinoMarcador } : null };
+  await neutralizarLinha(guia, loc.indice, cartao, situacaoBase, "Excluído", item, recuperacao);
+  await conferirLinhaAntiga(guia, loc.indice, cartao, esperada, item, recuperacao);
   return true;
 }
 async function editarTransacao(item) {
   garantirOpId(item);
   const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
   const guia = cartao ? "CARTÃO" : "EXTRATO";
+  const colObs = cartao ? 2 : 6;
+  const inicio = cartao ? 12 : 5;
   const marcador = marcadorOp(item, "edicao");
   const r = await lerPlanilha(FONTES.financas, guia + (cartao ? "!A:F" : "!A:G"));
   const linhas = r.values || [];
-  // Retry depois de editar: a linha já tem o marcador da edição e os
-  // valores novos — reconhece e não faz nada de novo.
-  const jaEditada = indicesComMarcador(linhas, cartao ? 12 : 5, cartao ? 2 : 6, marcador);
+  const jaEditada = indicesComMarcador(linhas, inicio, colObs, marcador);
+  if (jaEditada.length > 1) throw conflito("o identificador da edição aparece em mais de uma linha.");
   if (jaEditada.length === 1) {
     const l = linhas[jaEditada[0]] || [];
     const hist = cartao ? l[1] : l[2];
-    if (String(hist || "").trim() === String(item.novoHistorico || "").trim()) return;
-    if (!item.forcar) throw conflito("a linha editada mudou na planilha depois da edição.", {
-      planilha: descreverLinha(l, cartao),
+    if (String(hist || "").trim() !== String(item.novoHistorico || "").trim() && !item.forcar) {
+      throw conflito("a linha editada mudou na planilha depois da edição.", {
+        planilha: descreverLinha(l, cartao),
+        tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+      });
+    }
+  }
+  // Linha antiga ativa: pelo marcador original (sem contar a linha nova,
+  // que também carrega o marcador original nas Observações).
+  let loc = { indice: -1, marcador: null };
+  const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  for (const m of marcadores) {
+    const achados = indicesComMarcador(linhas, inicio, colObs, m)
+      .filter(function (i) { return jaEditada.indexOf(i) < 0; });
+    if (achados.length === 1) { loc = { indice: achados[0], marcador: m }; break; }
+    if (achados.length > 1) throw conflito("o identificador " + m + " aparece em mais de uma linha.");
+  }
+  if (loc.indice < 0 && !jaEditada.length) {
+    loc = localizarTransacao(linhas, item);
+  }
+  if (loc.indice < 0) {
+    if (jaEditada.length === 1) return; // edição completa: nova ativa, antiga neutralizada
+    throw conflito("“" + item.historico + "” não está mais na planilha.", {
+      planilha: "(o lançamento não está mais lá)",
       tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
     });
   }
-  if (jaEditada.length > 1) throw conflito("o identificador da edição aparece em mais de uma linha.");
-  const loc = localizarTransacao(linhas, item);
-  if (loc.indice < 0) throw conflito("“" + item.historico + "” não está mais na planilha.", {
-    planilha: "(o lançamento não está mais lá)",
-    tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
-  });
-  if (!item.forcar) conferirLinhaAtual(linhas[loc.indice], item, cartao);
-  const l = linhas[loc.indice] || [];
-  const obsAtual = cartao ? l[2] : l[6];
-  // Edita NO LUGAR, numa escrita só, mantendo data e banco da linha.
-  const nova = cartao
-    ? [l[0] || dataBR(item.data), item.novoHistorico, obsComMarcador(obsAtual, marcador),
-       item.novoValor >= 0 ? "Compra" : "Pagamento", l[4] || "Realizado", Math.abs(item.novoValor)]
-    : [l[0] || dataBR(item.data), l[1], item.novoHistorico,
-       item.novoValor >= 0 ? "Entrada" : "Saída", l[4] || "Realizado",
-       Math.abs(item.novoValor), obsComMarcador(obsAtual, marcador)];
-  await gravarLinha(FONTES.financas, guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1), nova);
-  // Confere depois de gravar (com uma pausa curta): se outro aparelho editou
-  // ao mesmo tempo e a linha ficou diferente do que este aparelho gravou,
-  // nada é regravado por cima — vira conflito para o Júlio decidir.
-  await esperar(600);
-  const relida = await lerPlanilha(FONTES.financas,
-    guia + "!A" + (loc.indice + 1) + (cartao ? ":F" : ":G") + (loc.indice + 1));
-  const celulas = ((relida.values || [])[0]) || [];
-  const histRelido = cartao ? celulas[1] : celulas[2];
-  const obsRelida = cartao ? celulas[2] : celulas[6];
-  if (String(histRelido || "").trim() !== String(item.novoHistorico || "").trim() ||
-      centavos(Math.abs(valorPlanilha(celulas[5]))) !== centavos(Math.abs(item.novoValor || 0)) ||
-      String(obsRelida || "").indexOf(marcador) < 0) {
-    throw conflito("outro aparelho editou “" + item.historico + "” ao mesmo tempo.", {
-      planilha: descreverLinha(celulas, cartao),
-      tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
+  let reivindicada = null;
+  if (!item.forcar) {
+    conferirLinhaAtual(linhas[loc.indice], item, cartao);
+    reivindicada = await reivindicarLinha(guia, loc.indice, cartao, linhas[loc.indice], item);
+    await conferirColadoAntesFinal(guia, loc.indice, cartao, reivindicada, item);
+  }
+  const base = reivindicada ? reivindicada.base
+    : linhaNormalizada(linhas[loc.indice], cartao ? 6 : 7);
+  const esperada = reivindicada ? reivindicada.comMarcador : base;
+  const situacaoBase = celulaTexto(base[4]);
+  const recuperacao = { guia: guia, marcador: loc.marcador, historico: item.historico,
+    situacaoOriginal: situacaoBase || "Realizado",
+    neutralizar: { guia: guia, marcador: marcador } };
+  if (!jaEditada.length) {
+    // Linha nova primeiro (append, nunca sobrescreve): se cair no meio, a
+    // nova tentativa reconhece o marcador e só neutraliza a antiga.
+    const obsNova = obsComMarcador(obsSemReivindicacao(base[colObs], false, item), marcador);
+    const nova = cartao
+      ? [base[0] || dataBR(item.data), item.novoHistorico, obsNova,
+         item.novoValor >= 0 ? "Compra" : "Pagamento", situacaoBase || "Realizado",
+         Math.abs(item.novoValor)]
+      : [base[0] || dataBR(item.data), base[1], item.novoHistorico,
+         item.novoValor >= 0 ? "Entrada" : "Saída", situacaoBase || "Realizado",
+         Math.abs(item.novoValor), obsNova];
+    await acrescentarConferindo(guia + (cartao ? "!A12:F" : "!A5:G"), nova, marcador, colObs, inicio);
+  }
+  await neutralizarLinha(guia, loc.indice, cartao, situacaoBase, "Substituído", item, recuperacao);
+  await conferirLinhaAntiga(guia, loc.indice, cartao, esperada, item, recuperacao);
+}
+// Decisão "Manter a planilha" depois de um conflito v.115: reativa a linha
+// antiga (com o conteúdo manual preservado) e neutraliza a linha que o app
+// tinha gravado (edição/mover). Só trocas condicionais de Situação: se algo
+// mudou de novo no meio, para e avisa, sem sobrescrever nada.
+async function restaurarTransacao(item) {
+  const cartao = item.guia === "CARTÃO";
+  const colObs = cartao ? 2 : 6;
+  const inicio = cartao ? 12 : 5;
+  const r = await lerPlanilha(FONTES.financas, item.guia + (cartao ? "!A:F" : "!A:G"));
+  const linhas = r.values || [];
+  let indice = -1;
+  if (item.marcador) {
+    const achados = indicesComMarcador(linhas, inicio, colObs, item.marcador, true)
+      .filter(function (i) { return linhaInativa(linhas[i]); });
+    if (achados.length === 1) indice = achados[0];
+    else if (achados.length > 1) throw conflito("há mais de uma linha antiga com o mesmo identificador.");
+  }
+  if (indice < 0) {
+    const candidatas = [];
+    linhas.forEach(function (l, i) {
+      if (i >= inicio && linhaInativa(l) &&
+          String((cartao ? l[1] : l[2]) || "").trim() === String(item.historico || "").trim()) {
+        candidatas.push(i);
+      }
     });
+    if (candidatas.length === 1) indice = candidatas[0];
+  }
+  if (indice >= 0) {
+    const atual = celulaTexto((linhas[indice] || [])[4]);
+    const trocou = await trocarCelulaSe(item.guia, indice, 4, atual,
+      item.situacaoOriginal || "Realizado");
+    if (!trocou) {
+      const agora = await relerLinha(item.guia, indice, cartao);
+      if (celulaTexto(agora[4]) !== (item.situacaoOriginal || "Realizado")) {
+        throw conflito("a linha antiga mudou de novo na planilha; não mexi em nada.", {
+          planilha: descreverLinha(agora, cartao), tentativa: "manter o que está na planilha"
+        });
+      }
+    }
+  }
+  if (item.neutralizar && item.neutralizar.marcador) {
+    const guiaN = item.neutralizar.guia;
+    const cartaoN = guiaN === "CARTÃO";
+    const rN = guiaN === item.guia ? r
+      : await lerPlanilha(FONTES.financas, guiaN + (cartaoN ? "!A:F" : "!A:G"));
+    const linhasN = rN.values || [];
+    const achadosN = indicesComMarcador(linhasN, cartaoN ? 12 : 5, cartaoN ? 2 : 6,
+      item.neutralizar.marcador);
+    for (const iN of achadosN) {
+      const atualN = celulaTexto((linhasN[iN] || [])[4]);
+      const trocouN = await trocarCelulaSe(guiaN, iN, 4, atualN, "Substituído");
+      if (!trocouN) {
+        const agoraN = await relerLinha(guiaN, iN, cartaoN);
+        if (!linhaInativa(agoraN)) {
+          throw conflito("a linha gravada pelo app mudou na planilha; não mexi nela.", {
+            planilha: descreverLinha(agoraN, cartaoN), tentativa: "manter o que está na planilha"
+          });
+        }
+      }
+    }
   }
 }
 async function moverTransacao(item) {
@@ -1484,8 +1827,10 @@ async function moverTransacao(item) {
     await gravarExtrato({ opId: item.opId, data: item.data, historico: item.historico },
       normalizarBanco(item.destino) || "Itaú", v, "destino");
   }
-  // 2) Só depois limpa a origem (pelo identificador, com conferência).
+  // 2) Só depois neutraliza a origem (pelo identificador, com conferência).
   // Se a origem já sumiu, o destino já está lá: nada a refazer.
+  item._destinoGuia = item.destino === "cartao" ? "CARTÃO" : "EXTRATO";
+  item._destinoMarcador = marcadorOp(item, "destino");
   await excluirTransacao(item);
 }
 async function enviarContaPagarNova(item) {
@@ -1508,7 +1853,7 @@ function localizarConta(linhas, item) {
   }
   const candidatas = [];
   (linhas || []).forEach(function (l, i) {
-    if (i < 5) return;
+    if (i < 5 || linhaInativa(l)) return;
     l = l || [];
     if (String(l[2] || "").trim() !== String(item.descricao || "").trim()) return;
     if (centavos(valorPlanilha(l[3])) !== centavos(item.valor)) return;
@@ -1574,9 +1919,23 @@ async function baixarContaPagar(item) {
     await limparDuplicados("EXTRATO", 5, 6, marcadorDebito, 7);
   }
   if (!jaPaga) {
-    // 2) Só depois marca Pago, gravando o marcador da conta nas Observações.
+    // 2) Só depois marca Pago, com trocas condicionais (status e
+    // Observações): edição manual no trânsito não é sobrescrita.
     const obs = obsComMarcador(linha[5], "[app:baixa-da-conta:" + identidadeConta(item) + "]");
-    await gravarLinha(FONTES.financas, "CONTAS A PAGAR!E" + (achou + 1) + ":F" + (achou + 1), ["Pago", obs]);
+    const trocouObs = await trocarCelulaSe("CONTAS A PAGAR", achou, 5,
+      celulaTexto(linha[5]), obs);
+    const trocouStatus = await trocarCelulaSe("CONTAS A PAGAR", achou, 4,
+      celulaTexto(linha[4]), "Pago");
+    if (!trocouObs || !trocouStatus) {
+      const agora = await relerLinha("CONTAS A PAGAR", achou, true);
+      if (String(agora[4] || "").trim() !== "Pago") {
+        throw conflito("a conta “" + item.descricao + "” mudou na planilha durante o pagamento; " +
+          "o débito já está no extrato e nada foi sobrescrito.", {
+          planilha: (agora[2] || "") + " · status " + (agora[4] || "(vazio)"),
+          tentativa: "pagar “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0))
+        });
+      }
+    }
     // 3) Relê a conta: se outro aparelho mexeu nela ao mesmo tempo, avisa.
     const relida = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A" + (achou + 1) + ":F" + (achou + 1));
     const celulas = ((relida.values || [])[0]) || [];
@@ -1692,10 +2051,25 @@ async function sincronizarDeVerdade() {
             if (!achou) throw new Error("Tema não encontrado na planilha: " + item.titulo);
           }
         } else if (item.tipo === "limite-cartao") {
-          await gravarCelula(FONTES.financas, "CARTÃO!B4", item.valor);
+          const atualLimite = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
+          const deLimite = celulaTexto(((atualLimite.values || [])[0] || [])[0]);
+          const trocouLimite = await trocarCelulaSe("CARTÃO", 3, 1, deLimite,
+            String(item.valor).replace(".", ","));
+          if (!trocouLimite) throw conflito("o limite do cartão mudou na planilha ao mesmo tempo.", {
+            planilha: "limite " + deLimite, tentativa: "limite " + reais(item.valor || 0)
+          });
         } else if (item.tipo === "alerta-config") {
-          await gravarCelula(FONTES.financas, "RESUMO!H13", item.creditoPct);
-          await gravarCelula(FONTES.financas, "RESUMO!H14", item.saldoBaixo);
+          const atualAlerta = await lerPlanilha(FONTES.financas, "RESUMO!H13:H14");
+          const dePct = celulaTexto(((atualAlerta.values || [])[0] || [])[0]);
+          const deSaldo = celulaTexto(((atualAlerta.values || [])[1] || [])[0]);
+          const trocouPct = await trocarCelulaSe("RESUMO", 12, 7, dePct,
+            String(item.creditoPct).replace(".", ","));
+          const trocouSaldo = await trocarCelulaSe("RESUMO", 13, 7, deSaldo,
+            String(item.saldoBaixo).replace(".", ","));
+          if (!trocouPct || !trocouSaldo) throw conflito("os alertas mudaram na planilha ao mesmo tempo.", {
+            planilha: "alerta cartão " + dePct + " · saldo mínimo " + deSaldo,
+            tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
+          });
         } else if (item.tipo === "limite-cheque" || item.tipo === "parcelamento-novo") {
           // Sem equivalente na planilha nova: fica na fila, com aviso, sem apagar.
           throw new Error("Item antigo (" + item.tipo + ") não existe na planilha nova; ficou guardado na fila.");
@@ -1708,7 +2082,9 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "editar-transacao") {
           await editarTransacao(item); // no lugar, uma escrita só
         } else if (item.tipo === "mover-transacao") {
-          await moverTransacao(item); // destino com ID, depois limpa a origem
+          await moverTransacao(item); // destino com ID, depois neutraliza a origem
+        } else if (item.tipo === "restaurar-transacao") {
+          await restaurarTransacao(item); // decisão "Manter a planilha"
         } else if (item.tipo === "cartao") {
           await enviarLancamentoFinanceiro(item);
         } else if (item.tipo === "tarefa-nova") {
@@ -1900,6 +2276,7 @@ async function sincronizarDeVerdade() {
       const porBanco = {};
       BANCOS.forEach(function (b) { porBanco[b] = []; });
       (rExtrato.values || []).slice(5).forEach(function (l) {
+        if (linhaInativa(l)) return;
         const banco = normalizarBanco(l[1]);
         if (!banco || !String(l[2] || "").trim()) return;
         const saida = String(l[3] || "").trim() === "Saída";
@@ -1919,7 +2296,7 @@ async function sincronizarDeVerdade() {
         fatura: valorPlanilha(cartao[10] && cartao[10][1])
       };
       estado.ultimosCartao = cartao.slice(12)
-        .filter(function (l) { return String(l[1] || "").trim(); })
+        .filter(function (l) { return String(l[1] || "").trim() && !linhaInativa(l); })
         .slice(-10).reverse()
         .map(function (l) {
           const pagamento = String(l[3] || "").trim() === "Pagamento";
@@ -1930,7 +2307,7 @@ async function sincronizarDeVerdade() {
         });
       const rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
       estado.contasPagar = (rContas.values || []).slice(5)
-        .filter(function (l) { return String(l[2] || "").trim(); })
+        .filter(function (l) { return String(l[2] || "").trim() && !linhaInativa(l); })
         .map(function (l) {
           return { vencimento: l[0] || "", banco: normalizarBanco(l[1]) || l[1] || "",
             descricao: l[2], valor: Math.abs(valorPlanilha(l[3])), obs: l[5] || "",
