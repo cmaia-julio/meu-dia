@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=110">
+<link rel="stylesheet" href="styles.css?v=111">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.110</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.112</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -179,15 +179,18 @@
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
     <div class="cartao">
-      <h3>Saldo total nos bancos</h3>
+      <h3>Saldo total nos bancos (confirmado)</h3>
       <p class="ajuda">Direto da planilha nova, por banco.</p>
+      <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
+      <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
       <div id="fin-saldos-bancos" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px"></div>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px">
-        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Limite disponível do cartão</span><strong id="fin-cartao-limite">R$ 0,00</strong></div>
-        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Fatura em aberto</span><strong id="fin-fatura">R$ 0,00</strong></div>
-        <div style="background:#f1f8f6;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">💳 Dívida total do cartão</span><strong id="fin-cartao-divida">R$ 0,00</strong></div>
-        <div style="background:#fff7ed;padding:12px;border-radius:10px"><span style="display:block;color:#596d70;font-size:13px">📌 Contas pendentes (sem cartão)</span><strong id="fin-contas-pendentes">R$ 0,00</strong></div>
+      <h3 class="secao-financas secao-cartao">💳 Cartão de crédito</h3>
+      <div class="grade-resumo">
+        <div class="caixa-resumo"><span>Limite disponível do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Fatura em aberto (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Dívida total do cartão (confirmada)</span><strong id="fin-cartao-divida">R$ 0,00</strong><small id="fin-cartao-divida-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo caixa-contas"><span>📌 Contas pendentes (sem cartão, confirmadas)</span><strong id="fin-contas-pendentes">R$ 0,00</strong><small id="fin-contas-pendentes-pendente" class="ajuda" role="status"></small></div>
       </div>
       <div id="fin-alertas"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
@@ -234,7 +237,7 @@
         </label>
         <p class="ajuda">No cartão: Saída = compra; Entrada = pagamento ou estorno. Transferência sai de um banco e entra no outro, sem contar duas vezes.</p>
         <label>Valor em reais
-          <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90">
+          <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90" required aria-label="Valor do lançamento em reais">
         </label>
         <label>Descrição
           <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
@@ -258,10 +261,10 @@
           </select>
         </label>
         <label>Descrição
-          <input id="conta-descricao" type="text" placeholder="Ex.: energia" autocomplete="off">
+          <input id="conta-descricao" type="text" placeholder="Ex.: energia" autocomplete="off" required aria-label="Descrição da conta">
         </label>
         <label>Valor em reais
-          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 120,00">
+          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 120,00" required aria-label="Valor da conta em reais">
         </label>
         <button type="submit" class="grande">Adicionar conta pendente</button>
       </form>
@@ -411,11 +414,11 @@
 </main>
 
 <footer>
-  <p>v.110. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.112. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=110"></script>
+<script src="app.js?v=111"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
