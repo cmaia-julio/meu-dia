@@ -174,7 +174,7 @@ function enfileirar(item) {
   estado.fila.push(Object.assign({ id: idNovo, opId: idNovo, criadoEm: new Date().toISOString() }, item));
   salvar(); desenharFila();
   clearTimeout(window.__syncTimer);
-  window.__syncTimer = setTimeout(function () { if (navigator.onLine && estado.config.clientId) sincronizar(); }, 3000);
+  /* TESTE: sem sincronizacao automatica; so no toque em Sincronizar. */
 }
 
 /* ---------- navegação ---------- */
@@ -1213,7 +1213,7 @@ function pedirToken() {
     }
     const cliente = google.accounts.oauth2.initTokenClient({
       client_id: estado.config.clientId,
-      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file",
+      scope: "https://www.googleapis.com/auth/spreadsheets" /* TESTE: so planilhas */,
       callback: function (resposta) {
         if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; tokenExpira = Date.now() + ((resposta.expires_in || 3600) - 120) * 1000; resolve(tokenGoogle); }
         else reject(new Error("O Google não autorizou. Tente de novo."));
@@ -2145,7 +2145,7 @@ async function sincronizarDeVerdade() {
     // Documento NOTAS: traz o texto para mostrar no botão Anotações
     (async function () { try {
       const doc = await chamarGoogle(
-        "https://docs.googleapis.com/v1/documents/1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0", {});
+        "https://docs.googleapis.com/v1/documents/TESTE-BLOQUEADO", {});
       let texto = "";
       ((doc.body && doc.body.content) || []).forEach(function (bloco) {
         ((bloco.paragraph && bloco.paragraph.elements) || []).forEach(function (el) {
@@ -2195,13 +2195,7 @@ if ("serviceWorker" in navigator) {
     if (recarregou) return; recarregou = true; location.reload();
   });
 }
-function sincronizarSePuder() { if (navigator.onLine && estado.config.clientId) sincronizar(); }
-window.addEventListener("online", sincronizarSePuder);
-document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState === "visible" && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 60000)) sincronizarSePuder();
-});
-setInterval(sincronizarSePuder, 60 * 1000);
-setTimeout(sincronizarSePuder, 1500);
+function sincronizarSePuder() { /* TESTE isolado: sincronizacao automatica DESLIGADA. So manual, no botao Sincronizar. */ }
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
@@ -2497,7 +2491,7 @@ desenharTudo();
 /* ---------- funcionar offline (service worker) ---------- */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
-    /* TESTE sem service worker */
+    navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function(){}); /* TESTE: SW proprio, escopo so /teste/, fora do cache do principal */
   });
 }
 
