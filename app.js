@@ -794,14 +794,17 @@ function desenharFinancas() {
   if (ch) ch.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.cheque) || 0);
   const p = document.getElementById("fin-plan-total");
   if (p) p.textContent = reais((estado.planejamentoPlanilha && estado.planejamentoPlanilha.sobra) || 0);
+  const pend = document.getElementById("fin-pendentes");
+  if (pend) { const pf = (estado.fila||[]).filter(function(i){ return i.tipo==="financa"||i.tipo==="cartao"; });
+    pend.innerHTML = pf.length ? "<h3 style=\"background:#b45309;color:#fff;padding:10px;border-radius:10px\">⏳ Esperando internet (" + pf.length + ")</h3><ul class=\"lista\">" + pf.map(function(i){ return "<li>" + (i.historico||"") + " · <strong>" + reais(i.valor) + "</strong> · " + (i.tipo==="cartao"?"💳 cartão":"🏦 conta") + "</li>"; }).join("") + "</ul>" : ""; }
   const ec = document.getElementById("fin-extrato-conta");
   if (ec) ec.innerHTML = (estado.ultimosExtrato || []).filter(function(l){ var f=window.__filtroExtrato; return !f || f==="tudo" || f==="conta" || l.tipo===f; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
-      "<select data-acao=\"CONTA CORRENTE\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\"><option value=\"\">Ação ▾</option><option value=\"excluir\">Excluir</option><option value=\"mover\">Mover p/ cartão de crédito</option></select></li>"; }).join("");
+      "<select data-acao=\"CONTA CORRENTE\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\"><option value=\"\">Ação ▾</option><option value=\"excluir\">Excluir</option><option value=\"editar\">Editar</option><option value=\"mover\">Mover p/ cartão de crédito</option></select></li>"; }).join("");
   const ek = document.getElementById("fin-extrato-cartao");
   if (ek) ek.innerHTML = (estado.ultimosCartao || []).filter(function(l){ var f=window.__filtroExtrato; return !f || f==="tudo" || f==="cartao" || l.tipo===f; }).map(function(l){
     return "<li>" + (l.data||"") + " · " + (l.historico||"") + " · <strong>" + reais(l.valor) + "</strong> " +
-      "<select data-acao=\"CARTÃO DE CRÉDITO\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\"><option value=\"\">Ação ▾</option><option value=\"excluir\">Excluir</option><option value=\"mover\">Mover p/ conta corrente</option></select></li>"; }).join("");
+      "<select data-acao=\"CARTÃO DE CRÉDITO\" data-hist=\"" + encodeURIComponent(l.historico||"") + "\" data-valor=\"" + l.valor + "\"><option value=\"\">Ação ▾</option><option value=\"excluir\">Excluir</option><option value=\"editar\">Editar</option><option value=\"mover\">Mover p/ conta corrente</option></select></li>"; }).join("");
 }
 document.addEventListener("change", function (ev) {
   const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
@@ -809,6 +812,12 @@ document.addEventListener("change", function (ev) {
   if (s.value === "excluir") {
     if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) { s.value = ""; return; }
     enfileirar({ tipo: "excluir-transacao", guia: guia, historico: historico, valor: valor });
+  } else if (s.value === "editar") {
+    const novoHist = prompt("Descrição:", historico); if (novoHist === null) { s.value=""; return; }
+    const novoValor = parseFloat((prompt("Valor (R$):", Math.abs(valor).toFixed(2).replace(".",","))||"").replace(",","."));
+    if (!novoValor || novoValor <= 0) { s.value=""; return; }
+    enfileirar({ tipo: "excluir-transacao", guia: guia, historico: historico, valor: valor });
+    enfileirar({ tipo: guia === "CONTA CORRENTE" ? "financa" : "cartao", data: hojeISO(), historico: novoHist, valor: valor < 0 ? -novoValor : novoValor });
   } else if (s.value === "mover") {
     const destino = guia === "CONTA CORRENTE" ? "CARTÃO DE CRÉDITO" : "CONTA CORRENTE";
     if (!confirm("Mover " + historico + " (" + reais(valor) + ") para " + destino + "?")) { s.value = ""; return; }
