@@ -2355,8 +2355,9 @@ function atualizarCampoDestino() {
   const tipo = document.getElementById("lanc-tipo").value;
   const onde = (document.getElementById("lanc-onde") || {}).value || "Itaú";
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
-  const historico = (document.getElementById("lanc-historico").value.trim() || "(sem descrição)") +
-    " (" + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + ")";
+  /* v.132: sem hora na descrição (pedido do Júlio, 31/12). A origem
+     do lançamento já consta no identificador da observação. */
+  const historico = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
   const destino = (document.getElementById("lanc-destino") || {}).value || "";
   const situacaoLanc = (document.getElementById("lanc-situacao") || {}).value || "Realizado";
   const dataLanc = (document.getElementById("lanc-data") || {}).value || hojeISO();
