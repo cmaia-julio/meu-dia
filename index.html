@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=136">
+<link rel="stylesheet" href="styles.css?v=137">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.136</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.137</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -230,10 +230,11 @@
     <h2>Finanças</h2>
     <div class="cartao">
       <h3>Saldo de hoje (confirmado)</h3>
-      <p class="ajuda">Direto da planilha nova, sem separar por banco. Conta ainda não paga não mexe neste saldo.</p>
+      <p class="ajuda">Direto da planilha, separado por banco: Itaú, Jota e Inter. Conta ainda não paga não mexe neste saldo.</p>
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
+      <div id="fin-saldos-bancos" class="grade-resumo"></div>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Vai entrar (previsto)</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Vai sair (previsto)</span><strong id="fin-vai-sair">R$ 0,00</strong></div>
@@ -268,8 +269,23 @@
           <select id="lanc-tipo">
             <option value="entrada">🟢 Entrada (dinheiro que entra)</option>
             <option value="saida">🔴 Saída (dinheiro que sai)</option>
+            <option value="transferencia">🔁 Transferência entre bancos</option>
             <option value="pagamento-fatura">💳 Pagamento de fatura</option>
             <option value="estorno">↩️ Estorno no cartão</option>
+          </select>
+        </label>
+        <label id="campo-banco">Banco
+          <select id="lanc-banco">
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Jota">🏦 Jota</option>
+            <option value="Inter">🏦 Inter</option>
+          </select>
+        </label>
+        <label id="campo-destino" hidden>Banco de destino
+          <select id="lanc-destino">
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Jota">🏦 Jota</option>
+            <option value="Inter">🏦 Inter</option>
           </select>
         </label>
         <p class="ajuda" id="lanc-ajuda">Entrada: dinheiro que entra. Saída: dinheiro que sai.</p>
@@ -300,11 +316,15 @@
         <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
         <button data-filtro="nao-pagas" class="btn-filtro">📌 Não pagas</button>
         <button data-filtro="cartao" class="btn-filtro">💳 Cartão de crédito</button>
+        <button data-filtro="banco:Itaú" class="btn-filtro">🏦 Itaú</button>
+        <button data-filtro="banco:Jota" class="btn-filtro">🏦 Jota</button>
+        <button data-filtro="banco:Inter" class="btn-filtro">🏦 Inter</button>
       </div>
       <h3 id="fin-titulo-extrato" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
       <ul id="fin-extrato" class="lista"></ul>
       <h3 id="fin-titulo-cartao" style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
       <ul id="fin-extrato-cartao" class="lista"></ul>
+      <div id="fin-extratos-bancos"></div>
       <h3 id="fin-titulo-cheque" style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
       <ul id="fin-extrato-cheque" class="lista"></ul>
     </div>
@@ -459,11 +479,11 @@
 </main>
 
 <footer>
-  <p>v.136. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.137. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=136"></script>
+<script src="app.js?v=137"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
