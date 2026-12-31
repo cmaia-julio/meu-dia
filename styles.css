@@ -120,9 +120,11 @@ details { margin-top: 16px; }
 summary { font-weight: 700; cursor: pointer; padding: 10px 0; font-size: 18px; }
 footer { color: #555; font-size: 15px; margin-top: 26px; }
 
-/* v.134: medicações só acrescentar/retirar; seleção e botão grandes,
+/* v.135: Diário compacto (pedido do Júlio, 31/12/2026): sintomas no
+   topo e medicação numa caixa suspensa só; seleção e botão grandes,
    largura toda, sem rolar para o lado no celular. */
-#retirar-medicacao { width: 100%; max-width: 100%; min-height: 64px; font-size: 20px; }
+#acao-medicacao, #retirar-medicacao { width: 100%; max-width: 100%; min-height: 64px; font-size: 20px; }
+#painel-acrescentar-medicacao[hidden], #painel-retirar-medicacao[hidden] { display: none; }
 #btn-retirar-medicacao { width: 100%; max-width: 100%; }
 .medicacoes-sync { font-size: 19px; font-weight: 700; margin: 14px 0 0; }
 

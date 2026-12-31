@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=134">
+<link rel="stylesheet" href="styles.css?v=135">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.134</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.135</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -182,36 +182,44 @@
   <!-- DIÁRIO -->
   <section id="tela-diario" class="tela">
     <h2>Diário</h2>
-    <p class="ajuda">Medicações de hoje. Um toque registra a dose.</p>
-    <div id="doses"></div>
-    <p id="ciclo-doses" class="ajuda" role="status"></p>
-    <div class="cartao">
-      <h3>Medicações</h3>
-      <h4>Acrescentar medicação</h4>
-      <form id="form-medicacao">
-        <label>Nome da medicação
-          <input id="nova-medicacao-nome" type="text" autocomplete="off" required>
-        </label>
-        <label>Horário
-          <input id="nova-medicacao-horarios" type="text" autocomplete="off" required>
-        </label>
-        <button type="submit" class="grande">Acrescentar</button>
-      </form>
-      <h4>Retirar medicação</h4>
-      <label>Medicação
-        <select id="retirar-medicacao">
-          <option value="">Escolha a medicação</option>
-        </select>
-      </label>
-      <button type="button" id="btn-retirar-medicacao" class="grande">Retirar</button>
-      <p id="medicacoes-sync" class="medicacoes-sync" role="status"></p>
-    </div>
     <div class="cartao">
       <h3>Adicionar sintomas</h3>
       <form id="form-sintoma">
         <textarea id="novo-sintoma" rows="3" placeholder="Como você está se sentindo?"></textarea>
         <button type="submit" class="grande">Adicionar sintomas</button>
       </form>
+    </div>
+    <p class="ajuda">Medicações de hoje. Um toque registra a dose.</p>
+    <div id="doses"></div>
+    <p id="ciclo-doses" class="ajuda" role="status"></p>
+    <div class="cartao">
+      <h3>Medicação</h3>
+      <label>O que fazer?
+        <select id="acao-medicacao">
+          <option value="acrescentar">Acrescentar medicação</option>
+          <option value="retirar">Retirar medicação</option>
+        </select>
+      </label>
+      <div id="painel-acrescentar-medicacao">
+        <form id="form-medicacao">
+          <label>Nome da medicação
+            <input id="nova-medicacao-nome" type="text" autocomplete="off" required>
+          </label>
+          <label>Horário
+            <input id="nova-medicacao-horarios" type="text" autocomplete="off" required>
+          </label>
+          <button type="submit" class="grande">Acrescentar</button>
+        </form>
+      </div>
+      <div id="painel-retirar-medicacao" hidden>
+        <label>Medicação
+          <select id="retirar-medicacao">
+            <option value="">Escolha a medicação</option>
+          </select>
+        </label>
+        <button type="button" id="btn-retirar-medicacao" class="grande">Retirar</button>
+      </div>
+      <p id="medicacoes-sync" class="medicacoes-sync" role="status"></p>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir a planilha do Diário de sintomas (Google Planilhas)</a><br>O relatório fica na planilha.</p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
@@ -466,11 +474,11 @@
 </main>
 
 <footer>
-  <p>v.134. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.135. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=134"></script>
+<script src="app.js?v=135"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

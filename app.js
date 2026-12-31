@@ -1243,13 +1243,14 @@ function lerHorarios(texto) {
     .map(function (h) { const p = h.split(":"); return p[0].padStart(2, "0") + ":" + p[1]; });
   return Array.from(new Set(horarios)).sort();
 }
-/* v.134: medicações só acrescentar ou retirar (pedido do Júlio,
-   31/12/2026): sem lista de nome e horário na tela. Acrescentar com
-   nome e Horário; retirar escolhendo o nome numa caixa de seleção
-   (sem horários). Aviso de sincronização visível e campos em branco
-   depois de acrescentar ou retirar. Medicações, horários, registros
-   de dose, fila pendente e a sincronização com a planilha Diário de
-   sintomas continuam como estavam — nada é apagado da planilha. */
+/* v.135: Diário compacto (pedido do Júlio, 31/12/2026): Adicionar
+   sintomas no topo; medicação numa caixa suspensa só — ele escolhe
+   acrescentar ou retirar e só aparecem os campos da ação escolhida,
+   sem seção separada e sem lista de nome e horário. Aviso de
+   sincronização visível e curto, campos em branco depois de salvar.
+   Medicações, horários, registros de dose, sintomas, fila pendente
+   e a sincronização com a planilha Diário de sintomas continuam
+   como estavam; relatório fora do app, só na planilha. */
 function desenharAvisoMedicacoes() {
   const el = document.getElementById("medicacoes-sync");
   if (!el) return;
@@ -1283,7 +1284,18 @@ function aposMudarMedicacao() {
     window.__syncMedTimer = setTimeout(function () { sincronizar("medicacao"); }, 800);
   }
 }
+function desenharAcaoMedicacao() {
+  const acao = document.getElementById("acao-medicacao");
+  const painelAcrescentar = document.getElementById("painel-acrescentar-medicacao");
+  const painelRetirar = document.getElementById("painel-retirar-medicacao");
+  if (!acao || !painelAcrescentar || !painelRetirar) return;
+  const retirar = acao.value === "retirar";
+  painelAcrescentar.hidden = retirar;
+  painelRetirar.hidden = !retirar;
+}
+(document.getElementById("acao-medicacao") || document.createElement("select")).addEventListener("change", desenharAcaoMedicacao);
 function desenharMedicacoes() {
+  desenharAcaoMedicacao();
   const escolha = document.getElementById("retirar-medicacao");
   if (escolha) {
     const escolhida = escolha.value || "";
