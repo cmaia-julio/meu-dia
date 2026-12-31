@@ -416,7 +416,8 @@ function desenharFila() {
   const caixa = document.getElementById("fila-conflitos");
   if (caixa) {
     const tiposFinancas = ["financa", "cartao", "transferencia", "conta-pagar-nova",
-      "conta-pagar-baixa", "excluir-transacao", "editar-transacao", "mover-transacao",
+      "conta-pagar-baixa", "conta-pagar-editar", "conta-pagar-excluir",
+      "remover-linha-historica", "excluir-transacao", "editar-transacao", "mover-transacao",
       "restaurar-transacao", "limite-cartao", "alerta-config"];
     const conflitos = (estado.fila || []).filter(function (i) {
       return i.conflito && tiposFinancas.indexOf(i.tipo) < 0;
@@ -1056,13 +1057,126 @@ function escHtml(t) {
 function pendentesFila(tipos) {
   return (estado.fila || []).filter(function (i) { return tipos.indexOf(i.tipo) >= 0; });
 }
+/* ---------- v.118: datas suspeitas e duplicado parecido ---------- */
+// Data fora do razoável (ano muito antigo/futuro, inválida) é DESTACADA
+// para o Júlio conferir — nunca corrigida sozinha. Ex.: 10/01/2007.
+function analisarData(texto) {
+  const t = String(texto || "").trim();
+  let ano = 0, mes = 0, dia = 0, m = null;
+  if ((m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/))) { dia = +m[1]; mes = +m[2]; ano = +m[3]; }
+  else if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) { ano = +m[1]; mes = +m[2]; dia = +m[3]; }
+  else return null;
+  const d = new Date(ano, mes - 1, dia);
+  if (d.getFullYear() !== ano || d.getMonth() !== mes - 1 || d.getDate() !== dia) return null;
+  return d;
+}
+function dataSuspeita(texto) {
+  const t = String(texto || "").trim();
+  if (!t) return "sem data";
+  const d = analisarData(t);
+  if (!d) return "data que não entendi";
+  const anoAtual = new Date().getFullYear();
+  if (d.getFullYear() < anoAtual - 2) return "ano muito antigo — confira";
+  if (d.getFullYear() > anoAtual + 3) return "ano muito longe — confira";
+  return "";
+}
+function avisoDataHtml(texto) {
+  const motivo = dataSuspeita(texto);
+  return motivo
+    ? ' <span style="background:#fef3c7;border:2px solid #b45309;border-radius:8px;padding:2px 8px;font-weight:700">⚠ confira a data: ' +
+      escHtml(motivo) + "</span>"
+    : "";
+}
+function normalizarDescricao(t) {
+  return String(t || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/\[app:[^\]]+\]/g, " ")
+    .replace(/\(\d{1,2}:\d{2}\)\s*$/, " ")
+    .replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+}
+function descricaoParecida(a, b) {
+  const na = normalizarDescricao(a), nb = normalizarDescricao(b);
+  if (!na || !nb) return false;
+  if (na === nb) return true;
+  if (na.length >= 4 && nb.length >= 4 && (na.indexOf(nb) >= 0 || nb.indexOf(na) >= 0)) return true;
+  const pa = na.split(" ").filter(function (p) { return p.length > 2; });
+  const pb = nb.split(" ").filter(function (p) { return p.length > 2; });
+  if (!pa.length || !pb.length) return false;
+  const comuns = pa.filter(function (p) { return pb.indexOf(p) >= 0; }).length;
+  return comuns >= Math.ceil(Math.min(pa.length, pb.length) * 0.6);
+}
+function mesmaDataTexto(a, b) {
+  const da = analisarData(a), db = analisarData(b);
+  return !!(da && db && da.getTime() === db.getTime());
+}
+// Possível duplicado: mesmo banco/cartão + mesmo valor + descrição parecida
+// e (mesma data ou descrição igual). Valor igual sozinho NUNCA bloqueia:
+// quem decide é o Júlio, vendo o registro parecido.
+function parecidoLancamento(novo) {
+  const candidatos = [];
+  const onde = novo.onde;
+  if (onde === "cartao") {
+    (estado.ultimosCartao || []).forEach(function (l) {
+      candidatos.push({ data: l.data, descricao: l.historico, valor: l.valor, onde: "cartao" });
+    });
+  } else {
+    ((estado.extratoBancos || {})[onde] || []).forEach(function (l) {
+      candidatos.push({ data: l.data, descricao: l.historico, valor: l.valor, onde: onde });
+    });
+  }
+  (estado.fila || []).forEach(function (i) {
+    if (i.tipo === "financa") candidatos.push({ data: dataBR(i.data), descricao: i.historico, valor: i.valor, onde: normalizarBanco(i.banco), pendente: true });
+    else if (i.tipo === "cartao") candidatos.push({ data: dataBR(i.data), descricao: i.historico, valor: i.valor, onde: "cartao", pendente: true });
+    else if (i.tipo === "transferencia") candidatos.push({ data: dataBR(i.data), descricao: i.historico, valor: -Math.abs(i.valor), onde: normalizarBanco(i.origem), pendente: true });
+    else if (i.tipo === "conta-pagar-baixa") candidatos.push({ data: dataBR(i.data), descricao: i.descricao, valor: -Math.abs(i.valor), onde: normalizarBanco(i.banco), pendente: true });
+  });
+  return candidatos.find(function (c) {
+    return c.onde === onde && centavos(Math.abs(c.valor)) === centavos(Math.abs(novo.valor)) &&
+      descricaoParecida(c.descricao, novo.descricao) &&
+      (mesmaDataTexto(c.data, novo.data) ||
+       normalizarDescricao(c.descricao) === normalizarDescricao(novo.descricao));
+  }) || null;
+}
+function parecidoConta(nova) {
+  const candidatos = (estado.contasPagar || []).map(function (c) {
+    return { data: c.vencimento, descricao: c.descricao, valor: c.valor, banco: c.banco };
+  });
+  (estado.fila || []).forEach(function (i) {
+    if (i.tipo === "conta-pagar-nova") candidatos.push({
+      data: dataBR(i.data), descricao: i.descricao, valor: i.valor,
+      banco: normalizarBanco(i.banco), pendente: true });
+  });
+  return candidatos.find(function (c) {
+    return normalizarBanco(c.banco) === normalizarBanco(nova.banco) &&
+      centavos(Math.abs(c.valor)) === centavos(Math.abs(nova.valor)) &&
+      descricaoParecida(c.descricao, nova.descricao) &&
+      (mesmaDataTexto(c.data, nova.data) ||
+       normalizarDescricao(c.descricao) === normalizarDescricao(nova.descricao));
+  }) || null;
+}
+function confirmarParecido(parecido, rotulo) {
+  if (!parecido) return true;
+  return confirm("⚠ Já existe um registro parecido:\n\n" +
+    (parecido.data || "(sem data)") + " · " + (parecido.descricao || "") + " · " +
+    reais(Math.abs(parecido.valor || 0)) +
+    (parecido.pendente ? " (aguardando envio)" : " (confirmado na planilha)") +
+    "\n\nSalvar " + rotulo + " mesmo assim?");
+}
 function cartaoComPendentes() {
   // Confirmado = planilha. Com pendentes = confirmado + fila, ainda não confirmado.
   const c = estado.cartaoNovo || {};
   const conf = { limiteTotal: c.limiteTotal || 0, limiteDisponivel: c.limiteDisponivel || 0,
     divida: c.divida || 0, fatura: c.fatura || 0 };
-  const fila = pendentesFila(["cartao"]);
-  const delta = fila.reduce(function (a, i) { return a + (i.valor || 0); }, 0);
+  const fila = pendentesFila(["cartao", "excluir-transacao", "editar-transacao", "mover-transacao"])
+    .filter(function (i) { return i.tipo === "cartao" || i.guia === "CARTÃO" || i.destino === "cartao"; });
+  const delta = fila.reduce(function (a, i) {
+    if (i.tipo === "cartao") return a + (i.valor || 0);
+    if (i.tipo === "excluir-transacao") return a - (i.valor || 0);
+    if (i.tipo === "editar-transacao") return a + ((i.novoValor || 0) - (i.valor || 0));
+    if (i.tipo === "mover-transacao" && i.destino === "cartao") return a + (i.valor < 0 ? Math.abs(i.valor) : -Math.abs(i.valor));
+    if (i.tipo === "mover-transacao" && i.guia === "CARTÃO") return a - (i.valor || 0);
+    return a;
+  }, 0);
   return { confirmado: conf, nPendentes: fila.length, delta: delta,
     comPendentes: { limiteTotal: conf.limiteTotal,
       limiteDisponivel: conf.limiteDisponivel - delta,
@@ -1073,12 +1187,17 @@ function contasPendentesComFila() {
   const totalConf = conf.reduce(function (a, c) { return a + Math.abs(c.valor || 0); }, 0);
   const novas = pendentesFila(["conta-pagar-nova"]);
   const baixas = pendentesFila(["conta-pagar-baixa"]);
+  const edicoes = pendentesFila(["conta-pagar-editar"]);
+  const exclusoes = pendentesFila(["conta-pagar-excluir"]);
   const totalCom = totalConf
     + novas.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0)
-    - baixas.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0);
+    - baixas.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0)
+    + edicoes.reduce(function (a, i) { return a + Math.abs(i.novoValor || 0) - Math.abs(i.valor || 0); }, 0)
+    - exclusoes.reduce(function (a, i) { return a + Math.abs(i.valor || 0); }, 0);
   return { confirmado: totalConf, nConfirmadas: conf.length,
-    comPendentes: totalCom, nPendentes: novas.length + baixas.length,
-    nComPendentes: conf.length + novas.length - baixas.length };
+    comPendentes: totalCom,
+    nPendentes: novas.length + baixas.length + edicoes.length + exclusoes.length,
+    nComPendentes: conf.length + novas.length - baixas.length - exclusoes.length };
 }
 function saldosComPendentes() {
   // Saldo da planilha + só o que ainda está na fila (não conta duas vezes).
@@ -1095,6 +1214,23 @@ function saldosComPendentes() {
     } else if (item.tipo === "conta-pagar-baixa") {
       const b = normalizarBanco(item.banco);
       if (b) s[b] -= Math.abs(item.valor);
+    } else if (item.tipo === "excluir-transacao" && item.guia === "EXTRATO") {
+      const b = normalizarBanco(item.banco);
+      if (b) s[b] -= item.valor;
+    } else if (item.tipo === "editar-transacao" && item.guia === "EXTRATO") {
+      const b = normalizarBanco(item.banco);
+      if (b) s[b] += (item.novoValor || 0) - (item.valor || 0);
+    } else if (item.tipo === "mover-transacao") {
+      if (item.guia === "EXTRATO") {
+        const b = normalizarBanco(item.banco);
+        if (b) s[b] -= item.valor;
+      }
+      if (item.destino && item.destino !== "cartao") {
+        const d = normalizarBanco(item.destino);
+        const v = item.guia === "CARTÃO"
+          ? (item.valor > 0 ? -Math.abs(item.valor) : Math.abs(item.valor)) : item.valor;
+        if (d) s[d] += v;
+      }
     }
   });
   return s;
@@ -1106,7 +1242,7 @@ function linhaExtratoHtml(l, guia) {
         return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("")
     : BANCOS.map(function (b) {
         return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("");
-  return "<li>" + escHtml(l.data || "") + " · " + escHtml(l.historico || "") +
+  return "<li>" + escHtml(l.data || "") + avisoDataHtml(l.data) + " · " + escHtml(l.historico || "") +
     (l.rotulo ? " · " + escHtml(l.rotulo) : "") +
     " · <strong>" + reais(l.valor) + "</strong> " +
     '<select data-acao="' + guia + '" data-banco="' + escHtml(l.banco || "") +
@@ -1188,7 +1324,7 @@ function desenharFinancas() {
   const avisoPend = document.getElementById("fin-aviso-pendente");
   if (avisoPend) {
     const nPend = (estado.fila || []).filter(function (i) {
-      return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa"].indexOf(i.tipo) >= 0;
+      return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa", "conta-pagar-editar", "conta-pagar-excluir", "excluir-transacao", "editar-transacao", "mover-transacao", "remover-linha-historica"].indexOf(i.tipo) >= 0;
     }).length;
     avisoPend.textContent = nPend
       ? "⚠ Valores grandes são os confirmados da planilha. Linhas com ⏳ incluem " + nPend +
@@ -1199,6 +1335,32 @@ function desenharFinancas() {
   if (us) us.textContent = estado.ultimaSync
     ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
     : "Ainda não sincronizou neste aparelho.";
+  const erroSync = document.getElementById("fin-erro-sync");
+  if (erroSync) erroSync.textContent = estado.ultimoErroSync
+    ? "⚠ Último erro de sincronização: " + estado.ultimoErroSync +
+      " O que não foi continua guardado neste aparelho."
+    : "";
+  // Linhas antigas marcadas Excluído/Substituído na planilha: só saem de
+  // verdade com backup + confirmação do Júlio, aqui no app.
+  const hist = document.getElementById("fin-historicas");
+  if (hist) {
+    const antigas = estado.linhasHistoricasFinancas || [];
+    hist.innerHTML = antigas.length
+      ? '<h3 style="background:#92400e;color:#fff;padding:10px;border-radius:10px">🗂 Linhas antigas na planilha (' + antigas.length + ')</h3>' +
+        '<p class="ajuda">Estão marcadas Excluído/Substituído e não contam nos totais. ' +
+        'Não apago sem a sua confirmação: ao tocar, primeiro baixa um backup e depois pergunta.</p><ul class="lista">' +
+        antigas.map(function (l) {
+          return "<li>" + escHtml(l.data || "") + avisoDataHtml(l.data) + " · " +
+            escHtml(l.descricao || "") + " · <strong>" + reais(Math.abs(l.valor || 0)) +
+            "</strong> · " + escHtml(l.guia || "") + " · " + escHtml(l.situacao || "") +
+            ' <button data-remover-historica="' + encodeURIComponent(JSON.stringify(l)) +
+            '" style="padding:10px 14px;font-size:16px;border-radius:10px">Remover de verdade</button></li>';
+        }).join("") + "</ul>"
+      : "";
+  }
+  const ld = document.getElementById("lanc-data");
+  if (ld && !ld.value && document.activeElement !== ld) ld.value = hojeISO();
+  atualizarCampoDestino();
   const ac = document.getElementById("alerta-credito");
   if (ac && document.activeElement !== ac) ac.value = cfg.creditoPct;
   const as = document.getElementById("alerta-saldo");
@@ -1208,6 +1370,7 @@ function desenharFinancas() {
   if (pend) {
     const pf = (estado.fila || []).filter(function (i) {
       return ["financa", "cartao", "transferencia", "conta-pagar-nova", "conta-pagar-baixa",
+              "conta-pagar-editar", "conta-pagar-excluir", "remover-linha-historica",
               "excluir-transacao", "editar-transacao", "mover-transacao",
               "restaurar-transacao", "limite-cartao", "alerta-config"].indexOf(i.tipo) >= 0;
     });
@@ -1265,18 +1428,83 @@ function desenharFinancas() {
     ek.style.display = titulo && titulo.style.display === "none" ? "none" : "";
   }
   const cl = document.getElementById("fin-contas-lista");
-  if (cl) cl.innerHTML = pendentes.length
-    ? pendentes.map(function (c) {
-        return "<li>" + escHtml(c.vencimento || "") + " · " + escHtml(c.descricao || "") +
-          " · <strong>" + reais(Math.abs(c.valor || 0)) + "</strong> · 🏦 " + escHtml(c.banco || "") +
-          ' <button data-pagar-conta="' + encodeURIComponent(c.descricao || "") +
-          '" data-banco="' + escHtml(c.banco || "") + '" data-valor="' + Math.abs(c.valor || 0) +
-          '" data-vencimento="' + escHtml(c.vencimento || "") + '" data-obs="' + encodeURIComponent(c.obs || "") +
-          '" style="padding:10px 14px;font-size:16px;border-radius:10px">Pagar</button></li>';
-      }).join("")
-    : '<li class="vazio">Nenhuma conta pendente.</li>';
+  if (cl) {
+    const ordenadas = pendentes.slice().sort(function (a, b) {
+      const da = analisarData(a.vencimento), db = analisarData(b.vencimento);
+      if (dataSuspeita(a.vencimento) && !dataSuspeita(b.vencimento)) return -1;
+      if (!dataSuspeita(a.vencimento) && dataSuspeita(b.vencimento)) return 1;
+      return (da ? da.getTime() : 0) - (db ? db.getTime() : 0);
+    });
+    cl.innerHTML = ordenadas.length
+      ? ordenadas.map(function (c) {
+          const d = analisarData(c.vencimento);
+          let quando = "";
+          if (d && !dataSuspeita(c.vencimento)) {
+            const hoje = analisarData(hojeISO());
+            const dias = Math.round((d - hoje) / 86400000);
+            quando = dias === 0 ? " · vence hoje"
+              : dias === 1 ? " · vence amanhã"
+              : dias > 1 ? " · vence em " + dias + " dias"
+              : dias === -1 ? " · passou do vencimento ontem"
+              : " · passou do vencimento há " + (-dias) + " dias";
+          }
+          const dados = ' data-banco="' + escHtml(c.banco || "") + '" data-valor="' + Math.abs(c.valor || 0) +
+            '" data-vencimento="' + escHtml(c.vencimento || "") + '" data-obs="' + encodeURIComponent(c.obs || "") + '"';
+          return "<li>" + escHtml(c.vencimento || "") + avisoDataHtml(c.vencimento) + " · " +
+            escHtml(c.descricao || "") +
+            " · <strong>" + reais(Math.abs(c.valor || 0)) + "</strong> · 🏦 " + escHtml(c.banco || "") +
+            escHtml(quando) +
+            ' <button data-pagar-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
+            ' style="padding:10px 14px;font-size:16px;border-radius:10px">Pagar</button>' +
+            ' <select data-acao-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
+            '><option value="">Ação ▾</option><option value="editar">Editar</option>' +
+            '<option value="excluir">Excluir</option></select></li>';
+        }).join("")
+      : '<li class="vazio">Nenhuma conta pendente.</li>';
+  }
+}
+function jaNaFila(tipo, chave) {
+  return (estado.fila || []).some(function (i) { return i.tipo === tipo && chave(i); });
 }
 document.addEventListener("change", function (ev) {
+  const sc = ev.target.closest("[data-acao-conta]");
+  if (sc && sc.value) {
+    const descricao = decodeURIComponent(sc.dataset.acaoConta);
+    const baseConta = { descricao: descricao, historico: descricao,
+      banco: sc.dataset.banco || "", valor: parseFloat(sc.dataset.valor),
+      vencimento: sc.dataset.vencimento || "",
+      obsOriginal: decodeURIComponent(sc.dataset.obs || "") };
+    const acaoConta = sc.value; sc.value = "";
+    if (acaoConta === "excluir") {
+      if (jaNaFila("conta-pagar-excluir", function (i) { return i.descricao === descricao && centavos(i.valor) === centavos(baseConta.valor); })) {
+        alert("A exclusão dessa conta já está aguardando envio."); return;
+      }
+      if (!confirm("Excluir a conta " + descricao + " (" + reais(baseConta.valor) +
+          ", vencimento " + (baseConta.vencimento || "sem data") + ")?\n\n" +
+          "A linha sai da planilha de verdade. O débito, se já tiver sido lançado no extrato, não é apagado junto.")) return;
+      guardarComFeedback(sc, { executar: function () {
+        enfileirar(Object.assign({ tipo: "conta-pagar-excluir" }, baseConta));
+        desenharFinancas();
+      } });
+    } else if (acaoConta === "editar") {
+      const novaDesc = prompt("Descrição da conta:", descricao); if (novaDesc === null || !novaDesc.trim()) return;
+      const novoValor = parseFloat((prompt("Valor (R$):", Math.abs(baseConta.valor).toFixed(2).replace(".", ",")) || "").replace(",", "."));
+      if (!novoValor || novoValor <= 0) return;
+      const novoVenc = prompt("Vencimento (DD/MM/AAAA):", baseConta.vencimento);
+      if (novoVenc === null) return;
+      if (dataSuspeita(novoVenc) && !confirm("⚠ Confira a data: " + novoVenc + " (" +
+          dataSuspeita(novoVenc) + "). Guardar assim mesmo?")) return;
+      const novoBanco = prompt("Banco de pagamento (Itaú, Inter, Santander ou Jota):", baseConta.banco);
+      if (novoBanco === null || !normalizarBanco(novoBanco)) { alert("Banco não reconhecido. Use Itaú, Inter, Santander ou Jota."); return; }
+      guardarComFeedback(sc, { executar: function () {
+        enfileirar(Object.assign({ tipo: "conta-pagar-editar", novaDescricao: novaDesc.trim(),
+          novoValor: novoValor, novoVencimento: novoVenc.trim(),
+          novoBanco: normalizarBanco(novoBanco) }, baseConta));
+        desenharFinancas();
+      } });
+    }
+    return;
+  }
   const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
   const historico = decodeURIComponent(s.dataset.hist), valor = parseFloat(s.dataset.valor);
   const guia = s.dataset.acao, banco = s.dataset.banco || "";
@@ -1285,7 +1513,10 @@ document.addEventListener("change", function (ev) {
   const acao = s.value;
   s.value = "";
   if (acao === "excluir") {
-    if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?")) return;
+    if (jaNaFila("excluir-transacao", function (i) { return i.historico === historico && centavos(i.valor) === centavos(valor) && i.guia === guia; })) {
+      alert("A exclusão desse lançamento já está aguardando envio."); return;
+    }
+    if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?\n\nA linha sai da planilha de verdade.")) return;
     guardarComFeedback(s, { executar: function () {
       enfileirar(Object.assign({ tipo: "excluir-transacao" }, base));
     } });
@@ -1293,10 +1524,15 @@ document.addEventListener("change", function (ev) {
     const novoHist = prompt("Descrição:", historico); if (novoHist === null) return;
     const novoValor = parseFloat((prompt("Valor (R$):", Math.abs(valor).toFixed(2).replace(".", ",")) || "").replace(",", "."));
     if (!novoValor || novoValor <= 0) return;
+    const novaData = prompt("Data (DD/MM/AAAA):", s.dataset.data || "");
+    if (novaData === null) return;
+    if (dataSuspeita(novaData) && !confirm("⚠ Confira a data: " + novaData + " (" +
+        dataSuspeita(novaData) + "). Guardar assim mesmo?")) return;
     // Um item só: acha a linha, apaga e relança — sem duplicar se algo falhar.
     guardarComFeedback(s, { executar: function () {
       enfileirar(Object.assign({ tipo: "editar-transacao", novoHistorico: novoHist,
-        novoValor: valor < 0 ? -novoValor : novoValor, data: hojeISO() }, base));
+        novoValor: valor < 0 ? -novoValor : novoValor, novaData: novaData.trim(),
+        data: hojeISO() }, base));
     } });
   } else if (acao === "mover-cartao" || acao.indexOf("mover-banco:") === 0) {
     const destino = acao === "mover-cartao" ? "cartao" : acao.slice("mover-banco:".length);
@@ -1348,6 +1584,44 @@ document.addEventListener("click", function (ev) {
     }, aoSucesso: function () { sincronizarSePuder("pos-acao"); } });
     return;
   }
+  const brh = ev.target.closest("[data-remover-historica]");
+  if (brh) {
+    let linhaAntiga = null;
+    try { linhaAntiga = JSON.parse(decodeURIComponent(brh.dataset.removerHistorica)); } catch (e) {}
+    if (!linhaAntiga) return;
+    if (jaNaFila("remover-linha-historica", function (i) {
+      return i.guia === linhaAntiga.guia && i.descricao === linhaAntiga.descricao &&
+        centavos(i.valor) === centavos(linhaAntiga.valor);
+    })) { alert("A remoção dessa linha já está aguardando envio."); return; }
+    // Backup primeiro, confirmação depois: só então o pedido entra na fila.
+    try {
+      const conteudo = JSON.stringify({ app: "meu-dia-julio",
+        exportadoEm: new Date().toISOString(),
+        motivo: "backup antes de remover linha antiga da planilha",
+        linhaAntiga: linhaAntiga, estado: estado }, null, 2);
+      const blob = new Blob([conteudo], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "backup-antes-remover-linha-" + hojeISO() + ".json";
+      a.click();
+      URL.revokeObjectURL(a.href);
+    } catch (e) {
+      alert("Não consegui baixar o backup, então não removi nada."); return;
+    }
+    if (!confirm("Backup baixado.\n\nRemover de verdade esta linha antiga da planilha?\n\n" +
+        (linhaAntiga.data || "") + " · " + (linhaAntiga.descricao || "") + " · " +
+        reais(Math.abs(linhaAntiga.valor || 0)) + " · " + (linhaAntiga.guia || "") +
+        " · " + (linhaAntiga.situacao || ""))) return;
+    guardarComFeedback(brh, { executar: function () {
+      enfileirar({ tipo: "remover-linha-historica", guia: linhaAntiga.guia,
+        descricao: linhaAntiga.descricao, historico: linhaAntiga.descricao,
+        valor: linhaAntiga.valor, dataOriginal: linhaAntiga.data,
+        vencimento: linhaAntiga.data, banco: linhaAntiga.banco || "",
+        situacao: linhaAntiga.situacao, obsOriginal: linhaAntiga.obs || "" });
+      desenharFinancas();
+    } });
+    return;
+  }
   const bp = ev.target.closest("[data-pagar-conta]");
   if (bp) {
     const descricao = decodeURIComponent(bp.dataset.pagarConta);
@@ -1355,15 +1629,25 @@ document.addEventListener("click", function (ev) {
     if (!confirm("Pagar " + descricao + " (" + reais(valor) + ") pelo " + banco + "?")) return;
     const vencimento = bp.dataset.vencimento || "";
     const obsOriginal = decodeURIComponent(bp.dataset.obs || "");
+    if (jaNaFila("conta-pagar-baixa", function (i) { return i.descricao === descricao && centavos(i.valor) === centavos(valor); })) {
+      alert("O pagamento dessa conta já está aguardando envio. Não lancei outro débito."); return;
+    }
     guardarComFeedback(bp, { executar: function () {
       enfileirar({ tipo: "conta-pagar-baixa", descricao: descricao, banco: banco, valor: valor, data: hojeISO(),
         vencimento: vencimento, obsOriginal: obsOriginal });
     } });
   }
 });
-(document.getElementById("lanc-tipo") || document.createElement("form")).addEventListener("change", function (ev) {
+function atualizarCampoDestino() {
+  const tipo = (document.getElementById("lanc-tipo") || {}).value;
   const campo = document.getElementById("campo-destino");
-  if (campo) campo.hidden = ev.target.value !== "transferencia";
+  if (campo) campo.hidden = tipo !== "transferencia";
+}
+(document.getElementById("lanc-tipo") || document.createElement("form")).addEventListener("change", atualizarCampoDestino);
+(document.getElementById("lanc-onde") || document.createElement("form")).addEventListener("change", function (ev) {
+  // O extrato logo abaixo do formulário acompanha o banco escolhido.
+  window.__filtroExtrato = ev.target.value;
+  desenharFinancas();
 });
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -1373,10 +1657,17 @@ document.addEventListener("click", function (ev) {
   const historico = (document.getElementById("lanc-historico").value.trim() || "(sem descrição)") +
     " (" + new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) + ")";
   const destino = (document.getElementById("lanc-destino") || {}).value || "";
+  const dataLanc = (document.getElementById("lanc-data") || {}).value || hojeISO();
+  const descricaoBase = document.getElementById("lanc-historico").value.trim() || "(sem descrição)";
   guardarComFeedback(botaoDoFormulario(ev), {
     executar: function () {
       if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
-      const hoje = hojeISO();
+      if (dataSuspeita(dataLanc) && !confirm("⚠ Confira a data: " + dataBR(dataLanc) +
+          " (" + dataSuspeita(dataLanc) + "). Guardar assim mesmo?")) return false;
+      const parecido = parecidoLancamento({ onde: onde, valor: valor,
+        descricao: descricaoBase, data: dataBR(dataLanc) });
+      if (!confirmarParecido(parecido, "este lançamento")) return false;
+      const hoje = dataLanc;
       if (tipo === "transferencia") {
         if (onde === "cartao") { alert("Transferência é entre bancos. Escolha o banco de origem em “Onde lançar”."); return false; }
         if (!destino || destino === onde) { alert("Escolha um banco de destino diferente da origem."); return false; }
@@ -1417,6 +1708,11 @@ document.addEventListener("click", function (ev) {
     executar: function () {
       if (!descricao) { alert("Escreva a descrição da conta."); return false; }
       if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
+      if (vencimento && dataSuspeita(vencimento) && !confirm("⚠ Confira o vencimento: " +
+          dataBR(vencimento) + " (" + dataSuspeita(vencimento) + "). Guardar assim mesmo?")) return false;
+      const parecida = parecidoConta({ banco: banco, valor: valor, descricao: descricao,
+        data: dataBR(vencimento || hojeISO()) });
+      if (!confirmarParecido(parecida, "esta conta")) return false;
       enfileirar({ tipo: "conta-pagar-nova", data: vencimento || hojeISO(), banco: banco,
         descricao: descricao, historico: descricao, valor: valor });
       desenharFinancas();
@@ -1754,6 +2050,11 @@ async function limparDuplicados(guia, inicio, colObs, marcador, nColunas) {
       planilha: descreverLinha(linhaDup, guia === "CARTÃO"),
       tentativa: "deixar um lançamento só"
     });
+    // Cópia conferida e neutralizada: sai de verdade, sem deixar marca.
+    const esperadaDup = linhaNormalizada(linhaDup, nColunas);
+    esperadaDup[4] = para;
+    await apagarLinhaFisica(guia, esperadaDup, null,
+      { colObs: colObs, nColunas: nColunas, inicio: inicio, umaDeIguais: true });
   }
   return achados;
 }
@@ -1921,12 +2222,16 @@ function obsSemReivindicacao(obs, soMinha, item) {
     return texto.replace(marcador, "");
   }, String(obs || "")).replace(/\s+/g, " ").trim();
 }
-async function relerLinha(guia, indice, cartao) {
+async function relerLinha(guia, indice, cartao, opts) {
+  const ate = (opts && opts.ateColuna) || (cartao ? "F" : "G");
   const relida = await lerPlanilha(FONTES.financas,
-    guia + "!A" + (indice + 1) + (cartao ? ":F" : ":G") + (indice + 1));
+    guia + "!A" + (indice + 1) + ":" + ate + (indice + 1));
   return ((relida.values || [])[0]) || [];
 }
 function tentativaDoItem(item) {
+  if (item.tipo === "conta-pagar-editar") return "editar a conta para “" + item.novaDescricao + "” · " + reais(Math.abs(item.novoValor || 0));
+  if (item.tipo === "conta-pagar-excluir") return "excluir a conta “" + item.descricao + "” · " + reais(Math.abs(item.valor || 0));
+  if (item.tipo === "remover-linha-historica") return "remover a linha antiga “" + item.descricao + "”";
   return item.tipo === "editar-transacao"
     ? "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
     : item.tipo === "mover-transacao"
@@ -1936,9 +2241,9 @@ function tentativaDoItem(item) {
 }
 // Devolve { base, comMarcador }: linha-base (sem reivindicação) e a linha
 // como ficou reivindicada, para a releitura colada na gravação final.
-async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
-  const nColunas = cartao ? 6 : 7;
-  const colObs = cartao ? 2 : 6;
+async function reivindicarLinha(guia, indice, cartao, snapshot, item, opts) {
+  const nColunas = (opts && opts.nColunas) || (cartao ? 6 : 7);
+  const colObs = opts && opts.colObs !== undefined ? opts.colObs : (cartao ? 2 : 6);
   const base = linhaNormalizada(snapshot, nColunas);
   base[colObs] = obsSemReivindicacao(base[colObs], true, item); // minha reivindicação antiga não conta
   const alheias = reivindicacoesNaObs(base[colObs]);
@@ -1953,7 +2258,7 @@ async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
     });
   }
   // 1) Relê logo antes: mudou desde a leitura da guia = conflito, nada gravado.
-  const atual = await relerLinha(guia, indice, cartao);
+  const atual = await relerLinha(guia, indice, cartao, opts);
   const atualLimpa = linhaNormalizada(atual, nColunas);
   atualLimpa[colObs] = obsSemReivindicacao(atualLimpa[colObs], true, item);
   if (!linhasIguais(atualLimpa, base, nColunas)) {
@@ -1970,14 +2275,14 @@ async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
   comMarcador[colObs] = obsComMarcador(base[colObs], reivindicacao);
   const reivindicou = await trocarCelulaSe(guia, indice, colObs, base[colObs], comMarcador[colObs]);
   if (!reivindicou) {
-    const agora = await relerLinha(guia, indice, cartao);
+    const agora = await relerLinha(guia, indice, cartao, opts);
     throw conflito("“" + item.historico + "” mudou na planilha no instante da gravação.", {
       planilha: descreverLinha(agora, cartao), tentativa: tentativaDoItem(item)
     });
   }
   // 3) Espera e relê: outro aparelho mexeu durante a reivindicação = conflito.
   await esperar(600);
-  const depois = await relerLinha(guia, indice, cartao);
+  const depois = await relerLinha(guia, indice, cartao, opts);
   if (!linhasIguais(depois, comMarcador, nColunas)) {
     // Tira só o meu marcador, se ele ainda estiver lá, sem tocar no resto.
     const depoisLimpa = linhaNormalizada(depois, nColunas);
@@ -1997,10 +2302,10 @@ async function reivindicarLinha(guia, indice, cartao, snapshot, item) {
 // tempo de trânsito do pedido de gravação. Se uma edição manual na
 // planilha caiu depois da reconferência da reivindicação, ela aparece
 // aqui e vira conflito preservado, em vez de ser sobrescrita/apagada.
-async function conferirColadoAntesFinal(guia, indice, cartao, reivindicada, item) {
-  const nColunas = cartao ? 6 : 7;
-  const colObs = cartao ? 2 : 6;
-  const atual = await relerLinha(guia, indice, cartao);
+async function conferirColadoAntesFinal(guia, indice, cartao, reivindicada, item, opts) {
+  const nColunas = (opts && opts.nColunas) || (cartao ? 6 : 7);
+  const colObs = opts && opts.colObs !== undefined ? opts.colObs : (cartao ? 2 : 6);
+  const atual = await relerLinha(guia, indice, cartao, opts);
   if (linhasIguais(atual, reivindicada.comMarcador, nColunas)) return;
   const limpa = linhaNormalizada(atual, nColunas);
   if (limpa[colObs].indexOf(reivindicada.reivindicacao) >= 0) {
@@ -2030,9 +2335,9 @@ async function conferirColadoAntesFinal(guia, indice, cartao, reivindicada, item
 //   (Manter a planilha desfaz a neutralização; Aplicar o meu mantém).
 // A linha antiga fica visível na planilha como histórico, marcada
 // Substituído/Excluído, e some do extrato do app.
-async function conferirLinhaAntiga(guia, indice, cartao, esperada, item, recuperacao) {
-  const nColunas = cartao ? 6 : 7;
-  const colObs = cartao ? 2 : 6;
+async function conferirLinhaAntiga(guia, indice, cartao, esperada, item, recuperacao, opts) {
+  const nColunas = (opts && opts.nColunas) || (cartao ? 6 : 7);
+  const colObs = opts && opts.colObs !== undefined ? opts.colObs : (cartao ? 2 : 6);
   const divergiuDe = function (atual) {
     return atual.some(function (c, i) {
       return i !== 4 && c !== celulaTexto(esperada[i]);
@@ -2057,7 +2362,7 @@ async function conferirLinhaAntiga(guia, indice, cartao, esperada, item, recuper
   };
   for (let vez = 0; vez < 2; vez++) {
     if (vez) await esperar(600);
-    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao), nColunas);
+    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao, opts), nColunas);
     if (divergiuDe(atual)) await lancarConflito(atual);
   }
   // Sem divergência: limpa o marcador de reivindicação da linha antiga
@@ -2066,7 +2371,7 @@ async function conferirLinhaAntiga(guia, indice, cartao, esperada, item, recuper
   const obsLimpa = obsSemReivindicacao(obsEsperada, true, item);
   if (obsLimpa !== obsEsperada) {
     const trocou = await trocarCelulaSe(guia, indice, colObs, obsEsperada, obsLimpa);
-    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao), nColunas);
+    const atual = linhaNormalizada(await relerLinha(guia, indice, cartao, opts), nColunas);
     const esperadaLimpa = esperada.slice(); esperadaLimpa[colObs] = obsLimpa;
     const divergiu = atual.some(function (c, i) {
       return i !== 4 && c !== celulaTexto(esperadaLimpa[i]);
@@ -2085,6 +2390,88 @@ async function neutralizarLinha(guia, indice, cartao, situacaoBase, para, item, 
     recuperacao: recuperacao || null
   });
 }
+/* ---------- v.118: remover a linha de verdade ----------
+   Pedido do Júlio: excluir não deixa só a palavra "Excluído". O caminho
+   seguro continua sendo o da v.115 até o fim — reivindicar, conferir a
+   linha inteira, neutralizar com troca condicional e reconferir (edição
+   manual no meio vira conflito com a linha preservada). Só DEPOIS disso
+   a linha já neutralizada e conferida é removida fisicamente:
+   relê a guia inteira, acha a linha EXATA (célula a célula, com o
+   identificador nas Observações), remove só ela e relê confirmando que
+   sumiu. Janela residual honesta: entre essa última leitura e a remoção
+   (trânsito de um pedido), uma edição manual direta na planilha nessa
+   mesma linha, ou a remoção de outra linha acima dela por fora do app,
+   ainda poderia ser atingida — a API do Sheets não tem remoção
+   condicional. Outro aparelho com o app não faz isso: ele vê a
+   reivindicação e espera. */
+async function apagarLinhaFisica(guia, esperada, item, opts) {
+  opts = opts || {};
+  const nColunas = opts.nColunas || esperada.length;
+  const colObs = opts.colObs !== undefined ? opts.colObs : nColunas - 1;
+  const inicio = opts.inicio || 0;
+  const faixa = guia + (nColunas === 6 ? "!A:F" : "!A:G");
+  const alvo = linhaNormalizada(esperada, nColunas);
+  const r = await lerPlanilha(FONTES.financas, faixa);
+  const linhas = r.values || [];
+  const iguais = [];
+  linhas.forEach(function (l, i) {
+    if (i >= inicio && linhasIguais(l, alvo, nColunas)) iguais.push(i);
+  });
+  if (!iguais.length) {
+    if (item && item._tentouApagarFisico) return true; // retry: já saiu
+    throw conflito("a linha que seria removida mudou na planilha; não removi nada.", {
+      planilha: "(a linha conferida não está mais lá do mesmo jeito)",
+      tentativa: item ? tentativaDoItem(item) : "remover a linha"
+    });
+  }
+  if (iguais.length > 1 && !opts.umaDeIguais) {
+    throw conflito("há " + iguais.length + " linhas idênticas e não dá para saber qual remover; não removi nada.", {
+      planilha: descreverLinha(linhas[iguais[0]], guia === "CARTÃO"),
+      tentativa: item ? tentativaDoItem(item) : "remover a linha"
+    });
+  }
+  const indice = iguais[iguais.length - 1];
+  if (!opts.permitirAtiva && !linhaInativa(linhas[indice])) {
+    throw conflito("a linha voltou a valer na planilha; não removi nada.", {
+      planilha: descreverLinha(linhas[indice], guia === "CARTÃO"),
+      tentativa: item ? tentativaDoItem(item) : "remover a linha"
+    });
+  }
+  if (item) { item._tentouApagarFisico = true; try { salvar(); } catch (e) {} }
+  const sheetId = await sheetIdDaGuia(guia);
+  await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
+    FONTES.financas + ":batchUpdate", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ requests: [{ deleteDimension: { range: {
+      sheetId: sheetId, dimension: "ROWS",
+      startIndex: indice, endIndex: indice + 1 } } }] })
+  });
+  const depois = await lerPlanilha(FONTES.financas, faixa);
+  const restantes = (depois.values || []).filter(function (l, i) {
+    return i >= inicio && linhasIguais(l, alvo, nColunas);
+  }).length;
+  const esperadoRestante = opts.umaDeIguais ? iguais.length - 1 : 0;
+  if (restantes !== esperadoRestante) {
+    throw conflito("a remoção não conferiu na releitura; confira a planilha antes de decidir.", {
+      planilha: restantes + " linha(s) igual(is) ainda lá",
+      tentativa: item ? tentativaDoItem(item) : "remover a linha"
+    });
+  }
+  return true;
+}
+// "Aplicar o meu" depois de conflito: se a linha antiga tem conteúdo
+// manual divergente do pedido original, ela NÃO é removida fisicamente —
+// fica marcada Substituído/Excluído, preservada, e aparece nas linhas
+// antigas para o Júlio decidir com backup + confirmação.
+function linhaConfereOriginal(linha, item, cartao) {
+  try { conferirLinhaAtual(linha, item, cartao); return true; } catch (e) { return false; }
+}
+function esperadaNeutralizada(esperada, colObs, para, item) {
+  const saida = esperada.slice();
+  saida[4] = para;
+  saida[colObs] = obsSemReivindicacao(saida[colObs], true, item);
+  return saida;
+}
 async function excluirTransacao(item) {
   garantirOpId(item);
   const cartao = item.guia === "CARTÃO" || item.guia === "CARTÃO DE CRÉDITO";
@@ -2094,13 +2481,20 @@ async function excluirTransacao(item) {
   const linhas = r.values || [];
   const loc = localizarTransacao(linhas, item);
   if (loc.indice < 0) {
-    // Já neutralizada antes (retry ou decisão anterior): nada a fazer.
+    // Retry depois de neutralizar (ou decisão anterior): se a linha antiga
+    // marcada Excluído ainda está lá, completa removendo de verdade.
     const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
-    const jaInativa = marcadores.some(function (m) {
-      return indicesComMarcador(linhas, cartao ? 12 : 5, colObs, m, true)
-        .some(function (i) { return linhaInativa(linhas[i]); });
-    });
-    return jaInativa;
+    for (const m of marcadores) {
+      const inativas = indicesComMarcador(linhas, cartao ? 12 : 5, colObs, m, true)
+        .filter(function (i) { return linhaInativa(linhas[i]); });
+      for (const i of inativas) {
+        if (!linhaConfereOriginal(linhas[i], item, cartao)) continue; // manual preservado
+        await apagarLinhaFisica(guia, linhaNormalizada(linhas[i], cartao ? 6 : 7), item,
+          { colObs: colObs, nColunas: cartao ? 6 : 7, inicio: cartao ? 12 : 5, umaDeIguais: true });
+      }
+      if (inativas.length) return true;
+    }
+    return item._tentouApagarFisico ? true : false;
   }
   let reivindicada = null;
   if (!item.forcar) {
@@ -2117,6 +2511,13 @@ async function excluirTransacao(item) {
       ? { guia: item._destinoGuia, marcador: item._destinoMarcador } : null };
   await neutralizarLinha(guia, loc.indice, cartao, situacaoBase, "Excluído", item, recuperacao);
   await conferirLinhaAntiga(guia, loc.indice, cartao, esperada, item, recuperacao);
+  // Conferida e sem divergência: agora a linha sai de verdade. Se foi
+  // "Aplicar o meu" por cima de conteúdo manual, a linha antiga fica
+  // preservada marcada Excluído (decisão dele depois, com backup).
+  if (linhaConfereOriginal(esperada, item, cartao)) {
+    await apagarLinhaFisica(guia, esperadaNeutralizada(esperada, colObs, "Excluído", item), item,
+      { colObs: colObs, nColunas: cartao ? 6 : 7, inicio: cartao ? 12 : 5 });
+  }
   return true;
 }
 async function editarTransacao(item) {
@@ -2154,7 +2555,20 @@ async function editarTransacao(item) {
     loc = localizarTransacao(linhas, item);
   }
   if (loc.indice < 0) {
-    if (jaEditada.length === 1) return; // edição completa: nova ativa, antiga neutralizada
+    if (jaEditada.length === 1) {
+      // Retry: nova ativa; se a antiga marcada Substituído ainda está lá,
+      // completa removendo de verdade.
+      for (const m of marcadores) {
+        const inativas = indicesComMarcador(linhas, inicio, colObs, m, true)
+          .filter(function (i) { return linhaInativa(linhas[i]) && jaEditada.indexOf(i) < 0; });
+        for (const i of inativas) {
+          if (!linhaConfereOriginal(linhas[i], item, cartao)) continue; // manual preservado
+          await apagarLinhaFisica(guia, linhaNormalizada(linhas[i], cartao ? 6 : 7), item,
+            { colObs: colObs, nColunas: cartao ? 6 : 7, inicio: inicio, umaDeIguais: true });
+        }
+      }
+      return;
+    }
     throw conflito("“" + item.historico + "” não está mais na planilha.", {
       planilha: "(o lançamento não está mais lá)",
       tentativa: "editar para “" + item.novoHistorico + "” · " + reais(Math.abs(item.novoValor || 0))
@@ -2177,17 +2591,22 @@ async function editarTransacao(item) {
     // Linha nova primeiro (append, nunca sobrescreve): se cair no meio, a
     // nova tentativa reconhece o marcador e só neutraliza a antiga.
     const obsNova = obsComMarcador(obsSemReivindicacao(base[colObs], false, item), marcador);
+    const dataNova = item.novaData || base[0] || dataBR(item.data);
     const nova = cartao
-      ? [base[0] || dataBR(item.data), item.novoHistorico, obsNova,
+      ? [dataNova, item.novoHistorico, obsNova,
          item.novoValor >= 0 ? "Compra" : "Pagamento", situacaoBase || "Realizado",
          Math.abs(item.novoValor)]
-      : [base[0] || dataBR(item.data), base[1], item.novoHistorico,
+      : [dataNova, base[1], item.novoHistorico,
          item.novoValor >= 0 ? "Entrada" : "Saída", situacaoBase || "Realizado",
          Math.abs(item.novoValor), obsNova];
     await acrescentarConferindo(guia + (cartao ? "!A12:F" : "!A5:G"), nova, marcador, colObs, inicio);
   }
   await neutralizarLinha(guia, loc.indice, cartao, situacaoBase, "Substituído", item, recuperacao);
   await conferirLinhaAntiga(guia, loc.indice, cartao, esperada, item, recuperacao);
+  if (linhaConfereOriginal(base, item, cartao)) {
+    await apagarLinhaFisica(guia, esperadaNeutralizada(esperada, colObs, "Substituído", item), item,
+      { colObs: colObs, nColunas: cartao ? 6 : 7, inicio: inicio });
+  }
 }
 // Decisão "Manter a planilha" depois de um conflito v.115: reativa a linha
 // antiga (com o conteúdo manual preservado) e neutraliza a linha que o app
@@ -2248,6 +2667,11 @@ async function restaurarTransacao(item) {
           });
         }
       }
+      const esperadaN = linhaNormalizada(linhasN[iN], cartaoN ? 6 : 7);
+      esperadaN[4] = "Substituído";
+      await apagarLinhaFisica(guiaN, esperadaN, item,
+        { colObs: cartaoN ? 2 : 6, nColunas: cartaoN ? 6 : 7,
+          inicio: cartaoN ? 12 : 5, umaDeIguais: true });
     }
   }
 }
@@ -2384,6 +2808,180 @@ async function baixarContaPagar(item) {
       });
     }
   }
+}
+
+/* ---------- v.118: editar/excluir conta e remover linha antiga ---------- */
+const OPTS_CONTAS = { colObs: 5, nColunas: 6, inicio: 5, ateColuna: "F" };
+function conferirContaAtual(linha, item) {
+  const l = linha || [];
+  if (String(l[2] || "").trim() !== String(item.descricao || "").trim() ||
+      centavos(valorPlanilha(l[3])) !== centavos(item.valor) ||
+      (item.banco && normalizarBanco(l[1]) && normalizarBanco(l[1]) !== normalizarBanco(item.banco)) ||
+      (item.vencimento && String(l[0] || "").trim() !== String(item.vencimento).trim())) {
+    throw conflito("a conta “" + item.descricao + "” mudou na planilha depois do seu pedido.", {
+      planilha: (l[0] || "") + " · " + (l[2] || "") + " · " + reais(Math.abs(valorPlanilha(l[3]))),
+      tentativa: tentativaDoItem(item)
+    });
+  }
+}
+async function editarContaPagar(item) {
+  garantirOpId(item);
+  item.historico = item.descricao;
+  const marcador = marcadorOp(item, "edicao-conta");
+  const r = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+  const linhas = r.values || [];
+  const jaEditada = indicesComMarcador(linhas, 5, 5, marcador);
+  if (jaEditada.length > 1) throw conflito("o identificador da edição da conta aparece em mais de uma linha.");
+  let indice = -1;
+  try { indice = localizarConta(linhas, item); } catch (e) { if (!jaEditada.length) throw e; }
+  if (indice >= 0 && jaEditada.indexOf(indice) >= 0) indice = -1;
+  if (indice < 0) {
+    if (jaEditada.length === 1) {
+      // Retry: conta nova ativa; antiga marcada, se ainda lá, sai de verdade.
+      const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+      for (const m of marcadores) {
+        const inativas = indicesComMarcador(linhas, 5, 5, m, true)
+          .filter(function (i) { return linhaInativa(linhas[i]) && jaEditada.indexOf(i) < 0; });
+        for (const i of inativas) {
+          await apagarLinhaFisica("CONTAS A PAGAR", linhaNormalizada(linhas[i], 6), item,
+            Object.assign({ umaDeIguais: true }, OPTS_CONTAS));
+        }
+      }
+      return;
+    }
+    throw conflito("a conta “" + item.descricao + "” não está mais na planilha.", {
+      planilha: "(a conta não está mais lá)", tentativa: tentativaDoItem(item)
+    });
+  }
+  const linha = linhas[indice] || [];
+  if (String(linha[4] || "").trim() === "Pago" && !item.forcar) {
+    throw conflito("a conta “" + item.descricao + "” já está marcada como Pago; " +
+      "editar não mexe no débito já lançado no extrato.", {
+      planilha: "conta Pago · " + reais(Math.abs(valorPlanilha(linha[3]))),
+      tentativa: tentativaDoItem(item)
+    });
+  }
+  let reivindicada = null;
+  if (!item.forcar) {
+    conferirContaAtual(linha, item);
+    reivindicada = await reivindicarLinha("CONTAS A PAGAR", indice, true, linha, item, OPTS_CONTAS);
+    await conferirColadoAntesFinal("CONTAS A PAGAR", indice, true, reivindicada, item, OPTS_CONTAS);
+  }
+  const base = reivindicada ? reivindicada.base : linhaNormalizada(linha, 6);
+  const esperada = reivindicada ? reivindicada.comMarcador : base;
+  const situacaoBase = celulaTexto(base[4]) || "Pendente";
+  if (!jaEditada.length) {
+    // Linha nova primeiro, carregando os marcadores originais (a identidade
+    // da conta não muda: pagar depois continua sem débito duplicado).
+    const obsNova = obsComMarcador(obsSemReivindicacao(base[5], false, item), marcador);
+    await acrescentarConferindo("CONTAS A PAGAR!A5:F",
+      [item.novoVencimento || base[0], normalizarBanco(item.novoBanco) || base[1],
+       item.novaDescricao, Math.abs(item.novoValor), situacaoBase, obsNova],
+      marcador, 5, 5);
+  }
+  await neutralizarLinha("CONTAS A PAGAR", indice, true, situacaoBase, "Excluído", item, null);
+  await conferirLinhaAntiga("CONTAS A PAGAR", indice, true, esperada, item, null, OPTS_CONTAS);
+  let contaConfere = true;
+  try { conferirContaAtual(base, item); } catch (e) { contaConfere = false; }
+  if (contaConfere) {
+    await apagarLinhaFisica("CONTAS A PAGAR",
+      esperadaNeutralizada(esperada, 5, "Excluído", item), item, OPTS_CONTAS);
+  }
+}
+async function excluirContaPagar(item) {
+  garantirOpId(item);
+  item.historico = item.descricao;
+  const r = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+  const linhas = r.values || [];
+  const indice = localizarConta(linhas, item);
+  if (indice < 0) {
+    // Já marcada Excluído antes: completa removendo de verdade.
+    const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+    for (const m of marcadores) {
+      const inativas = indicesComMarcador(linhas, 5, 5, m, true)
+        .filter(function (i) { return linhaInativa(linhas[i]); });
+      for (const i of inativas) {
+        await apagarLinhaFisica("CONTAS A PAGAR", linhaNormalizada(linhas[i], 6), item,
+          Object.assign({ umaDeIguais: true }, OPTS_CONTAS));
+      }
+      if (inativas.length) return true;
+    }
+    return item._tentouApagarFisico ? true : false;
+  }
+  const linha = linhas[indice] || [];
+  if (String(linha[4] || "").trim() === "Pago" && !item.forcar) {
+    throw conflito("a conta “" + item.descricao + "” já está marcada como Pago; " +
+      "excluir a conta não apaga o débito do extrato.", {
+      planilha: "conta Pago · " + reais(Math.abs(valorPlanilha(linha[3]))),
+      tentativa: tentativaDoItem(item)
+    });
+  }
+  let reivindicada = null;
+  if (!item.forcar) {
+    conferirContaAtual(linha, item);
+    reivindicada = await reivindicarLinha("CONTAS A PAGAR", indice, true, linha, item, OPTS_CONTAS);
+    await conferirColadoAntesFinal("CONTAS A PAGAR", indice, true, reivindicada, item, OPTS_CONTAS);
+  }
+  const esperada = reivindicada ? reivindicada.comMarcador : linhaNormalizada(linha, 6);
+  const situacaoBase = celulaTexto(esperada[4]) || "Pendente";
+  await neutralizarLinha("CONTAS A PAGAR", indice, true, situacaoBase, "Excluído", item, null);
+  await conferirLinhaAntiga("CONTAS A PAGAR", indice, true, esperada, item, null, OPTS_CONTAS);
+  let contaConfere = true;
+  try { conferirContaAtual(esperada, item); } catch (e) { contaConfere = false; }
+  if (contaConfere) {
+    await apagarLinhaFisica("CONTAS A PAGAR",
+      esperadaNeutralizada(esperada, 5, "Excluído", item), item, OPTS_CONTAS);
+  }
+  return true;
+}
+// Linha antiga já marcada Excluído/Substituído (ex.: o aluguel de R$ 450):
+// só entra aqui depois de backup + confirmação do Júlio no app.
+async function removerLinhaHistorica(item) {
+  garantirOpId(item);
+  item.historico = item.descricao;
+  const guia = item.guia;
+  const cartao = guia === "CARTÃO";
+  const opts = guia === "CONTAS A PAGAR" ? OPTS_CONTAS
+    : { colObs: cartao ? 2 : 6, nColunas: cartao ? 6 : 7,
+        inicio: cartao ? 12 : 5, ateColuna: cartao ? "F" : "G" };
+  const r = await lerPlanilha(FONTES.financas, guia + (opts.nColunas === 6 ? "!A:F" : "!A:G"));
+  const linhas = r.values || [];
+  const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  let candidatas = [];
+  for (const m of marcadores) {
+    candidatas = indicesComMarcador(linhas, opts.inicio, opts.colObs, m, true)
+      .filter(function (i) { return linhaInativa(linhas[i]); });
+    if (candidatas.length) break;
+  }
+  if (!candidatas.length) {
+    linhas.forEach(function (l, i) {
+      if (i < opts.inicio || !linhaInativa(l)) return;
+      const desc = guia === "EXTRATO" ? l[2] : guia === "CARTÃO" ? l[1] : l[2];
+      const valor = guia === "CONTAS A PAGAR" ? valorPlanilha(l[3]) : valorPlanilha(l[5]);
+      if (String(desc || "").trim() === String(item.descricao || "").trim() &&
+          centavos(Math.abs(valor)) === centavos(Math.abs(item.valor)) &&
+          String(l[0] || "").trim() === String(item.dataOriginal || "").trim() &&
+          String(l[4] || "").trim() === String(item.situacao || "").trim()) candidatas.push(i);
+    });
+  }
+  if (!candidatas.length) return item._tentouApagarFisico ? true : false;
+  if (candidatas.length > 1) {
+    throw conflito("há " + candidatas.length + " linhas antigas iguais a “" +
+      item.descricao + "”; não removi nenhuma.", {
+      planilha: candidatas.length + " linhas antigas iguais",
+      tentativa: tentativaDoItem(item)
+    });
+  }
+  const indice = candidatas[0];
+  let reivindicada = null;
+  if (!item.forcar) {
+    reivindicada = await reivindicarLinha(guia, indice, cartao, linhas[indice], item, opts);
+    await conferirColadoAntesFinal(guia, indice, cartao, reivindicada, item, opts);
+  }
+  const esperada = reivindicada ? reivindicada.comMarcador
+    : linhaNormalizada(linhas[indice], opts.nColunas);
+  await apagarLinhaFisica(guia, esperada, item, opts);
+  return true;
 }
 
 // --- v.116: postagens e notas com a mesma proteção das finanças ---
@@ -2665,6 +3263,12 @@ async function sincronizarDeVerdade() {
           await enviarContaPagarNova(item);
         } else if (item.tipo === "conta-pagar-baixa") {
           await baixarContaPagar(item);
+        } else if (item.tipo === "conta-pagar-editar") {
+          await editarContaPagar(item);
+        } else if (item.tipo === "conta-pagar-excluir") {
+          await excluirContaPagar(item);
+        } else if (item.tipo === "remover-linha-historica") {
+          await removerLinhaHistorica(item);
         } else if (item.tipo === "excluir-transacao") {
           await excluirTransacao(item); // se já saiu da planilha, nada a fazer
         } else if (item.tipo === "editar-transacao") {
@@ -2949,6 +3553,18 @@ async function sincronizarDeVerdade() {
             rotulo: pagamento ? "pagamento" : "compra" };
         });
       const rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+      // Linhas antigas marcadas Excluído/Substituído: mostradas para o
+      // Júlio decidir; nunca removidas sem backup + confirmação dele.
+      estado.linhasHistoricasFinancas = []
+        .concat((rExtrato.values || []).slice(5).filter(function (l) { return linhaInativa(l) && String(l[2] || "").trim(); })
+          .map(function (l) { return { guia: "EXTRATO", data: l[0] || "", banco: normalizarBanco(l[1]) || l[1] || "",
+            descricao: l[2], valor: Math.abs(valorPlanilha(l[5])), situacao: String(l[4] || "").trim(), obs: l[6] || "" }; }))
+        .concat(cartao.slice(12).filter(function (l) { return linhaInativa(l) && String(l[1] || "").trim(); })
+          .map(function (l) { return { guia: "CARTÃO", data: l[0] || "", banco: "",
+            descricao: l[1], valor: Math.abs(valorPlanilha(l[5])), situacao: String(l[4] || "").trim(), obs: l[2] || "" }; }))
+        .concat((rContas.values || []).slice(5).filter(function (l) { return linhaInativa(l) && String(l[2] || "").trim(); })
+          .map(function (l) { return { guia: "CONTAS A PAGAR", data: l[0] || "", banco: normalizarBanco(l[1]) || l[1] || "",
+            descricao: l[2], valor: Math.abs(valorPlanilha(l[3])), situacao: String(l[4] || "").trim(), obs: l[5] || "" }; }));
       estado.contasPagar = (rContas.values || []).slice(5)
         .filter(function (l) { return String(l[2] || "").trim() && !linhaInativa(l); })
         .map(function (l) {
