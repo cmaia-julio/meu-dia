@@ -1346,7 +1346,15 @@ function desenharFinancas() {
   // verdade com backup + confirmação do Júlio, aqui no app.
   const hist = document.getElementById("fin-historicas");
   if (hist) {
-    const antigas = estado.linhasHistoricasFinancas || [];
+    const antigas = (estado.linhasHistoricasFinancas || []).filter(function (l) {
+      // Remoção já pedida e aguardando envio: sai da lista na hora e
+      // aparece em "Esperando internet"; se der conflito/falha, volta
+      // na próxima sincronização com o aviso.
+      return !(estado.fila || []).some(function (i) {
+        return i.tipo === "remover-linha-historica" && i.guia === l.guia &&
+          i.descricao === l.descricao && centavos(Math.abs(i.valor)) === centavos(Math.abs(l.valor));
+      });
+    });
     hist.innerHTML = antigas.length
       ? '<h3 style="background:#92400e;color:#fff;padding:10px;border-radius:10px">🗂 Linhas antigas na planilha (' + antigas.length + ')</h3>' +
         '<p class="ajuda">Estão marcadas Excluído/Substituído e não contam nos totais. ' +
@@ -1611,7 +1619,7 @@ document.addEventListener("click", function (ev) {
       a.href = URL.createObjectURL(blob);
       a.download = "backup-antes-remover-linha-" + hojeISO() + ".json";
       a.click();
-      URL.revokeObjectURL(a.href);
+      setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     } catch (e) {
       alert("Não consegui baixar o backup, então não removi nada."); return;
     }
@@ -1626,7 +1634,8 @@ document.addEventListener("click", function (ev) {
         vencimento: linhaAntiga.data, banco: linhaAntiga.banco || "",
         situacao: linhaAntiga.situacao, obsOriginal: linhaAntiga.obs || "" });
       desenharFinancas();
-    } });
+    }, sucesso: "✓ Pedido de remoção guardado. Sincronizando agora para tirar a linha da planilha…",
+      aoSucesso: function () { sincronizarSePuder("pos-acao"); } });
     return;
   }
   const bp = ev.target.closest("[data-pagar-conta]");
@@ -2966,17 +2975,43 @@ async function removerLinhaHistorica(item) {
     if (candidatas.length) break;
   }
   if (!candidatas.length) {
+    // Sem marcador que case: procura pela descrição + valor (+ banco),
+    // tolerando formato de data/situação diferente do que foi mostrado
+    // na tela. Exigir data e situação idênticas fazia a linha "não ser
+    // achada" e o pedido sumia da fila sem remover nada (30/12/2026).
+    const normDesc = function (t) {
+      return String(t || "").trim().toLowerCase().replace(/\s+/g, " ");
+    };
+    const normData = function (t) {
+      const m = String(t || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})$/);
+      if (m) return (m[3].length === 2 ? "20" + m[3] : m[3]) + "-" +
+        m[2].padStart(2, "0") + "-" + m[1].padStart(2, "0");
+      const iso = String(t || "").trim().match(/^(\d{4})-(\d{2})-(\d{2})/);
+      return iso ? iso[1] + "-" + iso[2] + "-" + iso[3] : String(t || "").trim();
+    };
+    const parecidas = [];
     linhas.forEach(function (l, i) {
       if (i < opts.inicio || !linhaInativa(l)) return;
-      const desc = guia === "EXTRATO" ? l[2] : guia === "CARTÃO" ? l[1] : l[2];
+      const desc = guia === "CARTÃO" ? l[1] : l[2];
       const valor = guia === "CONTAS A PAGAR" ? valorPlanilha(l[3]) : valorPlanilha(l[5]);
-      if (String(desc || "").trim() === String(item.descricao || "").trim() &&
+      const bancoLinha = guia === "CARTÃO" ? "" : (normalizarBanco(l[1]) || celulaTexto(l[1]));
+      if (normDesc(desc) === normDesc(item.descricao) &&
           centavos(Math.abs(valor)) === centavos(Math.abs(item.valor)) &&
-          String(l[0] || "").trim() === String(item.dataOriginal || "").trim() &&
-          String(l[4] || "").trim() === String(item.situacao || "").trim()) candidatas.push(i);
+          (!item.banco || !bancoLinha || bancoLinha === item.banco)) parecidas.push(i);
     });
+    const exatas = parecidas.filter(function (i) {
+      return normData(linhas[i][0]) === normData(item.dataOriginal) &&
+        celulaTexto(linhas[i][4]) === celulaTexto(item.situacao);
+    });
+    candidatas = exatas.length ? exatas : parecidas;
   }
-  if (!candidatas.length) return item._tentouApagarFisico ? true : false;
+  if (!candidatas.length) {
+    // Nenhuma linha antiga parecida na planilha: já saiu (outro aparelho
+    // ou retry) e está resolvido. Nunca devolver "false" silencioso: a
+    // fila tratava como sucesso, a linha continuava na tela e cada
+    // toque baixava backup de novo sem apagar (Júlio, 30/12/2026 21:29).
+    return true;
+  }
   if (candidatas.length > 1) {
     throw conflito("há " + candidatas.length + " linhas antigas iguais a “" +
       item.descricao + "”; não removi nenhuma.", {
@@ -3142,13 +3177,21 @@ async function apagarNota(item) {
 }
 
 let _sincronizando = false;
+let _syncPendente = null; // pedido que chegou durante uma sincronização
 /* origem: "manual" (toque no botão), "pos-acao" (logo depois de guardar
    algo) ou automática (abertura, internet voltou, a cada minuto).
    Só manual/pós-ação mostram o aviso grande; automática só mexe nos
    botões e na linha de status. "Sincronizado com o Google" só com a
    fila vazia e nenhuma falha — confirmado, nunca presumido. */
 async function sincronizar(origem) {
-  if (_sincronizando) return { ok: false, motivo: "ja-sincronizando" };
+  if (_sincronizando) {
+    // Não descarta o pedido: roda de novo logo que a atual terminar.
+    // Descartar fazia a ação recém-guardada (ex.: remover linha antiga)
+    // esperar até o próximo minuto parecendo que nada aconteceu.
+    if (origem === "manual" || origem === "pos-acao") _syncPendente = origem;
+    else if (!_syncPendente) _syncPendente = origem;
+    return { ok: false, motivo: "ja-sincronizando" };
+  }
   _sincronizando = true;
   const botoes = [document.getElementById("btn-sincronizar-topo"),
                   document.getElementById("btn-sincronizar")].filter(Boolean);
@@ -3185,6 +3228,10 @@ async function sincronizar(origem) {
     if (avisar) mostrarFeedback("erro",
       "⚠ Não sincronizou tudo: " + ((resultado.falhas || [])[0] || resultado.erro || "erro desconhecido") +
       " O que não foi continua guardado neste aparelho, na fila.", tentarDeNovo);
+  }
+  if (_syncPendente) {
+    const proxima = _syncPendente; _syncPendente = null;
+    setTimeout(function () { sincronizar(proxima); }, 300);
   }
   return resultado;
 }
@@ -3324,11 +3371,17 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "conta-pagar-editar") {
           await editarContaPagar(item);
         } else if (item.tipo === "conta-pagar-excluir") {
-          await excluirContaPagar(item);
+          if (await excluirContaPagar(item) === false) {
+            throw new Error("não achei a linha na planilha para remover; o pedido ficou na fila para conferir.");
+          }
         } else if (item.tipo === "remover-linha-historica") {
-          await removerLinhaHistorica(item);
+          if (await removerLinhaHistorica(item) === false) {
+            throw new Error("não achei a linha na planilha para remover; o pedido ficou na fila para conferir.");
+          }
         } else if (item.tipo === "excluir-transacao") {
-          await excluirTransacao(item); // se já saiu da planilha, nada a fazer
+          if (await excluirTransacao(item) === false) {
+            throw new Error("não achei a linha na planilha para remover; o pedido ficou na fila para conferir.");
+          } // se já saiu da planilha, nada a fazer
         } else if (item.tipo === "editar-transacao") {
           await editarTransacao(item); // no lugar, uma escrita só
         } else if (item.tipo === "mover-transacao") {
