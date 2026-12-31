@@ -464,3 +464,91 @@ select.acao-fin { background: #fff; color: var(--roxo-escuro, #2e1a6b);
   .fin-item-texto { font-size: 18px; }
   .feedback-acao { left: 8px; right: 8px; padding: 14px; font-size: 18px; }
 }
+
+/* v.123 Leitura no celular em TODAS as seções: nada cortado nas
+   laterais, nada de arrastar para os lados. Linhas de planilha viram
+   cartões com cada informação identificada; valores grandes quebram
+   linha em vez de sair da tela. Só visualização — a sincronização,
+   os dados e as fórmulas não mudam. */
+*, *::before, *::after { max-width: 100%; }
+html, body { overflow-x: hidden; }
+body, main, section, .cartao, .lista, .lista li, .planilha-cartao,
+.aba-planilha, .solicitacao, .linha-cartao { min-width: 0; }
+p, li, span, strong, a, label, summary, h2, h3, h4, td, th, div {
+  overflow-wrap: anywhere; word-break: break-word; }
+img, table { max-width: 100%; }
+
+/* Cartões de linha (Planilhas, Orçamentos): cada campo com nome */
+.linhas-cartoes { display: grid; grid-template-columns: minmax(0,1fr); gap: 10px; margin: 10px 0; }
+.linha-cartao { background: #fff; border: 1px solid var(--borda, #e3e0ee);
+  border-radius: 14px; padding: 12px 14px; min-width: 0; }
+.linha-cartao.linha-total { background: #dcfce7; border: 2px solid #16a34a; }
+.campo-cartao { display: grid; grid-template-columns: minmax(0,38%) minmax(0,62%);
+  gap: 10px; padding: 6px 0; border-bottom: 1px dashed #e7e1f4; align-items: baseline; }
+.campo-cartao:last-child { border-bottom: none; }
+.campo-rotulo { font-size: 15px; font-weight: 800; color: #6d28d9;
+  text-transform: uppercase; letter-spacing: .02em; }
+.campo-valor { font-size: 18px; line-height: 1.4; text-align: right; }
+@media (min-width: 640px) {
+  .linhas-cartoes { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+}
+
+/* Tabelas que restarem: cabem na tela, sem rolagem lateral */
+.tabela-wrap { overflow-x: visible; }
+table.tabela, table.planilha { width: 100%; table-layout: fixed; }
+table.tabela th, table.tabela td, table.planilha th, table.planilha td {
+  white-space: normal; overflow-wrap: anywhere; }
+table.tabela td.valor, table.tabela th.valor { white-space: normal; }
+
+/* Valores e linhas de resumo: quebram em vez de cortar */
+.resumo-linha, .linha-numero, .extrato-linha { flex-wrap: wrap; }
+.resumo-linha strong, .linha-numero strong, .extrato-nums,
+.fin-item-valor, .valor-grande, #fin-saldo { white-space: normal; overflow-wrap: anywhere; }
+.resumo-valor { font-size: clamp(28px, 9vw, 40px); }
+#fin-saldo { font-size: clamp(24px, 8vw, 29px) !important; }
+.caixa-resumo strong { font-size: clamp(18px, 5.5vw, 22px); }
+.grade-saldos-bancos strong { overflow-wrap: anywhere; }
+.valor-lanc { float: none; }
+
+/* Listas e itens: texto ocupa a largura, botões embaixo quando aperta */
+.lista li { flex-wrap: wrap; }
+.lista .texto, .linha-tarefa .texto, #resumo-geral li.resumo-item .texto { min-width: 0; }
+.linha-tarefa { flex-wrap: wrap; }
+.lista.subtarefas, .form-subtarefa { margin-left: 10px; }
+.form-subtarefa { flex-wrap: wrap; }
+.form-subtarefa input { min-width: 0; flex: 1 1 160px; }
+.adiar { min-height: 48px; }
+.lista .apagar { min-height: 48px; min-width: 48px; }
+
+/* Formulários e botões: toque fácil, nada espremido */
+.linha-campos { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+@media (max-width: 420px) {
+  .linha-campos { grid-template-columns: minmax(0,1fr); }
+  .campo-cartao { grid-template-columns: minmax(0,1fr); gap: 2px; }
+  .campo-valor { text-align: left; font-size: 19px; }
+  body { padding: 0 8px 36px; }
+  .cartao { padding: 14px 10px; }
+  nav#menu { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  nav#menu button { font-size: 18px; padding: 14px 6px; }
+  .grade-filtros { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .fin-item-acoes { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+  .linha-botoes { flex-direction: column; }
+  .linha-botoes button, .linha-botoes .botao-arquivo { width: 100%; }
+  .atalhos { grid-template-columns: minmax(0,1fr); }
+  h2 { font-size: 26px; } h3 { font-size: 20px; }
+  .planilha-cartao summary { font-size: 19px; }
+}
+input, select, textarea { font-size: 19px; }
+button, select, summary, .botao-arquivo, .link-fonte { min-height: 52px; }
+.link-fonte { display: inline-flex; align-items: center; }
+.link-grande { display: flex; justify-content: center; text-align: center;
+  font-size: 20px; font-weight: 800; padding: 16px 18px; border-radius: 16px; }
+select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58px; }
+
+/* Estudos v.123: lista das 15 trilhas */
+.trilha-item { background: #f5f0ff; border: 1px solid #ddd6fe; border-radius: 14px;
+  padding: 6px 14px; margin: 8px 0; }
+.trilha-item summary { font-size: 18px; font-weight: 700; color: #2e1a6b;
+  padding: 12px 0; cursor: pointer; }
+.trilha-item.trilha-atual { background: #ede9fe; border: 2px solid #6d28d9; }
+#trilha-atual-select { width: 100%; }

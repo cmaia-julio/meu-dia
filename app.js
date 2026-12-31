@@ -37,6 +37,40 @@ const MATERIAS = {
   6: "Discursiva / Redação e Revisão"
 };
 const DIAS = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
+/* v.123 — Estudos reformulado: 15 trilhas que se complementam, da base
+   à prática, a partir dos assuntos da planilha de estudos (Edital
+   Verticalizado). O cronograma completo vive no Google Docs; aqui fica
+   o acesso, a trilha atual e o ritmo da semana. Nada disso altera a
+   sincronização nem os registros da planilha. */
+const CRONOGRAMA_DOC_URL = "https://docs.google.com/document/d/1wmOFaDD7bNYpmQt-8wXx91TmT2fDb4atYsdkleNLyM4/edit";
+const TRILHAS_ESTUDOS = [
+  { titulo: "Leitura e interpretação de texto", fase: "Fase 1 — Base da língua", resumo: "O que o texto diz, o que sugere e o que não diz: ideia central, inferências e provas no texto." },
+  { titulo: "Gêneros e tipos textuais", fase: "Fase 1 — Base da língua", resumo: "Bilhete, notícia, crônica, poema, artigo: forma, propósito e circulação de cada gênero." },
+  { titulo: "Coesão e coerência", fase: "Fase 1 — Base da língua", resumo: "Como as partes do texto se ligam: pronomes, conectivos e o sentido que não pode quebrar." },
+  { titulo: "Gramática da base: palavras", fase: "Fase 1 — Base da língua", resumo: "Classes e formação de palavras, fonética, ortografia e acentuação — do uso para a regra." },
+  { titulo: "Sintaxe: a frase por dentro", fase: "Fase 1 — Base da língua", resumo: "Período simples e composto, funções sintáticas, coordenação e subordinação." },
+  { titulo: "Concordância, regência, crase e pontuação", fase: "Fase 1 — Base da língua", resumo: "Os pontos que mais confundem, em pares bem mastigados, com reescrita mantendo o sentido." },
+  { titulo: "Linguística: a língua como sistema", fase: "Fase 2 — Linguística e literatura", resumo: "Saussure, signo, concepções de linguagem, variação e preconceito linguístico." },
+  { titulo: "Discurso, pragmática e letramentos", fase: "Fase 2 — Linguística e literatura", resumo: "Bakhtin, dialogismo, atos de fala, multiletramentos e textos multimodais." },
+  { titulo: "Teoria literária", fase: "Fase 2 — Linguística e literatura", resumo: "Gêneros literários, figuras de linguagem, foco narrativo, intertextualidade, métrica e ritmo." },
+  { titulo: "Literatura brasileira: das origens ao Modernismo", fase: "Fase 2 — Linguística e literatura", resumo: "Quinhentismo ao Modernismo, com contexto histórico, autores e textos curtos." },
+  { titulo: "Literatura contemporânea e outras vozes", fase: "Fase 2 — Linguística e literatura", resumo: "Contemporânea, portuguesa, afro-brasileira e indígena; mediação da leitura literária." },
+  { titulo: "Fundamentos da educação", fase: "Fase 3 — Educação e ensino", resumo: "Filosofia, história e sociologia da educação; Freire, Saviani, Libâneo, Vygotsky e Piaget." },
+  { titulo: "Legislação educacional", fase: "Fase 3 — Educação e ensino", resumo: "Constituição (arts. 205–214), LDB, BNCC, PNE, ECA e DCNs, lidos devagar." },
+  { titulo: "Currículo, avaliação e inclusão", fase: "Fase 3 — Educação e ensino", resumo: "Planejamento, avaliação formativa, inclusão, Libras, tecnologias, Saeb e indicadores." },
+  { titulo: "Ensino de Língua Portuguesa, redação e discursiva", fase: "Fase 3 — Educação e ensino", resumo: "Metodologia pelos eixos da BNCC, sequências didáticas, produção textual e discursiva de até 30 linhas." }
+];
+/* Ritmo da semana (pedido dele): trabalho seg–sex 7h–17h; estudo à
+   noite seg/qua/qui 19h30–21h; sábado de manhã; ter/sex/dom livres. */
+const RITMO_ESTUDOS = {
+  0: "Domingo livre — descanso. Mini-simulado só a cada 15 dias, se quiser.",
+  1: "Segunda à noite, 19h30–21h: assunto novo da trilha (parte 1).",
+  2: "Terça livre. Revisão de 24 horas só se quiser, 10 minutos.",
+  3: "Quarta à noite, 19h30–21h: assunto novo da trilha (parte 2) + atividade.",
+  4: "Quinta à noite, 19h30–21h: questões da trilha + revisão de 7 dias.",
+  5: "Sexta livre.",
+  6: "Sábado de manhã, 9h–11h: prática, escrita e revisão de 30 dias."
+};
 const INDICACOES = {
   0: ["Descanso / lazer. Mini-simulado só a cada 15 dias, se você quiser."],
   1: [
@@ -123,6 +157,7 @@ function estadoInicial() {
     alertasFin: { creditoPct: 80, saldoBaixo: 50 },
     chequePlanilha: null,  // {limite, usado, sobrou} da guia do mês
     ondeParei: [], pedagogico: null,
+    trilhaAtual: 1,        // v.123: trilha de estudos atual (1–15), só neste aparelho
     fila: [],              // lançamentos esperando sincronizar
     remocoesHistoricas: [], // v.121: linhas antigas cuja remoção ele confirmou (não voltam na tela)
     config: { clientId: "" }
@@ -158,6 +193,7 @@ function migrarEstado() {
   // ele fica gravado na fila, para a nova tentativa nunca duplicar.
   estado.fila.forEach(function (i) { if (!i.opId) i.opId = i.id || novoId(); if (!i.id) i.id = i.opId; });
   if (!Array.isArray(estado.remocoesHistoricas)) estado.remocoesHistoricas = [];
+  if (!(estado.trilhaAtual >= 1 && estado.trilhaAtual <= 15)) estado.trilhaAtual = 1;
 }
 migrarEstado();
 /* Salvar CONFIRMADO (v.117): grava e relê; só devolve true se o que ficou
@@ -705,30 +741,78 @@ function desenharPrazos() {
   });
 });
 
-/* ---------- Trilha ---------- */
+/* ---------- Estudos (v.123): 15 trilhas + cronograma no Docs ---------- */
 function desenharTrilha() {
   const dia = new Date().getDay();
-  document.getElementById("materia-hoje").textContent = MATERIAS[dia];
-  document.getElementById("horario-estudo").textContent =
-    dia === 0 ? "Hoje é domingo: descanso, sem estudo programado."
-              : "Estudo das 15h às 16h30, leitura lenta, síntese com as suas palavras.";
+  const atual = Math.min(15, Math.max(1, estado.trilhaAtual || 1));
+  const trilha = TRILHAS_ESTUDOS[atual - 1];
+  const materia = document.getElementById("materia-hoje");
+  if (materia) materia.textContent = (dia === 2 || dia === 5 || dia === 0)
+    ? "Dia livre — sem estudo programado"
+    : "Trilha " + atual + " — " + trilha.titulo;
+  const horario = document.getElementById("horario-estudo");
+  if (horario) horario.textContent = RITMO_ESTUDOS[dia];
+  const textoAtual = document.getElementById("trilha-atual-texto");
+  if (textoAtual) textoAtual.textContent = "Trilha " + atual + " de 15 — " + trilha.titulo;
+  const resumoAtual = document.getElementById("trilha-atual-resumo");
+  if (resumoAtual) resumoAtual.textContent = trilha.fase + ". " + trilha.resumo;
+  const sel = document.getElementById("trilha-atual-select");
+  if (sel) {
+    if (!sel.options || sel.options.length !== 15) {
+      sel.innerHTML = TRILHAS_ESTUDOS.map(function (t, i) {
+        return '<option value="' + (i + 1) + '">Trilha ' + (i + 1) + " — " +
+          escHtml(t.titulo) + "</option>";
+      }).join("");
+    }
+    sel.value = String(atual);
+    sel.onchange = function () {
+      const n = parseInt(sel.value, 10);
+      if (n >= 1 && n <= 15) { estado.trilhaAtual = n; salvar(); desenharTrilha(); }
+    };
+  }
+  const btnAnt = document.getElementById("trilha-anterior");
+  if (btnAnt) { btnAnt.disabled = atual <= 1; btnAnt.onclick = function () {
+    if (estado.trilhaAtual > 1) { estado.trilhaAtual--; salvar(); desenharTrilha(); } }; }
+  const btnProx = document.getElementById("trilha-proxima");
+  if (btnProx) { btnProx.disabled = atual >= 15; btnProx.onclick = function () {
+    if (estado.trilhaAtual < 15) { estado.trilhaAtual++; salvar(); desenharTrilha(); } }; }
+  const listaTrilhas = document.getElementById("lista-trilhas");
+  if (listaTrilhas) {
+    listaTrilhas.innerHTML = TRILHAS_ESTUDOS.map(function (t, i) {
+      const n = i + 1;
+      return '<details class="trilha-item' + (n === atual ? " trilha-atual" : "") + '"' +
+        (n === atual ? " open" : "") + "><summary>" +
+        (n === atual ? "▶ " : "") + "Trilha " + n + " — " + escHtml(t.titulo) +
+        '</summary><p class="ajuda"><strong>' + escHtml(t.fase) + ".</strong> " +
+        escHtml(t.resumo) + "</p>" +
+        '<p class="ajuda">Atividade e revisão no cronograma: ' +
+        '<a href="' + CRONOGRAMA_DOC_URL + '" target="_blank" rel="noopener">abrir no Google Docs</a>.</p></details>';
+    }).join("");
+  }
   const indicacao = document.getElementById("indicacao-hoje");
   if (indicacao) {
     indicacao.innerHTML = "";
-    (INDICACOES[dia] || []).forEach(function (item) {
+    const itens = (dia === 2 || dia === 5 || dia === 0)
+      ? ["Descanso. Se quiser, só reler a síntese anterior por 10 minutos — sem obrigação."]
+      : ["Trilha " + atual + " — " + trilha.titulo + ": " + trilha.resumo,
+         "Leitura lenta, parágrafo por parágrafo; síntese com as suas palavras no caderno único.",
+         "Feche com a atividade da trilha e marque Teoria/Questões/Revisão na planilha de estudos."];
+    itens.forEach(function (item) {
       const li = document.createElement("li");
       li.textContent = item;
       indicacao.appendChild(li);
     });
   }
   const ul = document.getElementById("semana-estudos");
-  ul.innerHTML = "";
-  [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
-    const li = document.createElement("li");
-    li.textContent = DIAS[d] + " — " + MATERIAS[d];
-    if (d === dia) li.className = "hoje-semana";
-    ul.appendChild(li);
-  });
+  if (ul) {
+    ul.innerHTML = "";
+    [1, 2, 3, 4, 5, 6, 0].forEach(function (d) {
+      const li = document.createElement("li");
+      li.textContent = DIAS[d] + " — " + RITMO_ESTUDOS[d];
+      if (d === dia) li.className = "hoje-semana";
+      ul.appendChild(li);
+    });
+  }
   const hoje = hojeISO();
   if (!estado.blocos[hoje]) estado.blocos[hoje] = [false, false, false];
   const caixa = document.getElementById("blocos");
@@ -1447,6 +1531,41 @@ function desenharFinancas() {
           return linha + "</li>";
         }).join("") + "</ul>"
       : "";
+  }
+  // v.123: Contas a pagar em cartões identificados (descrição,
+  // vencimento, banco e valor completos), Pagar grande ao lado de Ação.
+  const caixaContas = document.getElementById("fin-contas-lista");
+  if (caixaContas) {
+    const contas = (estado.contasPagar || []).filter(function (c) {
+      return String(c.status || "Pendente").trim() === "Pendente";
+    }).slice().sort(function (a, b) {
+      return String(a.vencimento || "").localeCompare(String(b.vencimento || ""));
+    });
+    caixaContas.innerHTML = contas.length ? contas.map(function (c) {
+      return '<li class="fin-item"><div class="fin-item-texto">' +
+        '<div class="campo-cartao"><span class="campo-rotulo">Descrição</span>' +
+        '<span class="campo-valor">' + escHtml(c.descricao || "") + "</span></div>" +
+        '<div class="campo-cartao"><span class="campo-rotulo">Vencimento</span>' +
+        '<span class="campo-valor">' + escHtml(c.vencimento || "sem data") +
+        avisoDataHtml(c.vencimento) + "</span></div>" +
+        '<div class="campo-cartao"><span class="campo-rotulo">Banco</span>' +
+        '<span class="campo-valor">🏦 ' + escHtml(c.banco || "") + "</span></div>" +
+        '<div class="campo-cartao"><span class="campo-rotulo">Valor</span>' +
+        '<span class="campo-valor"><strong class="fin-item-valor">' +
+        reais(Math.abs(c.valor || 0)) + "</strong></span></div></div>" +
+        '<div class="fin-item-acoes">' +
+        '<button class="btn-pagar" data-pagar-conta="' + encodeURIComponent(c.descricao || "") +
+        '" data-valor="' + Math.abs(c.valor || 0) + '" data-banco="' + escHtml(c.banco || "") +
+        '" data-vencimento="' + escHtml(c.vencimento || "") +
+        '" data-obs="' + encodeURIComponent(c.obs || "") + '">Pagar</button>' +
+        '<select class="acao-fin" data-acao-conta="' + encodeURIComponent(c.descricao || "") +
+        '" data-valor="' + Math.abs(c.valor || 0) + '" data-banco="' + escHtml(c.banco || "") +
+        '" data-vencimento="' + escHtml(c.vencimento || "") +
+        '" data-obs="' + encodeURIComponent(c.obs || "") + '">' +
+        '<option value="">Ação ▾</option><option value="editar">Editar</option>' +
+        '<option value="excluir">Excluir</option></select></div></li>';
+    }).join("")
+      : '<li class="vazio">Nenhuma conta pendente. Sincronize para trazer da planilha.</li>';
   }
   // Dez mais recentes de cada banco + cartão, com filtro.
   const f = window.__filtroExtrato || "tudo";
@@ -3753,21 +3872,26 @@ function desenharOrcamentos() {
     caixa.innerHTML = '<p class="ajuda">Nenhum orçamento na planilha ainda.</p>';
     return;
   }
-  const tabela = document.createElement("table");
-  tabela.className = "tabela";
-  const cab = document.createElement("tr");
-  ["Data", "O que", "Onde", "Valor", "Status"].forEach(function (titulo) {
-    const th = document.createElement("th"); th.textContent = titulo; cab.appendChild(th);
-  });
-  tabela.appendChild(cab);
+  /* v.123: cartões identificados em vez de tabela larga no celular. */
+  const lista = document.createElement("div");
+  lista.className = "linhas-cartoes";
   estado.orcamentosPlanilha.forEach(function (orc) {
-    const tr = document.createElement("tr");
-    [orc.data, orc.oque, orc.onde, reais(orc.valor), orc.status].forEach(function (valor) {
-      const td = document.createElement("td"); td.textContent = valor || ""; tr.appendChild(td);
+    const cartao = document.createElement("div");
+    cartao.className = "linha-cartao";
+    [["Data", orc.data], ["O que", orc.oque], ["Onde", orc.onde],
+     ["Valor", reais(orc.valor || 0)], ["Status", orc.status],
+     ["Observação", orc.obs]].forEach(function (par) {
+      if (!par[1]) return;
+      const campo = document.createElement("div"); campo.className = "campo-cartao";
+      const rotulo = document.createElement("span"); rotulo.className = "campo-rotulo";
+      rotulo.textContent = par[0];
+      const valor = document.createElement("span"); valor.className = "campo-valor";
+      valor.textContent = par[1];
+      campo.append(rotulo, valor); cartao.appendChild(campo);
     });
-    tabela.appendChild(tr);
+    lista.appendChild(cartao);
   });
-  caixa.appendChild(tabela);
+  caixa.appendChild(lista);
 }
 (document.getElementById("form-orcamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
@@ -3903,17 +4027,26 @@ function desenharResumo() {
 function montarPlanilhasHtml(e) {
   e = e || {};
   const esc = escHtml;
+  /* v.123: cada linha vira um cartão com cada informação identificada
+     pelo nome da coluna — descrição, data, banco e valor completos,
+     sem corte e sem arrastar para os lados, em qualquer largura. */
+  const cartaoLinha = function (cabecalhos, linha, total) {
+    const campos = linha.map(function (c, i) {
+      const rotulo = cabecalhos[i] || "";
+      const valor = String(c == null ? "" : c);
+      if (!valor && !rotulo) return "";
+      return '<div class="campo-cartao"><span class="campo-rotulo">' +
+        esc(rotulo || "Valor") + '</span><span class="campo-valor">' +
+        (total ? "<strong>" + esc(valor) + "</strong>" : esc(valor)) +
+        "</span></div>";
+    }).join("");
+    return '<div class="linha-cartao' + (total ? " linha-total" : "") + '">' + campos + "</div>";
+  };
   const tabela = function (cabecalhos, linhas, rodape) {
     if (!linhas.length) return '<p class="ajuda">Nada aqui ainda. Sincronize para trazer.</p>';
-    return '<div class="tabela-wrap"><table class="planilha"><thead><tr>' +
-      cabecalhos.map(function (c) { return "<th>" + esc(c) + "</th>"; }).join("") +
-      "</tr></thead><tbody>" +
-      linhas.map(function (l) {
-        return "<tr>" + l.map(function (c) { return "<td>" + esc(c) + "</td>"; }).join("") + "</tr>";
-      }).join("") + "</tbody>" +
-      (rodape ? "<tfoot><tr>" + rodape.map(function (c) {
-        return "<td><strong>" + esc(c) + "</strong></td>"; }).join("") + "</tr></tfoot>" : "") +
-      "</table></div>";
+    return '<div class="linhas-cartoes">' +
+      linhas.map(function (l) { return cartaoLinha(cabecalhos, l, false); }).join("") +
+      (rodape ? cartaoLinha(cabecalhos, rodape, true) : "") + "</div>";
   };
   const aba = function (nome, conteudo) {
     return '<div class="aba-planilha"><h4>' + esc(nome) + "</h4>" + conteudo + "</div>";

@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=117">
+<link rel="stylesheet" href="styles.css?v=123">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.122</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.123</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -20,7 +20,7 @@
 <nav id="menu" aria-label="Botões principais">
   <button data-tela="hoje" class="ativo">📅 Agenda</button>
   <!-- Prazos retirado a pedido do Júlio em 28/12/2026 -->
-  <button data-tela="trilha">📚 Trilha de estudos</button>
+  <button data-tela="trilha">📚 Estudos</button>
   <button data-tela="postagens">🎴 Postagens</button>
   <button data-tela="diario">💊 Diário</button>
   <button data-tela="financas">💰 Finanças</button>
@@ -85,18 +85,42 @@
     <p class="fonte"><a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fonte quando sincronizar: Google Tarefas, lista “Minhas tarefas”.</p>
   </section>
 
-  <!-- TRILHA -->
+  <!-- ESTUDOS (v.123: 15 trilhas + cronograma no Google Docs) -->
   <section id="tela-trilha" class="tela">
-    <h2>Trilha de estudos</h2>
+    <h2>Estudos</h2>
     <div class="cartao destaque">
-      <p class="rotulo">Matéria de hoje</p>
+      <p class="rotulo">Hoje</p>
       <p id="materia-hoje" class="valor-grande"></p>
       <p id="horario-estudo"></p>
+      <p class="ajuda">Trabalho de segunda a sexta, das 7h às 17h. Estudo à noite em três dias — segunda, quarta e quinta, das 19h30 às 21h — e sábado de manhã. Terça, sexta e domingo são livres.</p>
+    </div>
+    <div class="cartao">
+      <h3>📖 Cronograma completo</h3>
+      <p class="ajuda">As 15 trilhas em ordem, por onde começar, como avançar, atividades e revisões — no Google Docs, para ler no celular ou no computador.</p>
+      <a class="link-fonte link-grande" href="https://docs.google.com/document/d/1wmOFaDD7bNYpmQt-8wXx91TmT2fDb4atYsdkleNLyM4/edit" target="_blank" rel="noopener">Abrir o cronograma no Google Docs</a>
+    </div>
+    <div class="cartao">
+      <h3>Trilha atual</h3>
+      <p id="trilha-atual-texto" class="valor-grande"></p>
+      <p id="trilha-atual-resumo" class="ajuda"></p>
+      <label>Estou na trilha
+        <select id="trilha-atual-select"></select>
+      </label>
+      <div class="linha-botoes">
+        <button id="trilha-anterior" type="button">← Anterior</button>
+        <button id="trilha-proxima" type="button">Próxima →</button>
+      </div>
+      <p class="ajuda">Fica guardado neste aparelho. Avance quando conseguir explicar o assunto com as suas palavras e fazer a atividade da trilha.</p>
     </div>
     <div class="cartao">
       <h3>Indicação de hoje</h3>
-      <p class="ajuda">Bloco de 1h30: 10 min relendo a síntese anterior · 50 min leitura lenta · 20 min questões · 10 min síntese com suas palavras.</p>
+      <p class="ajuda">Sessão de 1h30: 10 min relendo a síntese anterior · 50 min leitura lenta · 20 min atividade · 10 min síntese com suas palavras. Revisões em 24 horas, 7 dias e 30 dias.</p>
       <ul id="indicacao-hoje" class="lista simples"></ul>
+    </div>
+    <div class="cartao">
+      <h3>As 15 trilhas</h3>
+      <p class="ajuda">Toque numa trilha para ver o que ela cobre. A ordem é a de começar: cada uma prepara a próxima.</p>
+      <div id="lista-trilhas"></div>
     </div>
     <div class="cartao">
       <h3>Semana</h3>
@@ -123,7 +147,7 @@
       <p class="ajuda">Da planilha ONDE PAREI: suas leituras registradas, a mais recente primeiro.</p>
       <ul id="lista-onde-parei" class="lista simples"></ul>
     </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8/edit" target="_blank" rel="noopener">Abrir planilha de estudos</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k/edit" target="_blank" rel="noopener">Abrir ONDE PAREI</a><br>Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/document/d/1wmOFaDD7bNYpmQt-8wXx91TmT2fDb4atYsdkleNLyM4/edit" target="_blank" rel="noopener">Abrir cronograma (Google Docs)</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8/edit" target="_blank" rel="noopener">Abrir planilha de estudos</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k/edit" target="_blank" rel="noopener">Abrir ONDE PAREI</a><br>Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
   </section>
 
   <!-- POSTAGENS -->
@@ -239,6 +263,31 @@
           <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar</h3>
+      <p class="ajuda">Cada conta num cartão, com descrição, vencimento, banco e valor completos. Pagar lança a saída no banco uma vez só.</p>
+      <ul id="fin-contas-lista" class="lista"></ul>
+      <form id="form-conta-pagar">
+        <label>Descrição da conta
+          <input id="conta-descricao" type="text" placeholder="Ex.: aluguel, internet" autocomplete="off">
+        </label>
+        <label>Valor em reais
+          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 450,00">
+        </label>
+        <label>Vencimento
+          <input id="conta-vencimento" type="date">
+        </label>
+        <label>Banco de pagamento
+          <select id="conta-banco">
+            <option value="Itaú">🏦 Itaú</option>
+            <option value="Inter">🏦 Inter</option>
+            <option value="Santander">🏦 Santander</option>
+            <option value="Jota">🏦 Jota</option>
+          </select>
+        </label>
+        <button type="submit" class="grande">Adicionar conta a pagar</button>
       </form>
     </div>
     <div class="cartao">
@@ -412,11 +461,11 @@
 </main>
 
 <footer>
-  <p>v.122. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.123. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=117"></script>
+<script src="app.js?v=123"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
