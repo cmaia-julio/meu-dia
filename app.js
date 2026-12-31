@@ -2046,41 +2046,10 @@ function desenharFinancas() {
         }).join("") + "</ul>"
       : "";
   }
-  // v.123: Contas a pagar em cartões identificados (descrição,
-  // vencimento, banco e valor completos), Pagar grande ao lado de Ação.
-  const caixaContas = document.getElementById("fin-contas-lista");
-  if (caixaContas) {
-    const contas = (estado.contasPagar || []).filter(function (c) {
-      return String(c.status || "Pendente").trim() === "Pendente";
-    }).slice().sort(function (a, b) {
-      return String(a.vencimento || "").localeCompare(String(b.vencimento || ""));
-    });
-    caixaContas.innerHTML = contas.length ? contas.map(function (c) {
-      return '<li class="fin-item"><div class="fin-item-texto">' +
-        '<div class="campo-cartao"><span class="campo-rotulo">Descrição</span>' +
-        '<span class="campo-valor">' + escHtml(c.descricao || "") + "</span></div>" +
-        '<div class="campo-cartao"><span class="campo-rotulo">Vencimento</span>' +
-        '<span class="campo-valor">' + escHtml(c.vencimento || "sem data") +
-        avisoDataHtml(c.vencimento) + "</span></div>" +
-        '<div class="campo-cartao"><span class="campo-rotulo">Banco</span>' +
-        '<span class="campo-valor">🏦 ' + escHtml(c.banco || "") + "</span></div>" +
-        '<div class="campo-cartao"><span class="campo-rotulo">Valor</span>' +
-        '<span class="campo-valor"><strong class="fin-item-valor">' +
-        reais(Math.abs(c.valor || 0)) + "</strong></span></div></div>" +
-        '<div class="fin-item-acoes">' +
-        '<button class="btn-pagar" data-pagar-conta="' + encodeURIComponent(c.descricao || "") +
-        '" data-valor="' + Math.abs(c.valor || 0) + '" data-banco="' + escHtml(c.banco || "") +
-        '" data-vencimento="' + escHtml(c.vencimento || "") +
-        '" data-obs="' + encodeURIComponent(c.obs || "") + '">Pagar</button>' +
-        '<select class="acao-fin" data-acao-conta="' + encodeURIComponent(c.descricao || "") +
-        '" data-valor="' + Math.abs(c.valor || 0) + '" data-banco="' + escHtml(c.banco || "") +
-        '" data-vencimento="' + escHtml(c.vencimento || "") +
-        '" data-obs="' + encodeURIComponent(c.obs || "") + '">' +
-        '<option value="">Ação ▾</option><option value="editar">Editar</option>' +
-        '<option value="excluir">Excluir</option></select></div></li>';
-    }).join("")
-      : '<li class="vazio">Nenhuma conta pendente. Sincronize para trazer da planilha.</li>';
-  }
+  /* v.130: seção Contas a Pagar retirada a pedido do Júlio (31/12).
+     Conta não paga é lançamento Saída/Previsto no EXTRATO e aparece
+     no filtro 📌 Não pagas do extrato, com Ação ▾ → Marcar como paga
+     (mesmo lançamento vira Realizado, sem duplicar débito). */
   // Quatro mais recentes de cada banco (v.128) e do cartão (v.129), com filtro.
   const f = window.__filtroExtrato || "tudo";
   const mostra = function (l, banco) {
@@ -2091,6 +2060,19 @@ function desenharFinancas() {
   };
   const extratos = document.getElementById("fin-extratos-bancos");
   if (extratos) extratos.innerHTML = bancosConhecidos().map(function (b) {
+    /* v.130: 📌 Não pagas mostra TODAS as saídas Previsto do banco
+       (não só as 4 recentes), por vencimento, com as ações do extrato. */
+    if (f === "nao-pagas") {
+      const naoPagas = (estado.extratoCompleto || []).filter(function (l) {
+        return l.banco === b && l.situacao === "Previsto" && l.valor < 0;
+      }).slice().sort(function (a, c) {
+        return (analisarData(a.data) || 0) - (analisarData(c.data) || 0);
+      });
+      return '<h3 id="fin-extrato-' + b + '" style="background:#b45309;color:#fff;padding:10px;border-radius:10px">🏦 Extrato ' + b + " — não pagas</h3>" +
+        '<ul class="lista">' + (naoPagas.length
+          ? naoPagas.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
+          : '<li class="vazio">Nenhuma conta não paga neste banco.</li>') + "</ul>";
+    }
     const lista = ((estado.extratoBancos || {})[b] || []).filter(function (l) { return mostra(l, b); });
     if (f !== "tudo" && f !== "entrada" && f !== "saida" && f !== b) return "";
     return '<h3 id="fin-extrato-' + b + '" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🏦 Extrato ' + b + "</h3>" +
@@ -2109,7 +2091,7 @@ function desenharFinancas() {
       ? lista.map(function (l) { return linhaExtratoHtml(l, "CARTÃO"); }).join("")
       : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
     const titulo = document.getElementById("fin-titulo-cartao");
-    if (titulo) titulo.style.display = (f === "tudo" || f === "entrada" || f === "saida" || f === "cartao") ? "" : "none";
+    if (titulo) titulo.style.display = (f === "tudo" || f === "entrada" || f === "saida" || f === "cartao") ? "" : "none"; // nao-pagas: cartão fora
     ek.style.display = titulo && titulo.style.display === "none" ? "none" : "";
   }
   desenharPlanejamento();
@@ -2118,44 +2100,6 @@ function jaNaFila(tipo, chave) {
   return (estado.fila || []).some(function (i) { return i.tipo === tipo && chave(i); });
 }
 document.addEventListener("change", function (ev) {
-  const sc = ev.target.closest("[data-acao-conta]");
-  if (sc && sc.value) {
-    const descricao = decodeURIComponent(sc.dataset.acaoConta);
-    const baseConta = { descricao: descricao, historico: descricao,
-      banco: sc.dataset.banco || "", valor: parseFloat(sc.dataset.valor),
-      vencimento: sc.dataset.vencimento || "",
-      obsOriginal: decodeURIComponent(sc.dataset.obs || "") };
-    const acaoConta = sc.value; sc.value = "";
-    if (acaoConta === "excluir") {
-      if (jaNaFila("conta-pagar-excluir", function (i) { return i.descricao === descricao && centavos(i.valor) === centavos(baseConta.valor); })) {
-        alert("A exclusão dessa conta já está aguardando envio."); return;
-      }
-      if (!confirm("Excluir a conta " + descricao + " (" + reais(baseConta.valor) +
-          ", vencimento " + (baseConta.vencimento || "sem data") + ")?\n\n" +
-          "A linha sai da planilha de verdade. O débito, se já tiver sido lançado no extrato, não é apagado junto.")) return;
-      guardarComFeedback(sc, { executar: function () {
-        enfileirar(Object.assign({ tipo: "conta-pagar-excluir" }, baseConta));
-        desenharFinancas();
-      } });
-    } else if (acaoConta === "editar") {
-      const novaDesc = prompt("Descrição da conta:", descricao); if (novaDesc === null || !novaDesc.trim()) return;
-      const novoValor = parseFloat((prompt("Valor (R$):", Math.abs(baseConta.valor).toFixed(2).replace(".", ",")) || "").replace(",", "."));
-      if (!novoValor || novoValor <= 0) return;
-      const novoVenc = prompt("Vencimento (DD/MM/AAAA):", baseConta.vencimento);
-      if (novoVenc === null) return;
-      if (dataSuspeita(novoVenc) && !confirm("⚠ Confira a data: " + novoVenc + " (" +
-          dataSuspeita(novoVenc) + "). Guardar assim mesmo?")) return;
-      const novoBanco = prompt("Banco de pagamento (" + bancosAtuais().join(", ") + "):", baseConta.banco);
-      if (novoBanco === null || bancosAtuais().indexOf(normalizarBanco(novoBanco)) < 0) { alert("Banco fora da lista. Use: " + bancosAtuais().join(", ") + "."); return; }
-      guardarComFeedback(sc, { executar: function () {
-        enfileirar(Object.assign({ tipo: "conta-pagar-editar", novaDescricao: novaDesc.trim(),
-          novoValor: novoValor, novoVencimento: novoVenc.trim(),
-          novoBanco: normalizarBanco(novoBanco) }, baseConta));
-        desenharFinancas();
-      } });
-    }
-    return;
-  }
   const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
   const historico = decodeURIComponent(s.dataset.hist), valor = parseFloat(s.dataset.valor);
   const guia = s.dataset.acao, banco = s.dataset.banco || "";
@@ -2346,21 +2290,6 @@ document.addEventListener("click", function (ev) {
       sucesso: "✓ Pendente descartado por você. Nada foi apagado da planilha." });
     return;
   }
-  const bp = ev.target.closest("[data-pagar-conta]");
-  if (bp) {
-    const descricao = decodeURIComponent(bp.dataset.pagarConta);
-    const valor = parseFloat(bp.dataset.valor), banco = bp.dataset.banco;
-    if (!confirm("Pagar " + descricao + " (" + reais(valor) + ") pelo " + banco + "?")) return;
-    const vencimento = bp.dataset.vencimento || "";
-    const obsOriginal = decodeURIComponent(bp.dataset.obs || "");
-    if (jaNaFila("conta-pagar-baixa", function (i) { return i.descricao === descricao && centavos(i.valor) === centavos(valor); })) {
-      alert("O pagamento dessa conta já está aguardando envio. Não lancei outro débito."); return;
-    }
-    guardarComFeedback(bp, { executar: function () {
-      enfileirar({ tipo: "conta-pagar-baixa", descricao: descricao, banco: banco, valor: valor, data: hojeISO(),
-        vencimento: vencimento, obsOriginal: obsOriginal });
-    } });
-  }
 });
 /* v.125 — Novo lançamento com menus suspensos: as listas de banco
    acompanham os bancos que ele adiciona/retira; os campos se ajustam
@@ -2380,7 +2309,6 @@ function preencherSelectBancos(id, incluirCartao, excluir) {
 }
 function desenharBancosOpcoes() {
   preencherSelectBancos("lanc-onde", true);
-  preencherSelectBancos("conta-banco", false);
   const origem = (document.getElementById("lanc-onde") || {}).value;
   preencherSelectBancos("lanc-destino", false, origem === "cartao" ? null : origem);
   const lista = document.getElementById("lista-bancos-opcoes");
@@ -2468,31 +2396,6 @@ function atualizarCampoDestino() {
         aviso.hidden = false; aviso.classList.add("mostrar");
         setTimeout(function () { aviso.hidden = true; aviso.classList.remove("mostrar"); }, 1800);
       }
-    }
-  });
-});
-(document.getElementById("form-conta-pagar") || document.createElement("form")).addEventListener("submit", function (ev) {
-  ev.preventDefault();
-  const vencimento = document.getElementById("conta-vencimento").value;
-  const banco = document.getElementById("conta-banco").value;
-  const descricao = document.getElementById("conta-descricao").value.trim();
-  const valor = parseFloat(document.getElementById("conta-valor").value.replace(",", "."));
-  guardarComFeedback(botaoDoFormulario(ev), {
-    executar: function () {
-      if (!descricao) { alert("Escreva a descrição da conta."); return false; }
-      if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
-      if (vencimento && dataSuspeita(vencimento) && !confirm("⚠ Confira o vencimento: " +
-          dataBR(vencimento) + " (" + dataSuspeita(vencimento) + "). Guardar assim mesmo?")) return false;
-      const parecida = parecidoConta({ banco: banco, valor: valor, descricao: descricao,
-        data: dataBR(vencimento || hojeISO()) });
-      if (!confirmarParecido(parecida, "esta conta")) return false;
-      enfileirar({ tipo: "conta-pagar-nova", data: vencimento || hojeISO(), banco: banco,
-        descricao: descricao, historico: descricao, valor: valor });
-      desenharFinancas();
-    },
-    limpar: function () {
-      document.getElementById("conta-descricao").value = "";
-      document.getElementById("conta-valor").value = "";
     }
   });
 });
@@ -4890,7 +4793,7 @@ function montarPlanilhasHtml(e) {
       }),
       ["Soma do que está aqui", "", "", reais(soma(ultimosCartaoTela,
         function (l) { return Math.abs(l.valor || 0); }))])),
-    aba("CONTAS A PAGAR", tabela(["Vencimento", "Banco", "Descrição", "Valor", "Status"],
+    aba("EXTRATO — não pagas (Previsto)", tabela(["Vencimento", "Banco", "Descrição", "Valor", "Status"],
       contas.map(function (c) {
         return [c.vencimento || "", c.banco || "", c.descricao || "",
           reais(Math.abs(c.valor || 0)), c.status || "Pendente"];

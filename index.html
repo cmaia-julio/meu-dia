@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=129">
+<link rel="stylesheet" href="styles.css?v=130">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.129</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.130</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -286,36 +286,13 @@
       </div>
     </div>
     <div class="cartao">
-      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar</h3>
-      <p class="ajuda">Cada conta num cartão, com descrição, vencimento, banco e valor completos. Pagar lança a saída no banco uma vez só.</p>
-      <ul id="fin-contas-lista" class="lista"></ul>
-      <form id="form-conta-pagar">
-        <label>Descrição da conta
-          <input id="conta-descricao" type="text" placeholder="Ex.: aluguel, internet" autocomplete="off">
-        </label>
-        <label>Valor em reais
-          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 450,00">
-        </label>
-        <label>Vencimento
-          <input id="conta-vencimento" type="date">
-        </label>
-        <label>Banco de pagamento
-          <select id="conta-banco">
-            <option value="Itaú">🏦 Itaú</option>
-            <option value="Inter">🏦 Inter</option>
-            <option value="Jota">🏦 Jota</option>
-          </select>
-        </label>
-        <button type="submit" class="grande">Adicionar conta a pagar</button>
-      </form>
-    </div>
-    <div class="cartao">
       <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
-      <p class="ajuda">Escolha o banco em “Onde lançar” aqui em cima que o extrato dele aparece aqui. Os botões abaixo também filtram.</p>
+      <p class="ajuda">Escolha o banco em “Onde lançar” aqui em cima que o extrato dele aparece aqui. Os botões abaixo também filtram. Conta não paga fica aqui no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
       <div class="grade-filtros">
         <button data-filtro="tudo" class="btn-filtro">Tudo</button>
         <button data-filtro="entrada" class="btn-filtro">🟢 Entradas</button>
         <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
+        <button data-filtro="nao-pagas" class="btn-filtro">📌 Não pagas</button>
         <button data-filtro="Itaú" class="btn-filtro">🏦 Itaú</button>
         <button data-filtro="Inter" class="btn-filtro">🏦 Inter</button>
         <button data-filtro="Jota" class="btn-filtro">🏦 Jota</button>
@@ -486,11 +463,11 @@
 </main>
 
 <footer>
-  <p>v.129. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.130. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=129"></script>
+<script src="app.js?v=130"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
