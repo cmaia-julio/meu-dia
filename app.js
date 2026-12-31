@@ -1609,7 +1609,11 @@ function parecidoLancamento(novo) {
   const candidatos = [];
   const onde = novo.onde;
   if (onde === "cartao") {
-    (estado.ultimosCartao || []).forEach(function (l) {
+    /* v.129: a conferência olha TODOS os movimentos guardados do
+       cartão; o limite de 4 é só de exibição (ultimosCartao). */
+    const movimentos = (estado.cartaoCompleto && estado.cartaoCompleto.length)
+      ? estado.cartaoCompleto : (estado.ultimosCartao || []);
+    movimentos.forEach(function (l) {
       candidatos.push({ data: l.data, descricao: l.historico, valor: l.valor, onde: "cartao" });
     });
   } else {
@@ -2077,7 +2081,7 @@ function desenharFinancas() {
     }).join("")
       : '<li class="vazio">Nenhuma conta pendente. Sincronize para trazer da planilha.</li>';
   }
-  // Quatro mais recentes de cada banco (v.128) + cartão, com filtro.
+  // Quatro mais recentes de cada banco (v.128) e do cartão (v.129), com filtro.
   const f = window.__filtroExtrato || "tudo";
   const mostra = function (l, banco) {
     if (f === "tudo") return true;
@@ -2096,7 +2100,11 @@ function desenharFinancas() {
   }).join("");
   const ek = document.getElementById("fin-extrato-cartao");
   if (ek) {
-    const lista = (estado.ultimosCartao || []).filter(function (l) { return mostra(l, "cartao"); });
+    /* v.129: no máximo 4 na tela, mesmo se o aparelho ainda tiver
+       guardada a lista antiga de 10 (antes da próxima sincronização).
+       ultimosCartao já vem do mais recente para o mais antigo. */
+    const lista = (estado.ultimosCartao || []).slice(0, 4)
+      .filter(function (l) { return mostra(l, "cartao"); });
     ek.innerHTML = lista.length
       ? lista.map(function (l) { return linhaExtratoHtml(l, "CARTÃO"); }).join("")
       : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
@@ -4391,7 +4399,10 @@ async function sincronizarDeVerdade() {
             tipo: pagamento ? "entrada" : "saida", obs: l[2] || "",
             rotulo: pagamento ? "pagamento" : "compra" };
         });
-      estado.ultimosCartao = estado.cartaoCompleto.slice(-10).reverse();
+      /* v.129: exibição do cartão em 4 mais recentes, igual aos
+         bancos. cartaoCompleto continua com TODOS os movimentos,
+         para a conferência de possível duplicação. */
+      estado.ultimosCartao = estado.cartaoCompleto.slice(-4).reverse();
       let rContas = { values: [] };
       try { rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F"); } catch (e) { /* aba migrada/excluída */ }
       // Linhas antigas marcadas Excluído/Substituído: mostradas para o
@@ -4853,6 +4864,9 @@ function montarPlanilhasHtml(e) {
     });
   });
   const cartao = e.cartaoNovo || {};
+  /* v.129: aba Planilhas também mostra só os 4 mais recentes do
+     cartão (mesmo se a lista guardada ainda tiver 10). */
+  const ultimosCartaoTela = (e.ultimosCartao || []).slice(0, 4);
   const contas = e.contasPagar || [];
   const pendentes = contas.filter(function (c) {
     return String(c.status || "Pendente").trim() === "Pendente";
@@ -4865,16 +4879,16 @@ function montarPlanilhasHtml(e) {
       ["Data", "Banco", "Descrição", "Tipo", "Valor"], extratoLinhas,
       ["Soma do que está aqui", "", "", "Entradas " + reais(entradasTela),
        "Saídas " + reais(saidasTela)])),
-    aba("CARTÃO", tabela(["", "Valor"], [
+    aba("CARTÃO (4 mais recentes)", tabela(["", "Valor"], [
       ["Limite total", reais(cartao.limiteTotal || 0)],
       ["Limite disponível", reais(cartao.limiteDisponivel || 0)],
       ["Dívida total", reais(cartao.divida || 0)],
       ["Fatura aberta", reais(cartao.fatura || 0)]
     ]) + tabela(["Data", "Descrição", "Tipo", "Valor"],
-      (e.ultimosCartao || []).map(function (l) {
+      ultimosCartaoTela.map(function (l) {
         return [l.data || "", l.historico || "", l.rotulo || "", reais(Math.abs(l.valor || 0))];
       }),
-      ["Soma do que está aqui", "", "", reais(soma(e.ultimosCartao,
+      ["Soma do que está aqui", "", "", reais(soma(ultimosCartaoTela,
         function (l) { return Math.abs(l.valor || 0); }))])),
     aba("CONTAS A PAGAR", tabela(["Vencimento", "Banco", "Descrição", "Valor", "Status"],
       contas.map(function (c) {
