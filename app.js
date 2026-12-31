@@ -123,6 +123,7 @@ function estadoInicial() {
     chequePlanilha: null,  // {limite, usado, sobrou} da guia do mês
     ondeParei: [], pedagogico: null,
     fila: [],              // lançamentos esperando sincronizar
+    remocoesHistoricas: [], // v.121: linhas antigas cuja remoção ele confirmou (não voltam na tela)
     config: { clientId: "" }
   };
 }
@@ -154,6 +155,7 @@ function migrarEstado() {
   // Identificador único por operação (30/12): itens antigos ganham um e
   // ele fica gravado na fila, para a nova tentativa nunca duplicar.
   estado.fila.forEach(function (i) { if (!i.opId) i.opId = i.id || novoId(); if (!i.id) i.id = i.opId; });
+  if (!Array.isArray(estado.remocoesHistoricas)) estado.remocoesHistoricas = [];
 }
 migrarEstado();
 /* Salvar CONFIRMADO (v.117): grava e relê; só devolve true se o que ficou
@@ -167,6 +169,19 @@ function salvarConfirmado() {
   } catch (e) { return false; }
 }
 function salvar() { return salvarConfirmado(); }
+/* v.121: identidade estável de uma linha antiga, para a remoção
+   confirmada não ressuscitar na tela após atualizar/sincronizar. */
+function chaveHistorica(l) {
+  return [l.guia || "", String(l.descricao || l.historico || "").trim().toLowerCase(),
+    Math.round(Math.abs(l.valor || 0) * 100), l.data || l.dataOriginal || "",
+    l.banco || "", l.situacao || ""].join("|");
+}
+function nomeBackupUnico() {
+  const d = new Date(), p2 = function (n) { return String(n).padStart(2, "0"); };
+  return "backup-antes-remover-linha-" + d.getFullYear() + "-" + p2(d.getMonth() + 1) +
+    "-" + p2(d.getDate()) + "-" + p2(d.getHours()) + p2(d.getMinutes()) +
+    p2(d.getSeconds()) + "-" + Math.random().toString(36).slice(2, 6) + ".json";
+}
 
 /* ---------- feedback de ação (v.117) ----------
    Todo botão de ação mostra: em andamento (desabilitado, "Guardando…"),
@@ -1342,11 +1357,15 @@ function desenharFinancas() {
     ? "⚠ Último erro de sincronização: " + estado.ultimoErroSync +
       " O que não foi continua guardado neste aparelho."
     : "";
+  // v.121: remoção confirmada por ele não volta na tela, mesmo que uma
+  // sincronização releia a planilha antes da remoção chegar lá.
+  const removidasConfirmadas = estado.remocoesHistoricas || [];
   // Linhas antigas marcadas Excluído/Substituído na planilha: só saem de
   // verdade com backup + confirmação do Júlio, aqui no app.
   const hist = document.getElementById("fin-historicas");
   if (hist) {
     const antigas = (estado.linhasHistoricasFinancas || []).filter(function (l) {
+      if (removidasConfirmadas.indexOf(chaveHistorica(l)) >= 0) return false;
       // Remoção já pedida e aguardando envio: sai da lista na hora e
       // aparece em "Esperando internet"; se der conflito/falha, volta
       // na próxima sincronização com o aviso.
@@ -1581,6 +1600,10 @@ document.addEventListener("click", function (ev) {
       : "Manter o que está na planilha e descartar este pedido pendente?")) return;
     guardarComFeedback(bManter, { executar: function () {
       estado.fila = estado.fila.filter(function (i) { return i.id !== item.id; });
+      if (item.tipo === "remover-linha-historica" && Array.isArray(estado.remocoesHistoricas)) {
+        const chaveM = chaveHistorica(item);
+        estado.remocoesHistoricas = estado.remocoesHistoricas.filter(function (c) { return c !== chaveM; });
+      }
       if (recuperacao) {
         enfileirar(Object.assign({ tipo: "restaurar-transacao" }, recuperacao));
       }
@@ -1608,6 +1631,8 @@ document.addEventListener("click", function (ev) {
       return i.guia === linhaAntiga.guia && i.descricao === linhaAntiga.descricao &&
         centavos(i.valor) === centavos(linhaAntiga.valor);
     })) { alert("A remoção dessa linha já está aguardando envio."); return; }
+    if (brh.disabled) return;
+    brh.disabled = true;
     // Backup primeiro, confirmação depois: só então o pedido entra na fila.
     try {
       const conteudo = JSON.stringify({ app: "meu-dia-julio",
@@ -1617,17 +1642,23 @@ document.addEventListener("click", function (ev) {
       const blob = new Blob([conteudo], { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "backup-antes-remover-linha-" + hojeISO() + ".json";
+      a.download = nomeBackupUnico(); // nome único: nunca pede para sobrescrever
       a.click();
       setTimeout(function () { URL.revokeObjectURL(a.href); }, 4000);
     } catch (e) {
+      brh.disabled = false;
       alert("Não consegui baixar o backup, então não removi nada."); return;
     }
     if (!confirm("Backup baixado.\n\nRemover de verdade esta linha antiga da planilha?\n\n" +
         (linhaAntiga.data || "") + " · " + (linhaAntiga.descricao || "") + " · " +
         reais(Math.abs(linhaAntiga.valor || 0)) + " · " + (linhaAntiga.guia || "") +
-        " · " + (linhaAntiga.situacao || ""))) return;
+        " · " + (linhaAntiga.situacao || ""))) { brh.disabled = false; return; }
     guardarComFeedback(brh, { executar: function () {
+      if (!Array.isArray(estado.remocoesHistoricas)) estado.remocoesHistoricas = [];
+      const chave = chaveHistorica(linhaAntiga);
+      if (estado.remocoesHistoricas.indexOf(chave) < 0) estado.remocoesHistoricas.push(chave);
+      estado.linhasHistoricasFinancas = (estado.linhasHistoricasFinancas || [])
+        .filter(function (l) { return chaveHistorica(l) !== chave; });
       enfileirar({ tipo: "remover-linha-historica", guia: linhaAntiga.guia,
         descricao: linhaAntiga.descricao, historico: linhaAntiga.descricao,
         valor: linhaAntiga.valor, dataOriginal: linhaAntiga.data,
