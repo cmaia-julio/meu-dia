@@ -566,6 +566,9 @@ select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58
   font-size: 22px; margin: 22px 0 8px; overflow-wrap: anywhere; }
 .secao-programados { background: #0c756c; }
 .secao-construcao { background: #b45309; }
+/* v.128: EM CONSTRUÇÃO e EM PLANEJAMENTO no topo das postagens,
+   título grande e legível no celular. */
+.secao-postagens { letter-spacing: .02em; line-height: 1.25; }
 .selo-contagem { font-size: 18px; opacity: .9; }
 .item-programado { border-left: 8px solid #0c756c; }
 .item-construcao { border-left: 8px solid #b45309; background: #fffbeb; }

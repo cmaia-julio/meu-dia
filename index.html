@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=127">
+<link rel="stylesheet" href="styles.css?v=128">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.127</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.128</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -158,12 +158,12 @@
   <section id="tela-postagens" class="tela">
     <h2>Postagens</h2>
     <p class="ajuda">A planilha POSTAGENS é a principal. Aqui você só acompanha: o que falta postar e o que já foi postado.</p>
-    <h3 class="secao-postagens secao-programados">📌 Programados <span id="qtd-programados" class="selo-contagem"></span></h3>
-    <p class="ajuda">Temas com data e hora marcados, esperando o dia de postar.</p>
-    <ul id="lista-programados" class="lista"></ul>
-    <h3 class="secao-postagens secao-construcao">🛠️ Em construção <span id="qtd-construcao" class="selo-contagem"></span></h3>
-    <p class="ajuda">Temas sendo montados. Só vão para Programados quando você decidir a data.</p>
+    <h3 class="secao-postagens secao-construcao">🛠️ EM CONSTRUÇÃO <span id="qtd-construcao" class="selo-contagem"></span></h3>
+    <p class="ajuda">Temas sendo montados (status CONSTRUÇÃO na planilha). Só saem daqui quando você decidir.</p>
     <ul id="lista-construcao" class="lista"></ul>
+    <h3 class="secao-postagens secao-programados">📌 EM PLANEJAMENTO <span id="qtd-programados" class="selo-contagem"></span></h3>
+    <p class="ajuda">Temas em planejamento (status PROGRAMADO na planilha), com data e hora quando marcados, esperando o dia de postar.</p>
+    <ul id="lista-programados" class="lista"></ul>
     <h3>Postados</h3>
     <ul id="lista-postados" class="lista"></ul>
     <h3>Caixa de entrada</h3>
@@ -486,11 +486,11 @@
 </main>
 
 <footer>
-  <p>v.127. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.128. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=127"></script>
+<script src="app.js?v=128"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

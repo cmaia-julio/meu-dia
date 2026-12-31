@@ -151,7 +151,7 @@ function estadoInicial() {
     bancos: ["Itaú", "Inter", "Santander", "Jota"], // bancos da planilha (histórico/saldo)
     bancosOpcoes: ["Itaú", "Inter", "Jota"], // v.125: bancos das listas de escolha (Santander fora, histórico preservado)
     saldosBancos: {},      // {Itaú: -60.52, ...} lidos do RESUMO
-    extratoBancos: {},     // {Itaú: [10 mais recentes], ...} lidos do EXTRATO
+    extratoBancos: {},     // {Itaú: [4 mais recentes], ...} lidos do EXTRATO (v.128)
     extratoCompleto: [],   // todos os lançamentos ativos (planejamento/contas)
     cartaoNovo: null,      // {limiteTotal, limiteDisponivel, divida, fatura}
     contasPagar: [],       // contas pendentes da guia CONTAS A PAGAR
@@ -553,6 +553,7 @@ function enfileirar(item) {
   // Última alteração manda: se já há um item pendente igual, ele sai e fica só o novo.
   const chave = function (i) {
     if (i.tipo === "dose") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
+    if (i.tipo === "registro-escrito") return "registro-escrito|" + i.data;
     if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
     if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
     if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque" || i.tipo === "alerta-config") return i.tipo;
@@ -1098,6 +1099,62 @@ function editorCaixa(tema) {
   return det;
 }
 
+
+/* ---------- v.128: postagens não somem sem ação do Júlio ----------
+   Causas encontradas: (1) a sincronização substituía a lista inteira
+   pelo que a leitura trouxesse — leitura vazia/parcial ou item ainda
+   pendente na fila (mover/status aguardando envio) fazia tema sumir
+   da tela; (2) a caixa de entrada era substituída mesmo vazia;
+   (3) o redesenho fechava os <details> abertos (Planilhas/Postagens).
+   Regra: leitura vazia preserva a tela; leitura que traz menos da
+   metade dos temas reais é tratada como parcial e os que faltam são
+   mantidos (com aviso); tema com alteração pendente na fila nunca
+   some. Exclusão pequena feita na planilha (1–2 temas) continua
+   valendo — a última anotação manda. */
+function mesclarPostagensLidas(novas, atuais, fila) {
+  const reais = (atuais || []).filter(function (x) { return x && !x.exemplo; });
+  if (!novas || novas.length === 0) {
+    return { lista: reais.length ? atuais : (novas || []), parcial: false };
+  }
+  const titulosNovos = {};
+  novas.forEach(function (x) { titulosNovos[String(x.titulo || "").trim()] = true; });
+  const pendentes = {};
+  (fila || []).forEach(function (i) {
+    if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") {
+      pendentes[String(i.titulo || "").trim()] = true;
+    }
+  });
+  const faltando = reais.filter(function (x) {
+    return !titulosNovos[String(x.titulo || "").trim()];
+  });
+  const parcial = reais.length >= 4 && novas.length * 2 < reais.length;
+  const manter = faltando.filter(function (x) {
+    return parcial || pendentes[String(x.titulo || "").trim()];
+  });
+  return { lista: novas.concat(manter), parcial: parcial && manter.length > 0 };
+}
+function mesclarCaixaLida(temas, atuais, postagens, fila) {
+  const naPostagem = {};
+  (postagens || []).forEach(function (x) {
+    if (x && !x.exemplo) naPostagem[String(x.titulo || "").trim()] = true;
+  });
+  const pendentes = {};
+  (fila || []).forEach(function (i) {
+    if (i.tipo === "tema-caixa") pendentes[String(i.tema || "").trim()] = true;
+  });
+  if (!temas || temas.length === 0) {
+    // Leitura vazia: preserva a caixa da tela, menos o que já virou postagem.
+    return (atuais || []).filter(function (t) { return !naPostagem[String(t).trim()]; });
+  }
+  const lidos = {};
+  temas.forEach(function (t) { lidos[String(t).trim()] = true; });
+  const extras = (atuais || []).filter(function (t) {
+    const k = String(t).trim();
+    return !lidos[k] && !naPostagem[k] && pendentes[k];
+  });
+  return temas.concat(extras);
+}
+
 /* ---------- Postagens ---------- */
 function desenharPostagens() {
   const programados = document.getElementById("lista-programados");
@@ -1257,6 +1314,81 @@ function cicloDosesHoje() {
   });
   return { total: total, tomadas: tomadas, completo: total > 0 && tomadas === total };
 }
+
+/* ---------- v.128: registro escrito do ciclo da medicação ----------
+   Ao registrar a última dose programada do dia (ou ao fechar o ciclo
+   com todas as doses, se a última já tinha sido registrada antes),
+   entra na fila um resumo textual do dia para a aba "Registro
+   Escrito" da planilha do Diário (B=Data, C=Registro). O texto nasce
+   só dos registros reais conhecidos (aparelho + planilha na hora do
+   envio): dose que falta é "não tomou", atraso é registrado mais de
+   30 minutos depois do horário previsto. Nada é inventado e, se já
+   houver resumo daquele dia na planilha, não duplica. */
+function horaCurta(h) {
+  const m = String(h || "").match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return String(h || "");
+  return m[2] === "00" ? m[1].padStart(2, "0") + "h" : m[1].padStart(2, "0") + ":" + m[2];
+}
+function minutosDe(h) {
+  const m = String(h || "").match(/^(\d{1,2}):(\d{2})$/);
+  return m ? parseInt(m[1], 10) * 60 + parseInt(m[2], 10) : null;
+}
+function dosesProgramadasDoDia(data) {
+  const doDia = (estado.doses && estado.doses[data]) || {};
+  const lista = [];
+  (estado.medicacoes || []).forEach(function (med) {
+    (med.horarios || []).forEach(function (hora) {
+      lista.push({ medicacao: med.nome, previsto: hora,
+        registrado: doDia[med.id + "|" + hora] || null });
+    });
+  });
+  return lista.sort(function (a, b) {
+    return String(a.previsto).localeCompare(String(b.previsto));
+  });
+}
+function gerarTextoRegistroEscrito(doses) {
+  if (!doses || doses.length === 0) return "";
+  const ultima = doses[doses.length - 1].previsto;
+  const variasMeds = doses.some(function (d) {
+    return d.medicacao !== doses[0].medicacao;
+  });
+  const nome = function (d) { return variasMeds ? d.medicacao + " das " : ""; };
+  const problemas = [];
+  doses.forEach(function (d) {
+    if (!d.registrado) {
+      problemas.push("não tomou " + (variasMeds ? nome(d) : "") + horaCurta(d.previsto));
+    } else if (minutosDe(d.registrado) !== null && minutosDe(d.previsto) !== null &&
+               minutosDe(d.registrado) - minutosDe(d.previsto) > 30) {
+      problemas.push("atrasou a " + (variasMeds ? "da " + d.medicacao + " " : "") +
+        "das " + horaCurta(d.previsto) + " (tomou " + d.registrado + ")");
+    }
+  });
+  if (problemas.length === 0) {
+    const horarios = doses.map(function (d) { return horaCurta(d.previsto); });
+    const lista = horarios.length === 1 ? horarios[0]
+      : horarios.slice(0, -1).join(", ") + " e " + horarios[horarios.length - 1];
+    return horaCurta(ultima) + " - Ciclo completado (" + lista + " tomados)";
+  }
+  return horaCurta(ultima) + " - " + problemas.join("; ");
+}
+function talvezEnfileirarRegistroEscrito(data, horaQueAcabouDeRegistrar) {
+  const doses = dosesProgramadasDoDia(data);
+  if (doses.length === 0) return false;
+  const ultima = doses[doses.length - 1].previsto;
+  const cicloCompleto = doses.every(function (d) { return !!d.registrado; });
+  const ultimaRegistrada = doses.some(function (d) {
+    return d.previsto === ultima && !!d.registrado;
+  });
+  if (!(horaQueAcabouDeRegistrar === ultima || (cicloCompleto && ultimaRegistrada))) {
+    return false;
+  }
+  if ((estado.fila || []).some(function (i) {
+    return i.tipo === "registro-escrito" && i.data === data;
+  })) return false;
+  enfileirar({ tipo: "registro-escrito", data: data,
+    texto: gerarTextoRegistroEscrito(doses), doses: doses });
+  return true;
+}
 function desenharDiario() {
   const hoje = hojeISO();
   if (!estado.doses[hoje]) estado.doses[hoje] = {};
@@ -1290,6 +1422,7 @@ function desenharDiario() {
             estado.doses[hoje][chave] = horaRegistro;
             desenharDiario();
             enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome, dose: med.dose || "", horarioPrevisto: hora, horarioRegistrado: horaRegistro });
+            talvezEnfileirarRegistroEscrito(hoje, hora);
           } });
         }
       });
@@ -1302,11 +1435,19 @@ function desenharDiario() {
   const ciclo = cicloDosesHoje();
   const elCiclo = document.getElementById("ciclo-doses");
   if (elCiclo) {
-    elCiclo.textContent = ciclo.total === 0 ? ""
+    /* v.128: pendente do Diário visível na própria tela (app na rua,
+       sem internet): dose/resumo guardados aqui esperando sincronizar. */
+    const pendDiario = (estado.fila || []).filter(function (i) {
+      return i.tipo === "dose" || i.tipo === "registro-escrito" || i.tipo === "sintoma";
+    }).length;
+    elCiclo.textContent = (ciclo.total === 0 ? ""
       : ciclo.completo
         ? "✓ Ciclo de hoje completo: " + ciclo.tomadas + " de " + ciclo.total + " doses registradas."
         : "Ciclo de hoje: " + ciclo.tomadas + " de " + ciclo.total +
-          " doses registradas. O ciclo só fecha quando todas estiverem registradas.";
+          " doses registradas. O ciclo só fecha quando todas estiverem registradas.") +
+      (pendDiario ? " ⏳ " + pendDiario + (pendDiario === 1
+        ? " registro guardado neste aparelho, esperando sincronizar."
+        : " registros guardados neste aparelho, esperando sincronizar.") : "");
   }
   desenharMedicacoes();
   // v.125 — leitura do Diário em cartões: cada registro um cartão
@@ -1936,7 +2077,7 @@ function desenharFinancas() {
     }).join("")
       : '<li class="vazio">Nenhuma conta pendente. Sincronize para trazer da planilha.</li>';
   }
-  // Dez mais recentes de cada banco + cartão, com filtro.
+  // Quatro mais recentes de cada banco (v.128) + cartão, com filtro.
   const f = window.__filtroExtrato || "tudo";
   const mostra = function (l, banco) {
     if (f === "tudo") return true;
@@ -3792,10 +3933,51 @@ async function sincronizarDeVerdade() {
               celulaTexto((l || [])[2]) === celulaTexto(doseValores[2]);
           });
           if (!doseJa) await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
+        } else if (item.tipo === "registro-escrito") {
+          /* v.128: resumo do ciclo na aba Registro Escrito (B=Data,
+             C=Registro). Anti-duplicação: se já há resumo daquele
+             dia, não grava outro. O texto final junta o que o
+             aparelho conhecia com o que a planilha já tem do dia
+             (ex.: dose registrada pelo chat), sem inventar nada. */
+          const dataResumo = dataBR(item.data);
+          const rEscrito = await lerPlanilha(FONTES.diario, "Registro Escrito!B:C");
+          const jaTemResumo = (rEscrito.values || []).some(function (l) {
+            return celulaTexto((l || [])[0]) === dataResumo &&
+              celulaTexto((l || [])[1]) !== "";
+          });
+          if (!jaTemResumo) {
+            const doses = (item.doses || []).map(function (d) {
+              return { medicacao: d.medicacao, previsto: d.previsto,
+                registrado: d.registrado || null };
+            });
+            try {
+              const rMed = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
+              (rMed.values || []).forEach(function (l) {
+                if (celulaTexto((l || [])[0]) !== dataResumo) return;
+                const nomePlanilha = celulaTexto((l || [])[1]).toLowerCase();
+                const previsto = celulaTexto((l || [])[2]);
+                const registrado = celulaTexto((l || [])[3]);
+                if (!previsto || !registrado) return;
+                doses.forEach(function (d) {
+                  if (d.previsto === previsto && !d.registrado &&
+                      nomePlanilha.indexOf(String(d.medicacao || "").toLowerCase()) === 0) {
+                    d.registrado = registrado;
+                  }
+                });
+              });
+            } catch (e) { /* sem a leitura, vale o que o aparelho conhecia */ }
+            const textoResumo = gerarTextoRegistroEscrito(doses) || item.texto || "";
+            if (textoResumo) {
+              await acrescentarLinha(FONTES.diario, "Registro Escrito!B:C",
+                [dataResumo, textoResumo]);
+            }
+          }
         } else if (item.tipo === "sintoma") {
-          const sintomaValores = [dataBR(item.data), item.hora, item.texto, "", "", "Registrado no app offline"];
-          await acrescentarSemDuplicar(item, FONTES.diario, "Diário de Sintomas!B:G",
-            sintomaValores, "Diário de Sintomas!B:G",
+          /* v.128: novo layout do Diário — B=Data, C=Hora, D=Sintoma,
+             E=Observações (Intensidade e Duração removidas). */
+          const sintomaValores = [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"];
+          await acrescentarSemDuplicar(item, FONTES.diario, "Diário de Sintomas!B:E",
+            sintomaValores, "Diário de Sintomas!B:E",
             function (l) { return celulasIguais(l, sintomaValores, 0); });
         } else if (item.tipo === "financa" || item.tipo === "transferencia") {
           await enviarLancamentoFinanceiro(item);
@@ -4190,7 +4372,7 @@ async function sincronizarDeVerdade() {
             .reduce(function (a, l) { return a + l.valor; }, 0);
         }
       });
-      Object.keys(porBanco).forEach(function (b) { porBanco[b] = porBanco[b].slice(-10).reverse(); });
+      Object.keys(porBanco).forEach(function (b) { porBanco[b] = porBanco[b].slice(-4).reverse(); }); // v.128: 4 por banco, mais recentes primeiro
       estado.extratoBancos = porBanco;
       const rCartao = await lerPlanilha(FONTES.financas, "CARTÃO!A:F");
       const cartao = rCartao.values || [];
@@ -4230,15 +4412,18 @@ async function sincronizarDeVerdade() {
           valor: Math.abs(l.valor), obs: l.obs, status: "Pendente" }; });
     } catch (e) { falhas.push("Finanças: " + e.message); } })(),
     // Postagens: planilha manda, app só lê (colunas C=disciplina D=tema E=data F=status G=hora)
+    // v.128: nada some sem ação do Júlio — leitura vazia ou parcial por
+    // falha preserva o que já estava na tela (ver mesclarPostagensLidas).
     (async function () { try {
       const r = await lerPlanilha(FONTES.postagens, "PROG. POST.!C:G");
       const linhas = (r.values || []).filter(l => l[1]);
-      if (linhas.length) {
-        estado.postagens = linhas.map(l => ({
-          id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
-          status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
-        }));
-      }
+      const novas = linhas.map(l => ({
+        id: novoId(), disciplina: (l[0] || "").trim(), titulo: l[1], data: "",
+        status: (l[3] || "").trim().toUpperCase(), dataTexto: (l[2] || "").trim(), hora: (l[4] || "").trim()
+      }));
+      const mescla = mesclarPostagensLidas(novas, estado.postagens, estado.fila);
+      estado.postagens = mescla.lista;
+      if (mescla.parcial) falhas.push("Postagens: a leitura veio parcial; mantive na tela os temas que já estavam aqui.");
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Caixa de entrada: ideias sem data, só leitura (coluna C = tema)
@@ -4247,7 +4432,10 @@ async function sincronizarDeVerdade() {
       const temas = (r.values || [])
         .map(function (l) { return (l[0] || "").trim(); })
         .filter(function (t) { return t && t.toUpperCase().indexOf("TEMA") !== 0; });
-      estado.caixaEntrada = temas; // última versão manda, mesmo vazia
+      /* v.128: leitura vazia/parcial não apaga a caixa da tela; tema
+         que já entrou em postagens não fica duplicado na caixa. */
+      estado.caixaEntrada = mesclarCaixaLida(temas, estado.caixaEntrada,
+        estado.postagens, estado.fila);
     } catch (e) { falhas.push(e.message); } })()
 ,
     ]) { await passo; salvar(); } // v.124: desenha uma vez só, no fim — sem piscar
@@ -4278,7 +4466,7 @@ async function sincronizarDeVerdade() {
     // Diário: sintomas da planilha aparecem no app (dois sentidos).
     // Junta sem duplicar (data+hora+texto) e nunca apaga anotação local.
     (async function () { try {
-      const r = await lerPlanilha(FONTES.diario, "Diário de Sintomas!B:G");
+      const r = await lerPlanilha(FONTES.diario, "Diário de Sintomas!B:E");
       const vistos = {};
       (estado.sintomas || []).forEach(function (s) {
         vistos[dataBR(s.data) + "|" + s.hora + "|" + s.texto] = true;
@@ -4287,7 +4475,11 @@ async function sincronizarDeVerdade() {
         const data = String(linha[0] || "").trim();
         const hora = String(linha[1] || "").trim();
         const texto = String(linha[2] || "").trim();
-        const obs = String(linha[5] || "").trim();
+        /* v.128: Observações é a coluna E (índice 3). Registro antigo
+           pode trazer a Intensidade (número de 1 a 10) nessa posição:
+           não quebra nem vira texto — é ignorada na leitura. */
+        let obs = String(linha[3] || "").trim();
+        if (/^(10|[1-9])$/.test(obs)) obs = "";
         if (!/^\d{2}\/\d{2}\/\d{4}$/.test(data) || !texto) return;
         const completo = obs && obs !== "Registrado no app offline"
           ? texto + " — " + obs : texto;
@@ -4366,11 +4558,25 @@ async function sincronizarDeVerdade() {
 (document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", function () {
   sincronizar("manual");
 });
+/* v.128: atualização NUNCA recarrega a página no meio do uso (era a
+   causa de sair da tela e piscar: skipWaiting + controllerchange +
+   location.reload). Só aviso discreto; a versão nova entra na próxima
+   abertura do app. */
 if ("serviceWorker" in navigator) {
-  let recarregou = false;
   navigator.serviceWorker.addEventListener("controllerchange", function () {
-    if (recarregou) return; recarregou = true; location.reload();
+    avisoDiscreto("Nova versão pronta — ela entra quando você fechar e abrir o app. Nada foi interrompido.");
   });
+}
+function avisoDiscreto(texto) {
+  const el = document.getElementById("sync-discreto");
+  if (!el) return;
+  el.textContent = texto;
+  el.hidden = false;
+  clearTimeout(window.__avisoDiscretoTimer);
+  window.__avisoDiscretoTimer = setTimeout(function () {
+    el.hidden = true;
+    el.textContent = "Sincronizando…";
+  }, 8000);
 }
 function sincronizarSePuder(origem) { if (navigator.onLine && estado.config.clientId) sincronizar(origem); }
 window.addEventListener("online", sincronizarSePuder);
@@ -4655,7 +4861,7 @@ function montarPlanilhasHtml(e) {
     aba("RESUMO", tabela(["Banco", "Saldo confirmado"],
       BANCOS.map(function (b) { return [b, reais(saldos[b] || 0)]; }),
       ["Total nos bancos", reais(totalBancos)])),
-    aba("EXTRATO (10 mais recentes de cada banco)", tabela(
+    aba("EXTRATO (4 mais recentes de cada banco)", tabela(
       ["Data", "Banco", "Descrição", "Tipo", "Valor"], extratoLinhas,
       ["Soma do que está aqui", "", "", "Entradas " + reais(entradasTela),
        "Saídas " + reais(saidasTela)])),
@@ -4688,15 +4894,32 @@ function montarPlanilhasHtml(e) {
     const st = String(p.status || "(sem status)").trim().toUpperCase();
     porStatus[st] = (porStatus[st] || 0) + 1;
   });
+  /* v.128: EM CONSTRUÇÃO e EM PLANEJAMENTO no topo, com todas as
+     informações de cada tema (disciplina, data, status da planilha e
+     hora) — nenhum tema fica fora de alguma seção. */
+  const linhaPost = function (p) {
+    return [p.disciplina || "", p.titulo || "", p.dataTexto || "",
+      p.status || "", p.hora || ""];
+  };
+  const emConstrucao = postagens.filter(function (p) {
+    return String(p.status || "").toUpperCase().indexOf("CONSTRU") === 0;
+  });
+  const postadosPlan = postagens.filter(function (p) {
+    return String(p.status || "").toUpperCase().indexOf("POSTADO") === 0;
+  });
+  const emPlanejamento = postagens.filter(function (p) {
+    return emConstrucao.indexOf(p) < 0 && postadosPlan.indexOf(p) < 0;
+  });
+  const cabPost = ["Disciplina", "Tema", "Data", "Status", "Hora"];
   const post = planilha("POSTAGENS", [
-    aba("PROG. POST.", tabela(["Disciplina", "Tema", "Data", "Status", "Hora"],
-      postagens.map(function (p) {
-        return [p.disciplina || "", p.titulo || "", p.dataTexto || "",
-          p.status || "", p.hora || ""];
-      }),
-      ["Total", postagens.length + " tema(s)",
+    aba("EM CONSTRUÇÃO", tabela(cabPost, emConstrucao.map(linhaPost),
+      ["Total em construção", emConstrucao.length + " tema(s)", "", "", ""])),
+    aba("EM PLANEJAMENTO", tabela(cabPost, emPlanejamento.map(linhaPost),
+      ["Total em planejamento", emPlanejamento.length + " tema(s)",
        Object.keys(porStatus).map(function (st) {
          return st + ": " + porStatus[st]; }).join(" · "), "", ""])),
+    aba("POSTADOS", tabela(cabPost, postadosPlan.map(linhaPost),
+      ["Total postados", postadosPlan.length + " tema(s)", "", "", ""])),
     aba("CAIXA ENTRADA", tabela(["Tema"],
       (e.caixaEntrada || []).map(function (t) { return [t]; }),
       ["Total", (e.caixaEntrada || []).length + " ideia(s)"]))
@@ -4761,25 +4984,119 @@ function desenharPlanilhas() {
   caixa.innerHTML = montarPlanilhasHtml(estado);
 }
 
-/* v.124: redesenhar sem piscar — guarda a posição da tela, o campo em
-   foco e o texto digitado, e devolve tudo no lugar depois. A tela ativa
-   nunca muda numa sincronização. */
-function desenharTudo() {
+/* v.124/v.128: redesenhar sem piscar e sem tirar ele da página.
+   Causas do defeito na v.127: (1) atualização do service worker
+   recarregava a página (corrigido: sem skipWaiting, sem reload);
+   (2) toda sincronização (a cada minuto) redesenhava TODAS as telas
+   mesmo sem nada ter mudado — os <details> abertos fechavam, o campo
+   sem id perdia o texto e a altura da página mudava, jogando a
+   posição para cima.
+   Agora: se nada mudou desde o último desenho (fora o horário da
+   sincronização), não redesenha; quando redesenha, preserva tela
+   ativa, posição, foco, texto digitado (com ou sem id) e quais
+   <details> estavam abertos. */
+let _assinaturaDesenho = null;
+function _assinaturaEstado() {
+  try {
+    const copia = Object.assign({}, estado);
+    delete copia.ultimaSync;
+    return JSON.stringify(copia);
+  } catch (e) { return null; }
+}
+function _chaveCampo(el, lista) {
+  if (el && el.id) return "id:" + el.id;
+  const idx = lista.indexOf(el);
+  return idx >= 0 ? "pos:" + idx + ":" + (el.tagName || "") : "";
+}
+function desenharTudo(opcoes) {
+  const assinatura = _assinaturaEstado();
+  if (!(opcoes && opcoes.forcar) && assinatura !== null &&
+      assinatura === _assinaturaDesenho) {
+    try { desenharCabecalho(); } catch (e) {}
+    try { desenharFila(); } catch (e) {}
+    return;
+  }
   const posY = (typeof window !== "undefined" && window.scrollY) || 0;
+  let telaAtivaId = "";
+  let camposAntes = [], valoresEditados = {}, abertosAntes = {};
+  try {
+    const ativa = document.querySelector(".tela.ativa");
+    telaAtivaId = ativa && ativa.id ? ativa.id : "";
+  } catch (e) {}
+  try {
+    camposAntes = Array.prototype.slice.call(
+      document.querySelectorAll("input, textarea, select") || []);
+  } catch (e) { camposAntes = []; }
+  camposAntes.forEach(function (el) {
+    if (el && el.__editado && "value" in el) {
+      valoresEditados[_chaveCampo(el, camposAntes)] = el.value;
+    }
+  });
+  try {
+    Array.prototype.slice.call(document.querySelectorAll("details") || [])
+      .forEach(function (det, i) {
+        if (det.open) {
+          const sum = det.querySelector ? det.querySelector("summary") : null;
+          abertosAntes[i + ":" + (sum ? sum.textContent : "")] = true;
+        }
+      });
+  } catch (e) {}
   const ativo = document.activeElement;
-  const focoId = ativo && ativo.id ? ativo.id : "";
-  const focoValor = focoId && "value" in ativo ? ativo.value : null;
+  const focoChave = ativo && camposAntes.indexOf(ativo) >= 0
+    ? _chaveCampo(ativo, camposAntes) : (ativo && ativo.id ? "id:" + ativo.id : "");
+  const focoValor = focoChave && ativo && "value" in ativo ? ativo.value : null;
   let selIni = null, selFim = null;
   try { selIni = ativo.selectionStart; selFim = ativo.selectionEnd; } catch (e) {}
   [desenharResumo,desenharCabecalho,desenharCompromissos,desenharTarefas,desenharPrazos,
    desenharTrilha,desenharPostagens,desenharDiario,desenharFinancas,desenharNotas,
    desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharPlanilhas,desenharFila]
    .forEach(function(f){ try { f(); } catch(e) {} });
-  if (focoId) {
-    const campo = document.getElementById(focoId);
+  _assinaturaDesenho = _assinaturaEstado();
+  /* Tela ativa nunca muda num redesenho/sincronização. */
+  try {
+    if (telaAtivaId) {
+      const ativaAgora = document.querySelector(".tela.ativa");
+      if (!ativaAgora || ativaAgora.id !== telaAtivaId) {
+        document.querySelectorAll(".tela").forEach(function (t) {
+          t.classList.toggle("ativa", t.id === telaAtivaId);
+        });
+      }
+    }
+  } catch (e) {}
+  /* <details> que estavam abertos continuam abertos. */
+  try {
+    Array.prototype.slice.call(document.querySelectorAll("details") || [])
+      .forEach(function (det, i) {
+        const sum = det.querySelector ? det.querySelector("summary") : null;
+        if (abertosAntes[i + ":" + (sum ? sum.textContent : "")]) det.open = true;
+      });
+  } catch (e) {}
+  /* Texto digitado e foco voltam para o mesmo campo. */
+  let camposDepois = [];
+  try {
+    camposDepois = Array.prototype.slice.call(
+      document.querySelectorAll("input, textarea, select") || []);
+  } catch (e) { camposDepois = []; }
+  camposDepois.forEach(function (el) {
+    const chave = _chaveCampo(el, camposDepois);
+    if (chave in valoresEditados && el.value !== valoresEditados[chave]) {
+      el.value = valoresEditados[chave];
+      el.__editado = true;
+    }
+  });
+  if (focoChave) {
+    let campo = null;
+    if (focoChave.indexOf("id:") === 0) {
+      campo = document.getElementById(focoChave.slice(3));
+    }
+    if (!campo) {
+      campo = camposDepois.filter(function (el) {
+        return _chaveCampo(el, camposDepois) === focoChave;
+      })[0] || null;
+    }
     if (campo) {
       if (focoValor !== null && campo.value !== focoValor && focoValor !== "") {
-        campo.value = focoValor; // o que ele estava digitando não some
+        campo.value = focoValor;
       }
       if (document.activeElement !== campo && campo.focus) {
         try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
@@ -4791,7 +5108,10 @@ function desenharTudo() {
     window.scrollTo(0, posY);
   }
 }
-
+/* Campo mexido por ele é marcado: o redesenho devolve o texto. */
+document.addEventListener("input", function (ev) {
+  if (ev && ev.target) ev.target.__editado = true;
+});
 
 function desenharOndeParei() {
   const ul = document.getElementById("lista-onde-parei");
@@ -4922,7 +5242,18 @@ desenharTudo();
 /* ---------- funcionar offline (service worker) ---------- */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js").catch(function () { /* segue sem instalar */ });
+    navigator.serviceWorker.register("sw.js").then(function (reg) {
+      if (!reg || !reg.addEventListener) return;
+      reg.addEventListener("updatefound", function () {
+        const novo = reg.installing;
+        if (!novo || !novo.addEventListener) return;
+        novo.addEventListener("statechange", function () {
+          if (novo.state === "installed" && navigator.serviceWorker.controller) {
+            avisoDiscreto("Nova versão pronta — ela entra quando você fechar e abrir o app. Nada foi interrompido.");
+          }
+        });
+      });
+    }).catch(function () { /* segue sem instalar */ });
   });
 }
 

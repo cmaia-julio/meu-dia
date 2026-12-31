@@ -1,7 +1,7 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
    Não guarda dados do Google: sincronização só com internet e com o seu toque. */
-const CACHE = "meu-dia-julio-v127";
+const CACHE = "meu-dia-julio-v128";
 const ARQUIVOS = [
   "./",
   "./index.html",
@@ -15,8 +15,10 @@ const ARQUIVOS = [
 
 self.addEventListener("install", function (ev) {
   ev.waitUntil(
+    /* v.128: SEM skipWaiting. A versão nova espera guardada e só entra
+       quando o app é fechado e aberto de novo — nunca recarrega a página
+       nem tira o Júlio da tela no meio do uso. */
     caches.open(CACHE).then(function (cache) { return cache.addAll(ARQUIVOS); })
-      .then(function () { return self.skipWaiting(); })
   );
 });
 
