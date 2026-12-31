@@ -20,9 +20,11 @@ guardados no seu aparelho. Quando você quiser e tiver internet, o botão
 - **Postagens** — lista “a postar” e “postados” para acompanhar. Quem manda é a planilha
   POSTAGENS; aqui é só leitura.
 - **Diário** — medicações com um toque para registrar a dose (começa com carbamazepina 06h, 14h e 22h), com possibilidade de acrescentar medicação, retirar e mudar horários, e anotação de sintoma.
-- **Finanças** — lançar entrada, saída e transferência entre **Itaú (laranja), Inter (azul) e
-  PicPay (verde)**. O Jota não existe neste app. Número negativo aparece em vermelho.
-  Os saldos começam em zero: nenhum saldo real foi inventado.
+- **Finanças** — sem escolher banco: lançar entrada/saída na conta (EXTRATO),
+  compra/pagamento de fatura/estorno no cartão e usar/pagar o cheque especial.
+  Tela simples: saldo de hoje, vai entrar, vai sair, sobra depois dos
+  compromissos, fatura ainda a pagar, limite livre, cheque usado/disponível e
+  contas não pagas. Número negativo aparece em vermelho.
 - **Fila de espera** — tudo que você lança offline fica numa fila, esperando sincronizar.
 - **Backup** — botão “Exportar backup” guarda um arquivo; “Importar backup” traz de volta.
 
@@ -69,7 +71,7 @@ Pronto. Daí em diante, o botão “Sincronizar com o Google agora” pede o log
 conta, você autoriza, e o app:
 
 - **envia** a fila: doses e sintomas para a planilha **Diário de sintomas** (a principal),
-  lançamentos para a planilha **Finanças — mês a mês**, tarefas novas **com data e
+  lançamentos para a planilha **PLANILHA FINANCEIRA - JULIO CESAR**, tarefas novas **com data e
   subtarefas vinculadas** para a lista **“Minhas tarefas”** do Google Tarefas, marcações
   de tarefa/subtarefa concluída, e compromissos com data e hora para o **Google Agenda**
   (evento de 1 hora no calendário principal) — sempre acrescentando, sem apagar nada.
@@ -88,7 +90,7 @@ Fontes ligadas no app:
 | Trilha de estudos | Planilha bloco_estudos_pnd_docencia_letras |
 | Postagens | Planilha POSTAGENS (principal, só leitura no app) |
 | Diário | Planilha Diário de sintomas (principal) |
-| Finanças | Planilha Finanças — mês a mês |
+| Finanças | PLANILHA FINANCEIRA - JULIO CESAR (EXTRATO, CARTÃO DE CRÉDITO, CHEQUE ESP, PLANEJ., RESUMO) |
 
 ## Backup: e se o notebook e o celular quebrarem ao mesmo tempo?
 
@@ -104,10 +106,11 @@ Fontes ligadas no app:
 
 - É um **protótipo funcional**, não o app final. Ele não tocou em nenhuma planilha real
   para ser construído, e nenhum saldo real foi colocado nele.
-- **Antes do primeiro uso real nas Finanças**, confira com calma as colunas da guia
-  guia do mês da planilha Finanças — mês a mês: o app acrescenta linhas no formato
-  data, banco, histórico, valor. Se a sua guia tiver outra ordem de colunas,
-  ajuste no `app.js` (trecho marcado com “ATENÇÃO”) ou peça ajuda antes de sincronizar.
+- **Finanças (v.136)**: o app lê RESUMO/EXTRATO/CARTÃO DE CRÉDITO/CHEQUE ESP/
+  PLANEJ. da PLANILHA FINANCEIRA - JULIO CESAR e escreve só nas guias de
+  movimento, sem tocar em fórmula. Previsto não mexe no saldo de hoje;
+  pagar conta muda o mesmo lançamento para Realizado; pagar fatura lança
+  pagamento negativo no cartão (libera limite) + saída uma vez no extrato.
 - Marcar tarefa ou subtarefa como feita sincroniza quando ela já existe no Google
   Tarefas. Se ela nunca sincronizou, a marcação fica só no aparelho até a tarefa subir.
 - O Google Tarefas guarda **data, sem hora**, nas tarefas — por isso compromisso com
@@ -118,18 +121,105 @@ Fontes ligadas no app:
 - Apagar tarefa no app apaga só deste aparelho; não apaga no Google Tarefas.
 - A Trilha mostra a regra da semana já combinada; a leitura detalhada da planilha de
   estudos entra numa próxima versão.
-- Se você editar a mesma coisa no app offline e na planilha ao mesmo tempo, vale a
-  planilha, que é a principal. O app acrescenta linhas novas; ele não apaga nem
-  sobrescreve o que está nas planilhas.
+- Se você editar a mesma coisa no app offline e na planilha ao mesmo tempo, o
+  app não sobrescreve em silêncio: vira conflito preservado para você decidir
+  (Manter a planilha / Aplicar o meu). Janela residual honesta: edição manual
+  caindo exatamente durante a gravação final, depois da última conferência,
+  ainda pode perder para a gravação já em trânsito (a API do Sheets não tem
+  escrita condicional completa); nunca duplica nem deixa meia linha.
 - Os dados locais ficam no navegador do aparelho. Limpar os dados do navegador apaga
   o que ainda não foi sincronizado nem exportado. Exporte o backup de vez em quando.
-- O Jota foi retirado **deste app**. Na planilha real, nada foi apagado ainda:
-  isso é uma decisão separada, para fazer com confirmação e com calma.
+- Bancos saíram da tela na v.136. Registros e caches antigos com banco são
+  preservados e aparecem rotulados como histórico da planilha anterior;
+  pendentes antigos sem carimbo são convertidos quando há equivalente seguro
+  ou viram conflito visível — nunca são descartados nem gravados em layout
+  errado. Aparelho ainda na versão antiga continua escrevendo na planilha
+  antiga até atualizar (fechar e reabrir o app); nada é apagado por isso.
 
 ## Próximos passos sugeridos
 
 1. Hospedar os arquivos (GitHub Pages) e instalar no celular e no computador.
 2. Criar o Client ID no Google Cloud e colar no app.
 3. Testar a sincronização primeiro com um lançamento pequeno e conferir na planilha.
-4. Decidir, com calma e confirmação, o que fazer com o Jota na planilha real e nos
-   espaços antigos (deixar parados sem sincronização ou aposentar).
+4. Atualizar o app nos dois aparelhos (fechar e reabrir) para os dois
+   escreverem na planilha nova; conferir um lançamento pequeno nos dois.
+
+## v.118 (local, aguardando autorização para publicar — 30/12/2026)
+
+Finanças reorganizadas para cuidar de tudo pelo app, com a planilha como
+cópia/recuperação: resumo (confirmado x aguardando envio, última
+sincronização e último erro), formulário de lançamento (com data;
+"Banco de destino" só em transferência; aviso de registro parecido
+comparando data/valor/descrição/banco, sem bloquear valor igual),
+contas a pagar (adicionar/editar/excluir/pagar sem débito duplicado) e
+extrato do banco escolhido logo abaixo. Datas suspeitas (ex.:
+10/01/2007) são destacadas, nunca corrigidas sozinhas. Excluir/editar/
+mover remove a linha antiga de verdade depois de reivindicar, conferir
+a linha inteira, neutralizar e reconferir; conteúdo manual divergente
+vira conflito preservado e não é removido. Linhas antigas marcadas
+Excluído/Substituído aparecem na tela e só saem com backup baixado +
+confirmação. Testes: testes-sync/testes-v118.js (30) + regressão
+completa simulada, sem tocar na planilha real. Backup da v.117 e plano
+de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
+
+## v.119 (30/12/2026) — Finanças no celular + sincronização
+
+- Layout de Finanças refeito para celular: cada lançamento/conta é um cartão
+  com texto em cima (quebrando linha) e ações embaixo; **Pagar** grande ao
+  lado de **Ação ▾**, sem corte e sem rolagem lateral.
+- Alertas e limite: o app guarda o valor anterior conhecido ao lançar; se a
+  planilha mudou depois (edição manual ou outro aparelho), não sobrescreve —
+  vira conflito preservado para decisão (Manter a planilha / Aplicar o meu).
+- Reivindicação com relógio impossível (futuro distante) também vira
+  conflito, em vez de esperar para sempre ou confiar no relógio do aparelho.
+- Testes: suíte completa 186/186 em cópia isolada com dados fictícios
+  (`testes-sync/`, incluindo `testes-v119.js`). Sem navegador headless na
+  máquina: layout conferido por CSS/DOM, não por screenshot; celular real e
+  dois aparelhos físicos seguem sem validação.
+- Backup da v.118 e plano de volta em
+  `~/workspace/app-offline-julio-backup-v118-30dez/`.
+
+## v.120 (30/12/2026) — "Remover de verdade" das linhas antigas
+
+- Correção do relato das 21:29 (baixava o backup e não apagava a linha
+  antiga do aluguel): a localização da linha não exige mais data/situação
+  idênticas às mostradas (descrição + valor + banco, tolerando formato de
+  data); retorno "não achei" não é mais sucesso silencioso na fila; após o
+  OK a linha sai da lista na hora, aparece como pendente e a sincronização
+  roda já — inclusive se outra já estava em andamento (o pedido não é mais
+  descartado). Duas linhas iguais viram conflito visível, nenhuma removida.
+- Testes: suíte completa 195/195 em cópia isolada com dados fictícios
+  (`testes-sync/`, incluindo `testes-v120.js` com o caso do print de ponta
+  a ponta). Celular real segue sem validação — confirmação em uso é do Júlio.
+- Backup da v.119 e plano de volta em
+  `~/workspace/app-offline-julio-backup-v119-30dez/`.
+
+## v.136 (31/12/2026) — Planilha nova, sem bancos
+
+- Finanças apontam para a **PLANILHA FINANCEIRA - JULIO CESAR**: EXTRATO
+  (dados da linha 9, entrada positiva em C / saída positiva em D, situação
+  Previsto/Realizado, ID em G), CARTÃO DE CRÉDITO (movimentos da linha 13,
+  valor com sinal: compra positiva, pagamento/estorno negativos), CHEQUE ESP,
+  PLANEJ. (leitura) e RESUMO (leitura). Leitura atômica: se qualquer guia
+  falhar ou vier em layout diferente, mantém a última leitura boa e avisa.
+- Saíram da UI: seletores/filtros de banco, saldos e extratos por banco,
+  adicionar/retirar banco, mover para banco e transferência entre bancos.
+  Novos lançamentos não escolhem banco. Histórico antigo com banco continua
+  legível e preservado, rotulado como da planilha anterior.
+- Migração segura: operações novas levam carimbo de planilha/layout.
+  Pendente antigo sem carimbo com equivalente seguro é convertido
+  (lançamento, conta prevista, compra, transferência vira saída+entrada do
+  mesmo valor); sem equivalente (ex.: pagamento/estorno antigo ambíguo,
+  editar/excluir sem ID, mover para banco) vira conflito visível preservando
+  o item — "Manter a planilha" e "Aplicar o meu" descartam só o pedido.
+- Editar é na mesma linha e com o mesmo ID; excluir limpa a linha (sem
+  "Excluído"/"Substituído", sem apagar a fórmula do saldo). Linha de abertura
+  do cartão não é editada/excluída sem ordem expressa. Reivindicação
+  temporária na coluna do ID durante a gravação, removida ao final.
+- Testes: suíte completa em `testes-sync/` (27 arquivos, dados fictícios,
+  guard barrando os IDs reais antigo e novo) + 10 rodadas isoladas fictícias
+  em `testes-sync/testes-10-rodadas-v136.js` (10/10). Nenhum registro de
+  teste nas planilhas reais. Celular real e dois aparelhos físicos seguem
+  sem validação — confirmação em uso é do Júlio.
+- Backup da v.135 e plano de volta em
+  `~/workspace/app-offline-julio-backup-v135-31dez-troca-planilha/`.

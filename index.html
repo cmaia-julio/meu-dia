@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=135">
+<link rel="stylesheet" href="styles.css?v=136">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.135</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.136</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -229,16 +229,26 @@
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
     <div class="cartao">
-      <h3>Saldo total nos bancos (confirmado)</h3>
-      <p class="ajuda">Direto da planilha nova, por banco.</p>
+      <h3>Saldo de hoje (confirmado)</h3>
+      <p class="ajuda">Direto da planilha nova, sem separar por banco. Conta ainda não paga não mexe neste saldo.</p>
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
-      <div id="fin-saldos-bancos" class="grade-saldos-bancos"></div>
+      <div class="grade-resumo">
+        <div class="caixa-resumo"><span>Vai entrar (previsto)</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Vai sair (previsto)</span><strong id="fin-vai-sair">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Sobra depois dos compromissos</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Não pagas</span><strong id="fin-nao-pagas-total">R$ 0,00</strong><small id="fin-nao-pagas-qtd" class="ajuda"></small></div>
+      </div>
       <h3 class="secao-financas secao-cartao">💳 Cartão de crédito</h3>
       <div class="grade-resumo">
-        <div class="caixa-resumo"><span>Limite disponível do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Limite livre do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
         <div class="caixa-resumo"><span>Fatura ainda a pagar (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
+      </div>
+      <h3 class="secao-financas">🏦 Cheque especial</h3>
+      <div class="grade-resumo">
+        <div class="caixa-resumo"><span>Cheque especial usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Cheque especial disponível</span><strong id="fin-cheque-disponivel">R$ 0,00</strong></div>
       </div>
       <p id="fin-ultima-sync" class="ajuda"></p>
       <p id="fin-erro-sync" class="ajuda" role="status"></p>
@@ -249,26 +259,20 @@
       <form id="form-lancamento">
         <label>Onde lançar
           <select id="lanc-onde">
-            <option value="Itaú">🏦 Itaú</option>
-            <option value="Inter">🏦 Inter</option>
-            <option value="Jota">🏦 Jota</option>
+            <option value="extrato">🧾 Conta (extrato)</option>
             <option value="cartao">💳 Cartão de crédito</option>
+            <option value="cheque">🏦 Cheque especial</option>
           </select>
         </label>
         <label>Tipo de lançamento
           <select id="lanc-tipo">
             <option value="entrada">🟢 Entrada (dinheiro que entra)</option>
             <option value="saida">🔴 Saída (dinheiro que sai)</option>
-            <option value="transferencia">🔁 Transferência entre bancos</option>
+            <option value="pagamento-fatura">💳 Pagamento de fatura</option>
+            <option value="estorno">↩️ Estorno no cartão</option>
           </select>
         </label>
-        <label id="campo-destino" hidden>Banco de destino
-          <select id="lanc-destino">
-            <option value="Inter">🏦 Inter</option>
-            <option value="Jota">🏦 Jota</option>
-          </select>
-        </label>
-        <p class="ajuda" id="lanc-ajuda">Entrada: dinheiro que entra no banco escolhido. Saída: dinheiro que sai dele.</p>
+        <p class="ajuda" id="lanc-ajuda">Entrada: dinheiro que entra. Saída: dinheiro que sai.</p>
         <label id="campo-situacao">Situação
           <select id="lanc-situacao">
             <option value="Realizado">Já aconteceu (paga / recebida)</option>
@@ -286,48 +290,29 @@
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
       </form>
-      <button type="button" id="btn-bancos-lista" class="grande" aria-expanded="false">🏦 Bancos da lista: adicionar ou retirar</button>
-      <div id="painel-bancos-lista" hidden>
-        <p class="ajuda">Estes são os bancos que aparecem nas listas de escolha. Retirar um banco da lista não apaga lançamentos nem histórico: eles continuam no extrato e no saldo.</p>
-        <ul id="lista-bancos-opcoes" class="lista"></ul>
-        <label>Nome do banco novo
-          <input id="novo-banco-nome" type="text" placeholder="Ex.: nome do banco" autocomplete="off">
-        </label>
-        <button type="button" id="btn-adicionar-banco" class="grande">Adicionar banco à lista</button>
-      </div>
     </div>
     <div class="cartao">
-      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
-      <p class="ajuda">Escolha o banco em “Onde lançar” aqui em cima que o extrato dele aparece aqui. Os botões abaixo também filtram. Conta não paga fica aqui no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
+      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato e cartão</h3>
+      <p class="ajuda">Conta não paga fica no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. É o mesmo lançamento, sem duplicar. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
       <div class="grade-filtros">
         <button data-filtro="tudo" class="btn-filtro">Tudo</button>
         <button data-filtro="entrada" class="btn-filtro">🟢 Entradas</button>
         <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
         <button data-filtro="nao-pagas" class="btn-filtro">📌 Não pagas</button>
-        <button data-filtro="Itaú" class="btn-filtro">🏦 Itaú</button>
-        <button data-filtro="Inter" class="btn-filtro">🏦 Inter</button>
-        <button data-filtro="Jota" class="btn-filtro">🏦 Jota</button>
         <button data-filtro="cartao" class="btn-filtro">💳 Cartão de crédito</button>
       </div>
-      <div id="fin-extratos-bancos"></div>
+      <h3 id="fin-titulo-extrato" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
+      <ul id="fin-extrato" class="lista"></ul>
       <h3 id="fin-titulo-cartao" style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
       <ul id="fin-extrato-cartao" class="lista"></ul>
+      <h3 id="fin-titulo-cheque" style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
+      <ul id="fin-extrato-cheque" class="lista"></ul>
     </div>
     <div class="cartao">
-      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">📅 Planejamento do mês</h3>
-      <label>Mês
-        <input id="plan-mes" type="month">
-      </label>
-      <label id="plan-fatura-escolha" hidden>Esse compromisso é a própria fatura?
-        <select id="plan-fatura-modo">
-          <option value="">Escolha para eu juntar certo</option>
-          <option value="mesma">É a mesma fatura (contar uma vez)</option>
-          <option value="separada">É outra conta (contar separado)</option>
-        </select>
-      </label>
+      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">📅 Planejamento</h3>
       <div id="fin-planejamento"></div>
     </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1_8Qc1eHPTMGkVOLAbpbmWbLqXcDYizJqiOBbhbBChH4/edit" target="_blank" rel="noopener">Abrir Finanças por banco e cartão — nova</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI/edit" target="_blank" rel="noopener">Abrir PLANILHA FINANCEIRA - JULIO CESAR</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
@@ -474,11 +459,11 @@
 </main>
 
 <footer>
-  <p>v.135. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.136. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=135"></script>
+<script src="app.js?v=136"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
