@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=137">
+<link rel="stylesheet" href="styles.css?v=138">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.137</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.139</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -237,7 +237,6 @@
       <div id="fin-saldos-bancos" class="grade-resumo"></div>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Vai entrar (previsto)</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Vai sair (previsto)</span><strong id="fin-vai-sair">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Sobra depois dos compromissos</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Não pagas</span><strong id="fin-nao-pagas-total">R$ 0,00</strong><small id="fin-nao-pagas-qtd" class="ajuda"></small></div>
       </div>
@@ -246,11 +245,13 @@
         <div class="caixa-resumo"><span>Limite livre do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
         <div class="caixa-resumo"><span>Fatura ainda a pagar (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
       </div>
-      <h3 class="secao-financas">🏦 Cheque especial</h3>
+      <h3 class="secao-financas">🏦 Cheque especial (origem Cheque)</h3>
       <div class="grade-resumo">
+        <div class="caixa-resumo"><span>Cheque especial — limite</span><strong id="fin-cheque-limite">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Cheque especial usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Cheque especial disponível</span><strong id="fin-cheque-disponivel">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Cheque especial disponível</span><strong id="fin-cheque-disponivel">R$ 0,00</strong><small id="fin-cheque-pendente" class="ajuda" role="status"></small></div>
       </div>
+      <div id="fin-reconciliacao"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
       <p id="fin-erro-sync" class="ajuda" role="status"></p>
       <div id="fin-historicas"></div>
@@ -276,6 +277,7 @@
         </label>
         <label id="campo-banco">Banco
           <select id="lanc-banco">
+            <option value="">Escolha o banco</option>
             <option value="Itaú">🏦 Itaú</option>
             <option value="Jota">🏦 Jota</option>
             <option value="Inter">🏦 Inter</option>
@@ -283,6 +285,7 @@
         </label>
         <label id="campo-destino" hidden>Banco de destino
           <select id="lanc-destino">
+            <option value="">Escolha o banco</option>
             <option value="Itaú">🏦 Itaú</option>
             <option value="Jota">🏦 Jota</option>
             <option value="Inter">🏦 Inter</option>
@@ -295,9 +298,10 @@
             <option value="Previsto">Ainda não (não paga / entrada prevista)</option>
           </select>
         </label>
-        <label>Data / vencimento
+        <label>Data / vencimento (opcional)
           <input id="lanc-data" type="date">
         </label>
+        <p class="ajuda">Sem data também entra: conta nas somas e nos últimos lançamentos, sem cobrança.</p>
         <label>Valor em reais
           <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90" required aria-label="Valor do lançamento em reais">
         </label>
@@ -308,6 +312,9 @@
       </form>
     </div>
     <div class="cartao">
+      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">🕘 Últimos 4 lançamentos</h3>
+      <p class="ajuda">Conta, cartão e cheque juntos, com banco, origem e situação. Aguardando envio aparece no topo.</p>
+      <ul id="fin-ultimos-4" class="lista"></ul>
       <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato e cartão</h3>
       <p class="ajuda">Conta não paga fica no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. É o mesmo lançamento, sem duplicar. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
       <div class="grade-filtros">
@@ -479,11 +486,11 @@
 </main>
 
 <footer>
-  <p>v.137. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.139. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=137"></script>
+<script src="app.js?v=138"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

@@ -20,11 +20,16 @@ guardados no seu aparelho. Quando você quiser e tiver internet, o botão
 - **Postagens** — lista “a postar” e “postados” para acompanhar. Quem manda é a planilha
   POSTAGENS; aqui é só leitura.
 - **Diário** — medicações com um toque para registrar a dose (começa com carbamazepina 06h, 14h e 22h), com possibilidade de acrescentar medicação, retirar e mudar horários, e anotação de sintoma.
-- **Finanças** — sem escolher banco: lançar entrada/saída na conta (EXTRATO),
-  compra/pagamento de fatura/estorno no cartão e usar/pagar o cheque especial.
-  Tela simples: saldo de hoje, vai entrar, vai sair, sobra depois dos
-  compromissos, fatura ainda a pagar, limite livre, cheque usado/disponível e
-  contas não pagas. Número negativo aparece em vermelho.
+- **Finanças** (v.139, tudo no EXTRATO: origem Conta/Cartão/Cheque
+  especial; RESUMO e PLANEJ. só leitura, com fórmulas) — entrada/saída
+  na conta escolhendo o banco (Itaú, Jota ou Inter; sem opção "sem
+  banco"), compra/pagamento de fatura/estorno no cartão e usar/pagar o
+  cheque especial, tudo como linha do EXTRATO com a origem certa. A
+  guia antiga do cartão não é lida nem escrita. Data é opcional. Tela simples: saldo
+  de hoje por banco, vai entrar, Não pagas (valor e quantidade), sobra
+  depois dos compromissos, fatura ainda a pagar, limite livre, cheque
+  limite/usado/disponível e os últimos 4 lançamentos unificados
+  (conta/cartão/cheque). Número negativo aparece em vermelho.
 - **Fila de espera** — tudo que você lança offline fica numa fila, esperando sincronizar.
 - **Backup** — botão “Exportar backup” guarda um arquivo; “Importar backup” traz de volta.
 
