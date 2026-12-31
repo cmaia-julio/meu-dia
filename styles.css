@@ -120,9 +120,10 @@ details { margin-top: 16px; }
 summary { font-weight: 700; cursor: pointer; padding: 10px 0; font-size: 18px; }
 footer { color: #555; font-size: 15px; margin-top: 26px; }
 
-.medicacao { display: flex; flex-wrap: nowrap; gap: 10px; align-items: center; margin: 12px 0; }
-.medicacao strong { flex: 1 1 auto; min-width: 0; font-size: 20px; overflow-wrap: anywhere; }
-.medicacao button { flex: 0 0 auto; padding: 10px 14px; border-radius: 10px; font-weight: 700; cursor: pointer; min-height: 48px; }
+/* v.134: medicações só acrescentar/retirar; seleção e botão grandes,
+   largura toda, sem rolar para o lado no celular. */
+#retirar-medicacao { width: 100%; max-width: 100%; min-height: 64px; font-size: 20px; }
+#btn-retirar-medicacao { width: 100%; max-width: 100%; }
 .medicacoes-sync { font-size: 19px; font-weight: 700; margin: 14px 0 0; }
 
 input[type="date"], input[type="month"], input[type="time"] {

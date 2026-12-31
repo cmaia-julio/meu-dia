@@ -1243,10 +1243,13 @@ function lerHorarios(texto) {
     .map(function (h) { const p = h.split(":"); return p[0].padStart(2, "0") + ":" + p[1]; });
   return Array.from(new Set(horarios)).sort();
 }
-/* v.133: tela de medicações simples (pedido do Júlio, 31/12/2026):
-   nome e horários em uma linha, Retirar ao lado; acrescentar com dois
-   campos só; aviso de sincronização visível. Depois de acrescentar ou
-   retirar, os campos ficam em branco. */
+/* v.134: medicações só acrescentar ou retirar (pedido do Júlio,
+   31/12/2026): sem lista de nome e horário na tela. Acrescentar com
+   nome e Horário; retirar escolhendo o nome numa caixa de seleção
+   (sem horários). Aviso de sincronização visível e campos em branco
+   depois de acrescentar ou retirar. Medicações, horários, registros
+   de dose, fila pendente e a sincronização com a planilha Diário de
+   sintomas continuam como estavam — nada é apagado da planilha. */
 function desenharAvisoMedicacoes() {
   const el = document.getElementById("medicacoes-sync");
   if (!el) return;
@@ -1266,8 +1269,10 @@ function desenharAvisoMedicacoes() {
 function limparCamposMedicacao() {
   const nome = document.getElementById("nova-medicacao-nome");
   const horarios = document.getElementById("nova-medicacao-horarios");
+  const escolha = document.getElementById("retirar-medicacao");
   if (nome) nome.value = "";
   if (horarios) horarios.value = "";
+  if (escolha) escolha.value = "";
 }
 function aposMudarMedicacao() {
   estado.medicacoesNaoSincronizadas = true;
@@ -1279,35 +1284,40 @@ function aposMudarMedicacao() {
   }
 }
 function desenharMedicacoes() {
-  const caixa = document.getElementById("lista-medicacoes");
-  if (!caixa) return;
-  caixa.innerHTML = "";
-  estado.medicacoes.forEach(function (med) {
-    const linha = document.createElement("div");
-    linha.className = "medicacao";
-    const nome = document.createElement("strong");
-    nome.textContent = med.nome + " — " + med.horarios.join(", ");
-    const retirar = document.createElement("button");
-    retirar.type = "button"; retirar.textContent = "Retirar";
-    retirar.addEventListener("click", function () {
-      if (!confirm("Retirar " + med.nome + "? O que já foi registrado continua guardado.")) return;
-      guardarComFeedback(retirar, {
-        sucesso: "✓ Salvo neste aparelho.",
-        executar: function () {
-          estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
-          aposMudarMedicacao();
-        },
-        limpar: limparCamposMedicacao });
-    });
-    linha.appendChild(nome);
-    linha.appendChild(retirar);
-    caixa.appendChild(linha);
-  });
-  if (estado.medicacoes.length === 0) {
-    caixa.innerHTML = '<p class="vazio">Nenhuma medicação. Acrescente abaixo.</p>';
+  const escolha = document.getElementById("retirar-medicacao");
+  if (escolha) {
+    const escolhida = escolha.value || "";
+    const tem = (estado.medicacoes || []).length > 0;
+    escolha.innerHTML = '<option value="">' +
+      (tem ? "Escolha a medicação" : "Nenhuma medicação") + "</option>" +
+      (estado.medicacoes || []).map(function (med) {
+        return '<option value="' + escHtml(med.id) + '">' +
+          escHtml(med.nome) + "</option>";
+      }).join("");
+    // A escolha dele não some num redesenho (sincronização): só volta
+    // ao "Escolha a medicação" depois de acrescentar ou retirar.
+    escolha.value = (estado.medicacoes || []).some(function (m) {
+      return m.id === escolhida; }) ? escolhida : "";
+    escolha.disabled = !tem;
+    const btnRetirar = document.getElementById("btn-retirar-medicacao");
+    if (btnRetirar) btnRetirar.disabled = !tem;
   }
   desenharAvisoMedicacoes();
 }
+(document.getElementById("btn-retirar-medicacao") || document.createElement("button")).addEventListener("click", function (ev) {
+  const escolha = document.getElementById("retirar-medicacao");
+  const id = escolha ? escolha.value : "";
+  const med = (estado.medicacoes || []).find(function (m) { return m.id === id; });
+  if (!med) { alert("Escolha a medicação para retirar."); return; }
+  if (!confirm("Retirar " + med.nome + "? O que já foi registrado continua guardado.")) return;
+  guardarComFeedback(ev.currentTarget || document.getElementById("btn-retirar-medicacao"), {
+    sucesso: "✓ Salvo neste aparelho.",
+    executar: function () {
+      estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
+      aposMudarMedicacao();
+    },
+    limpar: limparCamposMedicacao });
+});
 (document.getElementById("form-medicacao") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("nova-medicacao-nome").value.trim();
@@ -1473,21 +1483,12 @@ function desenharDiario() {
         : " registros guardados neste aparelho, esperando sincronizar.") : "");
   }
   desenharMedicacoes();
-  // v.125 — leitura do Diário em cartões: cada registro um cartão
-  // legível no celular (para ele e para o médico), no padrão visual
-  // das outras áreas, cada informação identificada e completa.
-  const ul = document.getElementById("lista-sintomas");
-  const recentes = estado.sintomas.slice(-10).reverse();
-  ul.innerHTML = recentes.length ? recentes.map(function (s) {
-    return '<li class="fin-item cartao-sintoma"><div class="fin-item-texto">' +
-      '<div class="campo-cartao"><span class="campo-rotulo">Data</span>' +
-      '<span class="campo-valor">' + escHtml(dataBR(s.data)) + "</span></div>" +
-      '<div class="campo-cartao"><span class="campo-rotulo">Hora</span>' +
-      '<span class="campo-valor">' + escHtml(s.hora || "sem hora") + "</span></div>" +
-      '<div class="campo-cartao"><span class="campo-rotulo">Sintoma / observação</span>' +
-      '<span class="campo-valor">' + escHtml(s.texto || "") + "</span></div>" +
-      "</div></li>";
-  }).join("") : '<li class="vazio">Nenhuma anotação ainda.</li>';
+  /* v.134: relatório fora da tela (pedido do Júlio, 31/12/2026:
+     "Retira esse relatório daqui! Já o temos na planilha!"). Os
+     cartões de sintomas recentes não aparecem mais aqui; anotar em
+     "Adicionar sintomas" continua igual, e estado.sintomas, a fila
+     pendente e o relatório na planilha Diário de sintomas ficam
+     guardados como estavam — nada é apagado. */
 }
 (document.getElementById("form-sintoma") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
