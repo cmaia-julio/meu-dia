@@ -7,14 +7,15 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=123">
+<link rel="stylesheet" href="styles.css?v=127">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.123</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.127</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
+  <p id="sync-discreto" class="sync-discreto" role="status" hidden>Sincronizando…</p>
 </header>
 
 <nav id="menu" aria-label="Botões principais">
@@ -75,6 +76,7 @@
     </form>
     <div id="lista-tarefas" hidden></div>
     <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (eventos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- PRAZOS -->
@@ -83,6 +85,7 @@
     <p class="ajuda">Tarefas com data, em ordem. As vencidas aparecem em destaque. Você pode marcar aqui mesmo.</p>
     <div id="lista-prazos"></div>
     <p class="fonte"><a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fonte quando sincronizar: Google Tarefas, lista “Minhas tarefas”.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- ESTUDOS (v.123: 15 trilhas + cronograma no Google Docs) -->
@@ -148,14 +151,19 @@
       <ul id="lista-onde-parei" class="lista simples"></ul>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/document/d/1wmOFaDD7bNYpmQt-8wXx91TmT2fDb4atYsdkleNLyM4/edit" target="_blank" rel="noopener">Abrir cronograma (Google Docs)</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8/edit" target="_blank" rel="noopener">Abrir planilha de estudos</a> · <a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k/edit" target="_blank" rel="noopener">Abrir ONDE PAREI</a><br>Fonte quando sincronizar: planilha de estudos (bloco_estudos_pnd_docencia_letras).</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- POSTAGENS -->
   <section id="tela-postagens" class="tela">
     <h2>Postagens</h2>
     <p class="ajuda">A planilha POSTAGENS é a principal. Aqui você só acompanha: o que falta postar e o que já foi postado.</p>
-    <h3>A postar</h3>
-    <ul id="lista-a-postar" class="lista"></ul>
+    <h3 class="secao-postagens secao-programados">📌 Programados <span id="qtd-programados" class="selo-contagem"></span></h3>
+    <p class="ajuda">Temas com data e hora marcados, esperando o dia de postar.</p>
+    <ul id="lista-programados" class="lista"></ul>
+    <h3 class="secao-postagens secao-construcao">🛠️ Em construção <span id="qtd-construcao" class="selo-contagem"></span></h3>
+    <p class="ajuda">Temas sendo montados. Só vão para Programados quando você decidir a data.</p>
+    <ul id="lista-construcao" class="lista"></ul>
     <h3>Postados</h3>
     <ul id="lista-postados" class="lista"></ul>
     <h3>Caixa de entrada</h3>
@@ -168,6 +176,7 @@
     </form>
     <ul id="lista-caixa-entrada" class="lista"></ul>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q/edit" target="_blank" rel="noopener">Abrir planilha POSTAGENS</a> · <a class="link-fonte" href="https://www.instagram.com/cmaia.letras/" target="_blank" rel="noopener">Abrir @cmaia.letras</a><br>Fonte quando sincronizar: planilha POSTAGENS (só leitura aqui; quem manda é a planilha).</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- DIÁRIO -->
@@ -175,6 +184,7 @@
     <h2>Diário</h2>
     <p class="ajuda">Medicações de hoje. Um toque registra a dose.</p>
     <div id="doses"></div>
+    <p id="ciclo-doses" class="ajuda" role="status"></p>
     <div class="cartao">
       <h3>Minhas medicações</h3>
       <p class="ajuda">Acrescente, retire ou mude os horários. Vale daqui pra frente; o que já foi registrado não muda.</p>
@@ -186,18 +196,22 @@
         <label>Horários, separados por vírgula
           <input id="nova-medicacao-horarios" type="text" placeholder="Ex.: 06:00, 14:00, 22:00" required>
         </label>
+        <label>Dose, como está na receita (se quiser anotar)
+          <input id="nova-medicacao-dose" type="text" placeholder="Ex.: a dose escrita na sua receita" autocomplete="off">
+        </label>
         <button type="submit" class="grande">Acrescentar medicação</button>
       </form>
     </div>
     <div class="cartao">
-      <h3>Anotar sintoma ou observação</h3>
+      <h3>Adicionar sintomas</h3>
       <form id="form-sintoma">
         <textarea id="novo-sintoma" rows="3" placeholder="Como você está se sentindo?"></textarea>
-        <button type="submit" class="grande">Guardar anotação</button>
+        <button type="submit" class="grande">Adicionar sintomas</button>
       </form>
       <ul id="lista-sintomas" class="lista simples"></ul>
     </div>
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir Diário de sintomas</a><br>Fonte quando sincronizar: planilha Diário de sintomas, que é a principal.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit" target="_blank" rel="noopener">Abrir a planilha do Diário de sintomas (Google Planilhas)</a><br>O diário fica na planilha, que é a principal. O que você anota aqui entra na aba Diário de Sintomas ao sincronizar, e o que está lá aparece aqui.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- FINANÇAS -->
@@ -220,34 +234,31 @@
       <div id="fin-historicas"></div>
     </div>
     <div class="cartao">
-      <div id="fin-pendentes"></div><h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <div id="fin-duplicados"></div><div id="fin-pendentes"></div><h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
       <form id="form-lancamento">
         <label>Onde lançar
           <select id="lanc-onde">
             <option value="Itaú">🏦 Itaú</option>
             <option value="Inter">🏦 Inter</option>
-            <option value="Santander">🏦 Santander</option>
             <option value="Jota">🏦 Jota</option>
             <option value="cartao">💳 Cartão de crédito</option>
           </select>
         </label>
-        <label>Tipo
+        <label>Tipo de lançamento
           <select id="lanc-tipo">
-            <option value="entrada">Entrada</option>
-            <option value="saida">Saída</option>
-            <option value="transferencia">Transferência p/ outro banco</option>
+            <option value="entrada">🟢 Entrada (dinheiro que entra)</option>
+            <option value="saida">🔴 Saída (dinheiro que sai)</option>
+            <option value="transferencia">🔁 Transferência entre bancos</option>
           </select>
         </label>
         <label id="campo-destino" hidden>Banco de destino
           <select id="lanc-destino">
-            <option value="Itaú">🏦 Itaú</option>
             <option value="Inter">🏦 Inter</option>
-            <option value="Santander">🏦 Santander</option>
             <option value="Jota">🏦 Jota</option>
           </select>
         </label>
-        <p class="ajuda">No cartão: Saída = compra; Entrada = pagamento ou estorno. Transferência sai de um banco e entra no outro, sem contar duas vezes.</p>
-        <label>Situação
+        <p class="ajuda" id="lanc-ajuda">Entrada: dinheiro que entra no banco escolhido. Saída: dinheiro que sai dele.</p>
+        <label id="campo-situacao">Situação
           <select id="lanc-situacao">
             <option value="Realizado">Já aconteceu (paga / recebida)</option>
             <option value="Previsto">Ainda não (não paga / entrada prevista)</option>
@@ -264,6 +275,15 @@
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
       </form>
+      <button type="button" id="btn-bancos-lista" class="grande" aria-expanded="false">🏦 Bancos da lista: adicionar ou retirar</button>
+      <div id="painel-bancos-lista" hidden>
+        <p class="ajuda">Estes são os bancos que aparecem nas listas de escolha. Retirar um banco da lista não apaga lançamentos nem histórico: eles continuam no extrato e no saldo.</p>
+        <ul id="lista-bancos-opcoes" class="lista"></ul>
+        <label>Nome do banco novo
+          <input id="novo-banco-nome" type="text" placeholder="Ex.: nome do banco" autocomplete="off">
+        </label>
+        <button type="button" id="btn-adicionar-banco" class="grande">Adicionar banco à lista</button>
+      </div>
     </div>
     <div class="cartao">
       <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar</h3>
@@ -283,7 +303,6 @@
           <select id="conta-banco">
             <option value="Itaú">🏦 Itaú</option>
             <option value="Inter">🏦 Inter</option>
-            <option value="Santander">🏦 Santander</option>
             <option value="Jota">🏦 Jota</option>
           </select>
         </label>
@@ -299,7 +318,6 @@
         <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
         <button data-filtro="Itaú" class="btn-filtro">🏦 Itaú</button>
         <button data-filtro="Inter" class="btn-filtro">🏦 Inter</button>
-        <button data-filtro="Santander" class="btn-filtro">🏦 Santander</button>
         <button data-filtro="Jota" class="btn-filtro">🏦 Jota</button>
         <button data-filtro="cartao" class="btn-filtro">💳 Cartão de crédito</button>
       </div>
@@ -322,6 +340,7 @@
       <div id="fin-planejamento"></div>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1_8Qc1eHPTMGkVOLAbpbmWbLqXcDYizJqiOBbhbBChH4/edit" target="_blank" rel="noopener">Abrir Finanças por banco e cartão — nova</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- NOTAS -->
@@ -348,6 +367,7 @@
       <h3>Documento NOTAS</h3>
       <p id="anotacoes-doc" class="ajuda" style="white-space:pre-wrap">Sincronize para ver aqui o que está no documento.</p>
     </div>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- MINHAS SOLICITAÇÕES -->
@@ -382,6 +402,7 @@
         <button type="submit" class="grande">Guardar solicitação</button>
       </form>
     </div>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- ORÇAMENTOS -->
@@ -418,12 +439,14 @@
         <button type="submit" class="grande">Guardar orçamento</button>
       </form>
     </div>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- PLANILHAS (somente leitura, do que a sincronização já traz) -->
   <section id="tela-planilhas" class="tela">
     <h2>Planilhas</h2>
     <div id="planilhas-conteudo"></div>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
   <!-- AJUSTES / BACKUP / SINCRONIZAÇÃO -->
@@ -447,6 +470,7 @@
         <button type="submit">Salvar</button>
       </form>
     </details>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
   <!-- PEDAGÓGICO -->
   <section id="tela-pedagogico" class="tela">
@@ -457,15 +481,16 @@
     <div class="cartao"><h3>Planejamentos</h3><ul id="ped-planejamentos" class="lista"></ul></div>
     <div class="cartao"><h3>Planos de Aula</h3><ul id="ped-planos" class="lista"></ul></div>
     <div class="cartao"><h3>Organização da Aula</h3><ul id="ped-organizacoes" class="lista"></ul></div>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 </main>
 
 <footer>
-  <p>v.123. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.127. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=123"></script>
+<script src="app.js?v=127"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
