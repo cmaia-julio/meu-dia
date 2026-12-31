@@ -425,3 +425,42 @@ button.btn-erro { background: #b91c1c !important; color: #fff !important; }
 button:disabled { cursor: not-allowed; }
 button[data-filtro].filtro-ativo { outline: 4px solid #c2185b; outline-offset: 2px; font-weight: 800; }
 .nota-erro { display: block; color: #b91c1c; font-weight: 700; margin: 6px 0; }
+
+/* v.119 Finanças no celular: nada cortado, nada espremido, sem rolagem lateral.
+   O seletor "Ação" ocupava 100% da linha e espremia o botão Pagar para fora
+   da tela. Agora cada lançamento/conta é um cartão: texto em cima (quebrando
+   linha), ações embaixo em botões grandes lado a lado. */
+html, body { max-width: 100%; overflow-x: hidden; }
+.cartao, .lista li, .caixa-resumo, .grade-resumo, .grade-saldos-bancos,
+.grade-filtros { min-width: 0; max-width: 100%; }
+input, select, textarea, button { max-width: 100%; min-width: 0; }
+h2, h3, .ajuda, .fonte { overflow-wrap: anywhere; }
+.grade-saldos-bancos { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 8px; margin-top: 14px; }
+.grade-saldos-bancos > div { min-width: 0; overflow-wrap: anywhere; }
+.grade-resumo { grid-template-columns: minmax(0,1fr) minmax(0,1fr); }
+.caixa-resumo strong { overflow-wrap: anywhere; }
+.grade-filtros { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 8px; margin: 8px 0; }
+.btn-filtro { padding: 16px 8px; font-size: 18px; border-radius: 12px;
+  min-height: 60px; overflow-wrap: anywhere; }
+.lista li.fin-item { display: block; }
+.fin-item-texto { font-size: 18px; line-height: 1.4; overflow-wrap: anywhere; }
+.fin-item-valor { white-space: nowrap; }
+.fin-item-acoes { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr);
+  gap: 10px; margin-top: 10px; }
+.fin-item-acoes.fin-acoes-uma { grid-template-columns: minmax(0,1fr); }
+.fin-item-acoes button, .fin-item-acoes select {
+  width: 100%; margin: 0; min-height: 58px; font-size: 19px; font-weight: 700;
+  padding: 14px 10px; border-radius: 12px; overflow-wrap: anywhere; }
+.btn-pagar { background: #166534; color: #fff; border: none; cursor: pointer; }
+.btn-remover-historica { background: #92400e; color: #fff; border: none; cursor: pointer; }
+select.acao-fin { background: #fff; color: var(--roxo-escuro, #2e1a6b);
+  border: 2px solid var(--roxo, #6d28d9); }
+@media (max-width: 420px) {
+  .cartao { padding: 14px 12px; }
+  .caixa-resumo { padding: 12px 10px; }
+  .caixa-resumo strong { font-size: 20px; }
+  .fin-item-texto { font-size: 18px; }
+  .feedback-acao { left: 8px; right: 8px; padding: 14px; font-size: 18px; }
+}

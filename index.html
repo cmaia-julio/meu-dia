@@ -11,7 +11,7 @@
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.118</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.119</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -185,7 +185,7 @@
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
-      <div id="fin-saldos-bancos" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px"></div>
+      <div id="fin-saldos-bancos" class="grade-saldos-bancos"></div>
       <h3 class="secao-financas secao-cartao">💳 Cartão de crédito</h3>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Limite disponível do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
@@ -265,15 +265,15 @@
     <div class="cartao">
       <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
       <p class="ajuda">Escolha o banco em “Onde lançar” aqui em cima que o extrato dele aparece aqui. Os botões abaixo também filtram.</p>
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0">
-        <button data-filtro="tudo" style="padding:16px;font-size:18px;border-radius:12px">Tudo</button>
-        <button data-filtro="entrada" style="padding:16px;font-size:18px;border-radius:12px">🟢 Entradas</button>
-        <button data-filtro="saida" style="padding:16px;font-size:18px;border-radius:12px">🔴 Saídas</button>
-        <button data-filtro="Itaú" style="padding:16px;font-size:18px;border-radius:12px">🏦 Itaú</button>
-        <button data-filtro="Inter" style="padding:16px;font-size:18px;border-radius:12px">🏦 Inter</button>
-        <button data-filtro="Santander" style="padding:16px;font-size:18px;border-radius:12px">🏦 Santander</button>
-        <button data-filtro="Jota" style="padding:16px;font-size:18px;border-radius:12px">🏦 Jota</button>
-        <button data-filtro="cartao" style="padding:16px;font-size:18px;border-radius:12px">💳 Cartão de crédito</button>
+      <div class="grade-filtros">
+        <button data-filtro="tudo" class="btn-filtro">Tudo</button>
+        <button data-filtro="entrada" class="btn-filtro">🟢 Entradas</button>
+        <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
+        <button data-filtro="Itaú" class="btn-filtro">🏦 Itaú</button>
+        <button data-filtro="Inter" class="btn-filtro">🏦 Inter</button>
+        <button data-filtro="Santander" class="btn-filtro">🏦 Santander</button>
+        <button data-filtro="Jota" class="btn-filtro">🏦 Jota</button>
+        <button data-filtro="cartao" class="btn-filtro">💳 Cartão de crédito</button>
       </div>
       <div id="fin-extratos-bancos"></div>
       <h3 id="fin-titulo-cartao" style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
@@ -431,7 +431,7 @@
 </main>
 
 <footer>
-  <p>v.118. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.119. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>

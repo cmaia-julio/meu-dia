@@ -429,7 +429,7 @@ function desenharFila() {
         escHtml(i.conflito.mensagem || "") +
         (d.planilha ? "<br><strong>No Google:</strong> " + escHtml(d.planilha) : "") +
         (d.tentativa ? "<br><strong>O que você tentou:</strong> " + escHtml(d.tentativa) : "") +
-        '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px">' +
+        '<div class="fin-item-acoes" style="margin-top:10px">' +
         '<button data-conflito-manter="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Manter o do Google</button>' +
         '<button data-conflito-aplicar="' + escHtml(i.id) + '" style="padding:16px;font-size:18px;border-radius:12px">Aplicar o meu</button>' +
         "</div></div>";
@@ -1242,14 +1242,16 @@ function linhaExtratoHtml(l, guia) {
         return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("")
     : BANCOS.map(function (b) {
         return '<option value="mover-banco:' + b + '">Mover p/ ' + b + "</option>"; }).join("");
-  return "<li>" + escHtml(l.data || "") + avisoDataHtml(l.data) + " · " + escHtml(l.historico || "") +
+  return '<li class="fin-item"><div class="fin-item-texto">' + escHtml(l.data || "") +
+    avisoDataHtml(l.data) + " · " + escHtml(l.historico || "") +
     (l.rotulo ? " · " + escHtml(l.rotulo) : "") +
-    " · <strong>" + reais(l.valor) + "</strong> " +
-    '<select data-acao="' + guia + '" data-banco="' + escHtml(l.banco || "") +
+    ' · <strong class="fin-item-valor">' + reais(l.valor) + "</strong></div>" +
+    '<div class="fin-item-acoes fin-acoes-uma">' +
+    '<select class="acao-fin" data-acao="' + guia + '" data-banco="' + escHtml(l.banco || "") +
     '" data-hist="' + encodeURIComponent(l.historico || "") + '" data-valor="' + l.valor +
     '" data-data="' + escHtml(l.data || "") + '" data-obs="' + encodeURIComponent(l.obs || "") +
     '"><option value="">Ação ▾</option><option value="excluir">Excluir</option>' +
-    '<option value="editar">Editar</option>' + mover + "</select></li>";
+    '<option value="editar">Editar</option>' + mover + "</select></div></li>";
 }
 // --- Prévia visual "Meu dinheiro" (só no teste, NÃO aplicada aqui) ---
 // Separável da sincronização: aplicar depois = portar do teste apenas
@@ -1350,11 +1352,13 @@ function desenharFinancas() {
         '<p class="ajuda">Estão marcadas Excluído/Substituído e não contam nos totais. ' +
         'Não apago sem a sua confirmação: ao tocar, primeiro baixa um backup e depois pergunta.</p><ul class="lista">' +
         antigas.map(function (l) {
-          return "<li>" + escHtml(l.data || "") + avisoDataHtml(l.data) + " · " +
-            escHtml(l.descricao || "") + " · <strong>" + reais(Math.abs(l.valor || 0)) +
-            "</strong> · " + escHtml(l.guia || "") + " · " + escHtml(l.situacao || "") +
-            ' <button data-remover-historica="' + encodeURIComponent(JSON.stringify(l)) +
-            '" style="padding:10px 14px;font-size:16px;border-radius:10px">Remover de verdade</button></li>';
+          return '<li class="fin-item"><div class="fin-item-texto">' + escHtml(l.data || "") +
+            avisoDataHtml(l.data) + " · " + escHtml(l.descricao || "") +
+            ' · <strong class="fin-item-valor">' + reais(Math.abs(l.valor || 0)) +
+            "</strong> · " + escHtml(l.guia || "") + " · " + escHtml(l.situacao || "") + "</div>" +
+            '<div class="fin-item-acoes fin-acoes-uma">' +
+            '<button class="btn-remover-historica" data-remover-historica="' +
+            encodeURIComponent(JSON.stringify(l)) + '">Remover de verdade</button></div></li>';
         }).join("") + "</ul>"
       : "";
   }
@@ -1380,8 +1384,9 @@ function desenharFinancas() {
           const onde = i.tipo === "cartao" ? "💳 cartão"
             : i.tipo === "transferencia" ? "🏦 " + i.origem + " → " + i.destino
             : "🏦 " + (normalizarBanco(i.banco) || i.banco || "");
-          let linha = "<li>" + escHtml(i.historico || i.descricao || i.tipo) + " · <strong>" +
-            reais(Math.abs(i.valor || 0)) + "</strong> · " + escHtml(onde);
+          let linha = '<li class="fin-item"><div class="fin-item-texto">' +
+            escHtml(i.historico || i.descricao || i.tipo) + ' · <strong class="fin-item-valor">' +
+            reais(Math.abs(i.valor || 0)) + "</strong> · " + escHtml(onde) + "</div>";
           if (i.conflito) {
             const d = i.conflito.detalhe || {};
             linha += '<div style="background:#fef2f2;border:2px solid #b91c1c;padding:12px;border-radius:10px;margin-top:8px;font-size:17px">' +
@@ -1450,15 +1455,17 @@ function desenharFinancas() {
           }
           const dados = ' data-banco="' + escHtml(c.banco || "") + '" data-valor="' + Math.abs(c.valor || 0) +
             '" data-vencimento="' + escHtml(c.vencimento || "") + '" data-obs="' + encodeURIComponent(c.obs || "") + '"';
-          return "<li>" + escHtml(c.vencimento || "") + avisoDataHtml(c.vencimento) + " · " +
+          return '<li class="fin-item"><div class="fin-item-texto">' +
+            escHtml(c.vencimento || "") + avisoDataHtml(c.vencimento) + " · " +
             escHtml(c.descricao || "") +
-            " · <strong>" + reais(Math.abs(c.valor || 0)) + "</strong> · 🏦 " + escHtml(c.banco || "") +
-            escHtml(quando) +
-            ' <button data-pagar-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
-            ' style="padding:10px 14px;font-size:16px;border-radius:10px">Pagar</button>' +
-            ' <select data-acao-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
+            ' · <strong class="fin-item-valor">' + reais(Math.abs(c.valor || 0)) +
+            "</strong> · 🏦 " + escHtml(c.banco || "") + escHtml(quando) + "</div>" +
+            '<div class="fin-item-acoes">' +
+            '<button class="btn-pagar" data-pagar-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
+            ">Pagar</button>" +
+            '<select class="acao-fin" data-acao-conta="' + encodeURIComponent(c.descricao || "") + '"' + dados +
             '><option value="">Ação ▾</option><option value="editar">Editar</option>' +
-            '<option value="excluir">Excluir</option></select></li>';
+            '<option value="excluir">Excluir</option></select></div></li>';
         }).join("")
       : '<li class="vazio">Nenhuma conta pendente.</li>';
   }
@@ -1732,8 +1739,10 @@ function atualizarCampoDestino() {
     executar: function () {
       if (isNaN(pct) || pct < 1 || pct > 100) { alert("Alerta do cartão: escreva um número de 1 a 100."); return false; }
       if (isNaN(saldo) || saldo < 0) { alert("Alerta de saldo: escreva um valor de zero para cima."); return false; }
+      const anterior = estado.alertasFin || { creditoPct: 80, saldoBaixo: 50 };
       estado.alertasFin = { creditoPct: pct, saldoBaixo: saldo };
-      enfileirar({ tipo: "alerta-config", creditoPct: pct, saldoBaixo: saldo });
+      enfileirar({ tipo: "alerta-config", creditoPct: pct, saldoBaixo: saldo,
+        pctAnterior: anterior.creditoPct, saldoAnterior: anterior.saldoBaixo });
       desenharFinancas();
     }
   });
@@ -2249,7 +2258,10 @@ async function reivindicarLinha(guia, indice, cartao, snapshot, item, opts) {
   const alheias = reivindicacoesNaObs(base[colObs]);
   if (alheias.length) {
     const quando = Number((alheias[0].match(/:(\d+)\]$/) || [])[1] || 0);
-    if (quando && Date.now() - quando < 120000) {
+    // Relogio do outro aparelho muito adiantado: nao da para confiar na
+    // idade da reivindicacao; preserva e pede decisao em vez de esperar
+    // para sempre ou sobrescrever.
+    if (quando && Date.now() - quando >= 0 && Date.now() - quando < 120000) {
       throw new Error("Outro aparelho está mexendo em “" + item.historico +
         "” agora; o item ficou pendente para a próxima sincronização.");
     }
@@ -3237,25 +3249,71 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "postagem-mover" || item.tipo === "postagem-status") {
           await enviarPostagem(item);
         } else if (item.tipo === "limite-cartao") {
-          const atualLimite = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
-          const deLimite = celulaTexto(((atualLimite.values || [])[0] || [])[0]);
-          const trocouLimite = await trocarCelulaSe("CARTÃO", 3, 1, deLimite,
-            String(item.valor).replace(".", ","));
-          if (!trocouLimite) throw conflito("o limite do cartão mudou na planilha ao mesmo tempo.", {
-            planilha: "limite " + deLimite, tentativa: "limite " + reais(item.valor || 0)
-          });
+          // Sem valor anterior conhecido (item antigo da fila), nao da para
+          // saber se a planilha mudou depois do lancamento: preserva e
+          // pergunta, em vez de sobrescrever confiando na leitura fresca.
+          if (!item.forcar && (item.valorAnterior === undefined || item.valorAnterior === null)) {
+            const atualLimite = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
+            const deLimite = celulaTexto(((atualLimite.values || [])[0] || [])[0]);
+            if (centavos(valorPlanilha(deLimite)) !== centavos(item.valor)) {
+              throw conflito("o limite do cartão pode ter mudado na planilha depois deste lançamento.", {
+                planilha: "limite " + deLimite, tentativa: "limite " + reais(item.valor || 0)
+              });
+            }
+          } else {
+            let deLimite = item.valorAnterior === undefined || item.valorAnterior === null
+              ? null : String(item.valorAnterior).replace(".", ",");
+            if (deLimite === null) {
+              const atualF = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
+              deLimite = celulaTexto(((atualF.values || [])[0] || [])[0]);
+            }
+            const trocouLimite = await trocarCelulaSe("CARTÃO", 3, 1, deLimite,
+              String(item.valor).replace(".", ","));
+            if (!trocouLimite) {
+              const atualLimite = await lerPlanilha(FONTES.financas, "CARTÃO!B4");
+              const agoraLimite = celulaTexto(((atualLimite.values || [])[0] || [])[0]);
+              if (centavos(valorPlanilha(agoraLimite)) !== centavos(item.valor)) {
+                throw conflito("o limite do cartão mudou na planilha depois deste lançamento.", {
+                  planilha: "limite " + agoraLimite, tentativa: "limite " + reais(item.valor || 0)
+                });
+              }
+            }
+          }
         } else if (item.tipo === "alerta-config") {
+          // So grava por cima do valor que o app conhecia ao lancar. Se a
+          // planilha mudou depois (edicao manual ou outro aparelho), vira
+          // conflito preservado para a decisao do Julio — nunca sobrescreve
+          // confiando apenas na leitura fresca nem no relogio do aparelho.
           const atualAlerta = await lerPlanilha(FONTES.financas, "RESUMO!H13:H14");
           const dePct = celulaTexto(((atualAlerta.values || [])[0] || [])[0]);
           const deSaldo = celulaTexto(((atualAlerta.values || [])[1] || [])[0]);
-          const trocouPct = await trocarCelulaSe("RESUMO", 12, 7, dePct,
-            String(item.creditoPct).replace(".", ","));
-          const trocouSaldo = await trocarCelulaSe("RESUMO", 13, 7, deSaldo,
-            String(item.saldoBaixo).replace(".", ","));
-          if (!trocouPct || !trocouSaldo) throw conflito("os alertas mudaram na planilha ao mesmo tempo.", {
-            planilha: "alerta cartão " + dePct + " · saldo mínimo " + deSaldo,
-            tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
-          });
+          const jaIgual = centavos(valorPlanilha(dePct)) === centavos(item.creditoPct) &&
+            centavos(valorPlanilha(deSaldo)) === centavos(item.saldoBaixo);
+          if (!jaIgual) {
+            const conhecido = item.forcar || (item.pctAnterior !== undefined && item.saldoAnterior !== undefined &&
+              centavos(valorPlanilha(dePct)) === centavos(item.pctAnterior) &&
+              centavos(valorPlanilha(deSaldo)) === centavos(item.saldoAnterior));
+            if (!conhecido) throw conflito("os alertas mudaram na planilha depois deste lançamento.", {
+              planilha: "alerta cartão " + dePct + " · saldo mínimo " + deSaldo,
+              tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
+            });
+            const trocouPct = await trocarCelulaSe("RESUMO", 12, 7, dePct,
+              String(item.creditoPct).replace(".", ","));
+            const trocouSaldo = trocouPct && await trocarCelulaSe("RESUMO", 13, 7, deSaldo,
+              String(item.saldoBaixo).replace(".", ","));
+            if (!trocouPct || !trocouSaldo) {
+              const relido = await lerPlanilha(FONTES.financas, "RESUMO!H13:H14");
+              const rPct = celulaTexto(((relido.values || [])[0] || [])[0]);
+              const rSaldo = celulaTexto(((relido.values || [])[1] || [])[0]);
+              if (!(centavos(valorPlanilha(rPct)) === centavos(item.creditoPct) &&
+                    centavos(valorPlanilha(rSaldo)) === centavos(item.saldoBaixo))) {
+                throw conflito("os alertas mudaram na planilha no instante da gravação.", {
+                  planilha: "alerta cartão " + rPct + " · saldo mínimo " + rSaldo,
+                  tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
+                });
+              }
+            }
+          }
         } else if (item.tipo === "limite-cheque" || item.tipo === "parcelamento-novo") {
           // Sem equivalente na planilha nova: fica na fila, com aviso, sem apagar.
           throw new Error("Item antigo (" + item.tipo + ") não existe na planilha nova; ficou guardado na fila.");
