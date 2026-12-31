@@ -11,7 +11,7 @@
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.121</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.122</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -190,10 +190,7 @@
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Limite disponível do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
         <div class="caixa-resumo"><span>Fatura em aberto (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo"><span>Dívida total do cartão (confirmada)</span><strong id="fin-cartao-divida">R$ 0,00</strong><small id="fin-cartao-divida-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo caixa-contas"><span>📌 Contas pendentes (sem cartão, confirmadas)</span><strong id="fin-contas-pendentes">R$ 0,00</strong><small id="fin-contas-pendentes-pendente" class="ajuda" role="status"></small></div>
       </div>
-      <div id="fin-alertas"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
       <p id="fin-erro-sync" class="ajuda" role="status"></p>
       <div id="fin-historicas"></div>
@@ -226,7 +223,13 @@
           </select>
         </label>
         <p class="ajuda">No cartão: Saída = compra; Entrada = pagamento ou estorno. Transferência sai de um banco e entra no outro, sem contar duas vezes.</p>
-        <label>Data
+        <label>Situação
+          <select id="lanc-situacao">
+            <option value="Realizado">Já aconteceu (paga / recebida)</option>
+            <option value="Previsto">Ainda não (não paga / entrada prevista)</option>
+          </select>
+        </label>
+        <label>Data / vencimento
           <input id="lanc-data" type="date">
         </label>
         <label>Valor em reais
@@ -236,30 +239,6 @@
           <input id="lanc-historico" type="text" placeholder="Ex.: salário ou internet" autocomplete="off">
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
-      </form>
-    </div>
-    <div class="cartao">
-      <h3 style="background:#b45309;color:#fff;padding:10px;border-radius:10px">📌 Contas a pagar (sem cartão)</h3>
-      <ul id="fin-contas-lista" class="lista"></ul>
-      <form id="form-conta-pagar">
-        <label>Vencimento
-          <input id="conta-vencimento" type="date">
-        </label>
-        <label>Banco de pagamento
-          <select id="conta-banco">
-            <option value="Itaú">🏦 Itaú</option>
-            <option value="Inter">🏦 Inter</option>
-            <option value="Santander">🏦 Santander</option>
-            <option value="Jota">🏦 Jota</option>
-          </select>
-        </label>
-        <label>Descrição
-          <input id="conta-descricao" type="text" placeholder="Ex.: energia" autocomplete="off" required aria-label="Descrição da conta">
-        </label>
-        <label>Valor em reais
-          <input id="conta-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 120,00" required aria-label="Valor da conta em reais">
-        </label>
-        <button type="submit" class="grande">Adicionar conta pendente</button>
       </form>
     </div>
     <div class="cartao">
@@ -280,16 +259,18 @@
       <ul id="fin-extrato-cartao" class="lista"></ul>
     </div>
     <div class="cartao">
-      <h3>⚠ Alertas</h3>
-      <form id="form-alertas">
-        <label>Avisar quando o cartão passar de (% do limite)
-          <input id="alerta-credito" type="number" step="1" min="1" max="100" inputmode="numeric">
-        </label>
-        <label>Avisar quando o saldo do banco ficar abaixo de (R$)
-          <input id="alerta-saldo" type="number" step="0.01" min="0" inputmode="decimal">
-        </label>
-        <button type="submit" class="grande">Guardar alertas</button>
-      </form>
+      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">📅 Planejamento do mês</h3>
+      <label>Mês
+        <input id="plan-mes" type="month">
+      </label>
+      <label id="plan-fatura-escolha" hidden>Esse compromisso é a própria fatura?
+        <select id="plan-fatura-modo">
+          <option value="">Escolha para eu juntar certo</option>
+          <option value="mesma">É a mesma fatura (contar uma vez)</option>
+          <option value="separada">É outra conta (contar separado)</option>
+        </select>
+      </label>
+      <div id="fin-planejamento"></div>
     </div>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1_8Qc1eHPTMGkVOLAbpbmWbLqXcDYizJqiOBbhbBChH4/edit" target="_blank" rel="noopener">Abrir Finanças por banco e cartão — nova</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
   </section>
@@ -431,7 +412,7 @@
 </main>
 
 <footer>
-  <p>v.121. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.122. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
