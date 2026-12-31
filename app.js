@@ -153,8 +153,8 @@ function estadoInicial() {
     saldosBancos: {},      // {Itaú: -60.52, ...} lidos do RESUMO
     extratoBancos: {},     // {Itaú: [4 mais recentes], ...} lidos do EXTRATO (v.128)
     extratoCompleto: [],   // todos os lançamentos ativos (planejamento/contas)
-    cartaoNovo: null,      // {limiteTotal, limiteDisponivel, divida, fatura}
-    contasPagar: [],       // contas pendentes da guia CONTAS A PAGAR
+    cartaoNovo: null,      // {limiteTotal, limiteDisponivel, divida, fatura, faturaAberta}
+    contasPagar: [],       // saídas Previsto do EXTRATO (não pagas)
     alertasFin: { creditoPct: 80, saldoBaixo: 50 },
     chequePlanilha: null,  // {limite, usado, sobrou} da guia do mês
     ondeParei: [], pedagogico: null,
@@ -1487,7 +1487,7 @@ function desenharDiario() {
   });
 });
 
-/* ---------- Finanças (planilha nova: RESUMO/EXTRATO/CARTÃO/CONTAS A PAGAR) ---------- */
+/* ---------- Finanças (planilha nova: RESUMO/EXTRATO/CARTÃO) ---------- */
 /* v.125 — bancos: BANCOS = os da planilha (saldo/histórico, inclui
    Santander); bancosOpcoes = os das listas de escolha, que ele pode
    adicionar/retirar sem apagar nada. */
@@ -1793,7 +1793,8 @@ function cartaoComPendentes() {
   return { confirmado: conf, nPendentes: fila.length, delta: delta,
     comPendentes: { limiteTotal: conf.limiteTotal,
       limiteDisponivel: conf.limiteDisponivel - delta,
-      divida: conf.divida + delta, fatura: conf.fatura + delta } };
+      divida: Math.max(0, conf.divida + delta),
+      fatura: Math.max(0, conf.fatura + delta) } };
 }
 function contasPendentesComFila() {
   const conf = (estado.contasPagar || []).filter(function (c) { return c.status === "Pendente"; });
@@ -2441,14 +2442,14 @@ document.addEventListener("click", function (ev) {
   const pct = parseFloat(document.getElementById("alerta-credito").value.replace(",", "."));
   const saldo = parseFloat(document.getElementById("alerta-saldo").value.replace(",", "."));
   guardarComFeedback(botaoDoFormulario(ev), {
-    sucesso: "✓ Alertas salvos neste aparelho. ⏳ Ainda não sincronizados com a planilha — vão na próxima sincronização.",
+    sucesso: "✓ Alertas salvos neste aparelho.",
     executar: function () {
       if (isNaN(pct) || pct < 1 || pct > 100) { alert("Alerta do cartão: escreva um número de 1 a 100."); return false; }
       if (isNaN(saldo) || saldo < 0) { alert("Alerta de saldo: escreva um valor de zero para cima."); return false; }
-      const anterior = estado.alertasFin || { creditoPct: 80, saldoBaixo: 50 };
+      /* v.131: o RESUMO limpo não tem mais células de alerta (ele
+         pediu para tirar a encheção). Alerta é preferência deste
+         aparelho: salva aqui, sem fila e sem escrever na planilha. */
       estado.alertasFin = { creditoPct: pct, saldoBaixo: saldo };
-      enfileirar({ tipo: "alerta-config", creditoPct: pct, saldoBaixo: saldo,
-        pctAnterior: anterior.creditoPct, saldoAnterior: anterior.saldoBaixo });
       desenharFinancas();
     }
   });
@@ -3946,40 +3947,11 @@ async function sincronizarDeVerdade() {
             }
           }
         } else if (item.tipo === "alerta-config") {
-          // So grava por cima do valor que o app conhecia ao lancar. Se a
-          // planilha mudou depois (edicao manual ou outro aparelho), vira
-          // conflito preservado para a decisao do Julio — nunca sobrescreve
-          // confiando apenas na leitura fresca nem no relogio do aparelho.
-          const atualAlerta = await lerPlanilha(FONTES.financas, "RESUMO!H13:H14");
-          const dePct = celulaTexto(((atualAlerta.values || [])[0] || [])[0]);
-          const deSaldo = celulaTexto(((atualAlerta.values || [])[1] || [])[0]);
-          const jaIgual = centavos(valorPlanilha(dePct)) === centavos(item.creditoPct) &&
-            centavos(valorPlanilha(deSaldo)) === centavos(item.saldoBaixo);
-          if (!jaIgual) {
-            const conhecido = item.forcar || (item.pctAnterior !== undefined && item.saldoAnterior !== undefined &&
-              centavos(valorPlanilha(dePct)) === centavos(item.pctAnterior) &&
-              centavos(valorPlanilha(deSaldo)) === centavos(item.saldoAnterior));
-            if (!conhecido) throw conflito("os alertas mudaram na planilha depois deste lançamento.", {
-              planilha: "alerta cartão " + dePct + " · saldo mínimo " + deSaldo,
-              tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
-            });
-            const trocouPct = await trocarCelulaSe("RESUMO", 12, 7, dePct,
-              String(item.creditoPct).replace(".", ","));
-            const trocouSaldo = trocouPct && await trocarCelulaSe("RESUMO", 13, 7, deSaldo,
-              String(item.saldoBaixo).replace(".", ","));
-            if (!trocouPct || !trocouSaldo) {
-              const relido = await lerPlanilha(FONTES.financas, "RESUMO!H13:H14");
-              const rPct = celulaTexto(((relido.values || [])[0] || [])[0]);
-              const rSaldo = celulaTexto(((relido.values || [])[1] || [])[0]);
-              if (!(centavos(valorPlanilha(rPct)) === centavos(item.creditoPct) &&
-                    centavos(valorPlanilha(rSaldo)) === centavos(item.saldoBaixo))) {
-                throw conflito("os alertas mudaram na planilha no instante da gravação.", {
-                  planilha: "alerta cartão " + rPct + " · saldo mínimo " + rSaldo,
-                  tentativa: "alerta cartão " + item.creditoPct + " · saldo mínimo " + reais(item.saldoBaixo || 0)
-                });
-              }
-            }
-          }
+          /* v.131: item antigo da fila. O RESUMO limpo não guarda mais
+             alerta (células retiradas a pedido dele); o valor fica
+             neste aparelho e o item sai da fila sem escrever em
+             célula invisível nem virar conflito para sempre. */
+          estado.alertasFin = { creditoPct: item.creditoPct, saldoBaixo: item.saldoBaixo };
         } else if (item.tipo === "limite-cheque" || item.tipo === "parcelamento-novo") {
           // Sem equivalente na planilha nova: fica na fila, com aviso, sem apagar.
           throw new Error("Item antigo (" + item.tipo + ") não existe na planilha nova; ficou guardado na fila.");
@@ -4240,7 +4212,7 @@ async function sincronizarDeVerdade() {
       }
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // Finanças (planilha nova): RESUMO, EXTRATO, CARTÃO e CONTAS A PAGAR.
+    // Finanças (planilha nova): RESUMO, EXTRATO e CARTÃO.
     (async function () { try {
       const rResumo = await lerPlanilha(FONTES.financas, "RESUMO!A:H");
       const resumo = rResumo.values || [];
@@ -4251,12 +4223,6 @@ async function sincronizarDeVerdade() {
       });
       BANCOS.forEach(function (b) { if (!(b in saldos)) saldos[b] = 0; });
       estado.saldosBancos = saldos;
-      const pct = valorPlanilha(resumo[12] && resumo[12][7]);
-      const saldoMin = valorPlanilha(resumo[13] && resumo[13][7]);
-      const alertaPendente = (estado.fila || []).some(function (i) { return i.tipo === "alerta-config"; });
-      if (!alertaPendente && pct > 0) {
-        estado.alertasFin = { creditoPct: pct, saldoBaixo: saldoMin };
-      }
       const rExtrato = await lerPlanilha(FONTES.financas, "EXTRATO!A:G");
       const porBanco = {};
       bancosConhecidos().forEach(function (b) { porBanco[b] = []; });
@@ -4287,11 +4253,18 @@ async function sincronizarDeVerdade() {
       estado.extratoBancos = porBanco;
       const rCartao = await lerPlanilha(FONTES.financas, "CARTÃO!A:F");
       const cartao = rCartao.values || [];
+      /* v.131: fatura = "ainda a pagar" (CARTÃO!E8 = fatura aberta
+         B11 menos pagamento já registrado). Ler só B11 fazia fatura
+         paga continuar aparecendo como devida no app. */
+      const faturaAberta = valorPlanilha(cartao[10] && cartao[10][1]);
+      const faturaAindaPagarCelula = cartao[7] && cartao[7][4];
       estado.cartaoNovo = {
         limiteTotal: valorPlanilha(cartao[3] && cartao[3][1]),
         divida: valorPlanilha(cartao[7] && cartao[7][1]),
         limiteDisponivel: valorPlanilha(cartao[8] && cartao[8][1]),
-        fatura: valorPlanilha(cartao[10] && cartao[10][1])
+        faturaAberta: faturaAberta,
+        fatura: faturaAindaPagarCelula === undefined || faturaAindaPagarCelula === ""
+          ? faturaAberta : valorPlanilha(faturaAindaPagarCelula)
       };
       estado.cartaoCompleto = cartao.slice(12)
         .filter(function (l) { return String(l[1] || "").trim() && !linhaInativa(l); })
@@ -4306,8 +4279,15 @@ async function sincronizarDeVerdade() {
          bancos. cartaoCompleto continua com TODOS os movimentos,
          para a conferência de possível duplicação. */
       estado.ultimosCartao = estado.cartaoCompleto.slice(-4).reverse();
+      /* Guia antiga CONTAS A PAGAR: na planilha atual ela não existe
+         e não é lida (sem erro a cada sincronização); se um dia ela
+         voltar/estiver numa cópia antiga, linhas históricas dela
+         continuam aparecendo para decisão dele. */
       let rContas = { values: [] };
-      try { rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F"); } catch (e) { /* aba migrada/excluída */ }
+      try {
+        await sheetIdDaGuia("CONTAS A PAGAR");
+        rContas = await lerPlanilha(FONTES.financas, "CONTAS A PAGAR!A:F");
+      } catch (e) { /* guia extinta na planilha atual */ }
       // Linhas antigas marcadas Excluído/Substituído: mostradas para o
       // Júlio decidir; nunca removidas sem backup + confirmação dele.
       estado.linhasHistoricasFinancas = []
@@ -4786,7 +4766,7 @@ function montarPlanilhasHtml(e) {
       ["Limite total", reais(cartao.limiteTotal || 0)],
       ["Limite disponível", reais(cartao.limiteDisponivel || 0)],
       ["Dívida total", reais(cartao.divida || 0)],
-      ["Fatura aberta", reais(cartao.fatura || 0)]
+      ["Fatura ainda a pagar", reais(cartao.fatura || 0)]
     ]) + tabela(["Data", "Descrição", "Tipo", "Valor"],
       ultimosCartaoTela.map(function (l) {
         return [l.data || "", l.historico || "", l.rotulo || "", reais(Math.abs(l.valor || 0))];
