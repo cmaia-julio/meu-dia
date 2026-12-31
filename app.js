@@ -606,6 +606,7 @@ window.addEventListener("online", desenharCabecalho);
 window.addEventListener("offline", desenharCabecalho);
 
 function desenharFila() {
+  if (typeof desenharAvisoMedicacoes === "function") desenharAvisoMedicacoes();
   const topo = document.getElementById("fila-topo");
   if (topo) {
     const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
@@ -1242,62 +1243,84 @@ function lerHorarios(texto) {
     .map(function (h) { const p = h.split(":"); return p[0].padStart(2, "0") + ":" + p[1]; });
   return Array.from(new Set(horarios)).sort();
 }
+/* v.133: tela de medicações simples (pedido do Júlio, 31/12/2026):
+   nome e horários em uma linha, Retirar ao lado; acrescentar com dois
+   campos só; aviso de sincronização visível. Depois de acrescentar ou
+   retirar, os campos ficam em branco. */
+function desenharAvisoMedicacoes() {
+  const el = document.getElementById("medicacoes-sync");
+  if (!el) return;
+  const pendentes = (estado.fila || []).length;
+  if (estado.medicacoesNaoSincronizadas || pendentes > 0) {
+    el.textContent = navigator.onLine
+      ? "⏳ Esperando sincronizar."
+      : "📴 Guardado neste aparelho. Sincroniza quando a internet voltar.";
+  } else if (estado.ultimaSync) {
+    el.textContent = "✓ Sincronizado às " +
+      new Date(estado.ultimaSync).toLocaleTimeString("pt-BR",
+        { hour: "2-digit", minute: "2-digit" }) + ".";
+  } else {
+    el.textContent = "Ainda não sincronizou neste aparelho.";
+  }
+}
+function limparCamposMedicacao() {
+  const nome = document.getElementById("nova-medicacao-nome");
+  const horarios = document.getElementById("nova-medicacao-horarios");
+  if (nome) nome.value = "";
+  if (horarios) horarios.value = "";
+}
+function aposMudarMedicacao() {
+  estado.medicacoesNaoSincronizadas = true;
+  desenharDiario();
+  desenharAvisoMedicacoes();
+  if (navigator.onLine && estado.config && estado.config.clientId) {
+    clearTimeout(window.__syncMedTimer);
+    window.__syncMedTimer = setTimeout(function () { sincronizar("medicacao"); }, 800);
+  }
+}
 function desenharMedicacoes() {
   const caixa = document.getElementById("lista-medicacoes");
+  if (!caixa) return;
   caixa.innerHTML = "";
   estado.medicacoes.forEach(function (med) {
     const linha = document.createElement("div");
     linha.className = "medicacao";
     const nome = document.createElement("strong");
-    nome.textContent = med.nome + (med.dose ? " — dose: " + med.dose : "");
-    const campo = document.createElement("input");
-    campo.type = "text"; campo.value = med.horarios.join(", ");
-    campo.setAttribute("aria-label", "Horários de " + med.nome);
-    const mudar = document.createElement("button");
-    mudar.type = "button"; mudar.textContent = "Mudar horários";
-    mudar.addEventListener("click", function () {
-      const novos = lerHorarios(campo.value);
-      guardarComFeedback(mudar, { sincroniza: false, executar: function () {
-        if (novos.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return false; }
-        med.horarios = novos;
-        desenharDiario();
-      } });
-    });
+    nome.textContent = med.nome + " — " + med.horarios.join(", ");
     const retirar = document.createElement("button");
     retirar.type = "button"; retirar.textContent = "Retirar";
     retirar.addEventListener("click", function () {
-      if (!confirm("Retirar " + med.nome + " das medicações? O que já foi registrado continua guardado.")) return;
-      guardarComFeedback(retirar, { sincroniza: false, executar: function () {
-        estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
-        desenharDiario();
-      } });
+      if (!confirm("Retirar " + med.nome + "? O que já foi registrado continua guardado.")) return;
+      guardarComFeedback(retirar, {
+        sucesso: "✓ Salvo neste aparelho.",
+        executar: function () {
+          estado.medicacoes = estado.medicacoes.filter(function (m) { return m.id !== med.id; });
+          aposMudarMedicacao();
+        },
+        limpar: limparCamposMedicacao });
     });
-    linha.appendChild(nome); linha.appendChild(campo);
-    linha.appendChild(mudar); linha.appendChild(retirar);
+    linha.appendChild(nome);
+    linha.appendChild(retirar);
     caixa.appendChild(linha);
   });
   if (estado.medicacoes.length === 0) {
     caixa.innerHTML = '<p class="vazio">Nenhuma medicação. Acrescente abaixo.</p>';
   }
+  desenharAvisoMedicacoes();
 }
 (document.getElementById("form-medicacao") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const nome = document.getElementById("nova-medicacao-nome").value.trim();
   const horarios = lerHorarios(document.getElementById("nova-medicacao-horarios").value);
-  const doseNova = (document.getElementById("nova-medicacao-dose") || {}).value || "";
-  guardarComFeedback(botaoDoFormulario(ev), { sincroniza: false,
+  guardarComFeedback(botaoDoFormulario(ev), {
+    sucesso: "✓ Salvo neste aparelho.",
     executar: function () {
       if (!nome) return false;
-      if (horarios.length === 0) { alert("Escreva os horários assim: 06:00, 14:00, 22:00"); return false; }
-      estado.medicacoes.push({ id: novoId(), nome: nome, horarios: horarios, dose: doseNova.trim() });
-      desenharDiario();
+      if (horarios.length === 0) { alert("Escreva o horário assim: 06:00"); return false; }
+      estado.medicacoes.push({ id: novoId(), nome: nome, horarios: horarios, dose: "" });
+      aposMudarMedicacao();
     },
-    limpar: function () {
-      document.getElementById("nova-medicacao-nome").value = "";
-      document.getElementById("nova-medicacao-horarios").value = "";
-      const campoDose = document.getElementById("nova-medicacao-dose");
-      if (campoDose) campoDose.value = "";
-    } });
+    limpar: limparCamposMedicacao });
 });
 /* v.125 — ciclo do dia: completo só quando TODAS as doses das
    medicações cadastradas estiverem registradas. O acompanhamento
@@ -1430,7 +1453,7 @@ function desenharDiario() {
     });
   });
   if (estado.medicacoes.length === 0) {
-    caixa.innerHTML = '<p class="vazio">Nenhuma medicação cadastrada. Acrescente em “Minhas medicações”.</p>';
+    caixa.innerHTML = '<p class="vazio">Nenhuma medicação cadastrada. Acrescente em “Medicações”.</p>';
   }
   const ciclo = cicloDosesHoje();
   const elCiclo = document.getElementById("ciclo-doses");
@@ -4429,6 +4452,9 @@ async function sincronizarDeVerdade() {
 ,
     ]) { await passo; }
     estado.ultimaSync = new Date().toISOString();
+    if (falhas.length === 0 && estado.fila.length === 0) {
+      estado.medicacoesNaoSincronizadas = false;
+    }
     estado.ultimoErroSync = falhas.length ? falhas[0] : "";
     salvar(); desenharTudo();
     const hora = new Date().toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });

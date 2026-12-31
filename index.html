@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=132">
+<link rel="stylesheet" href="styles.css?v=133">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.132</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.133</span></h1>
   <p id="data-hoje"></p>
   <p id="fila-topo" class="status"></p>
   <p id="ultima-sync-topo" class="status"></p>
@@ -186,21 +186,19 @@
     <div id="doses"></div>
     <p id="ciclo-doses" class="ajuda" role="status"></p>
     <div class="cartao">
-      <h3>Minhas medicações</h3>
-      <p class="ajuda">Acrescente, retire ou mude os horários. Vale daqui pra frente; o que já foi registrado não muda.</p>
+      <h3>Medicações</h3>
       <div id="lista-medicacoes"></div>
+      <h4>Acrescentar medicação</h4>
       <form id="form-medicacao">
         <label>Nome da medicação
-          <input id="nova-medicacao-nome" type="text" placeholder="Ex.: Carbamazepina" required>
+          <input id="nova-medicacao-nome" type="text" autocomplete="off" required>
         </label>
-        <label>Horários, separados por vírgula
-          <input id="nova-medicacao-horarios" type="text" placeholder="Ex.: 06:00, 14:00, 22:00" required>
+        <label>Horário
+          <input id="nova-medicacao-horarios" type="text" autocomplete="off" required>
         </label>
-        <label>Dose, como está na receita (se quiser anotar)
-          <input id="nova-medicacao-dose" type="text" placeholder="Ex.: a dose escrita na sua receita" autocomplete="off">
-        </label>
-        <button type="submit" class="grande">Acrescentar medicação</button>
+        <button type="submit" class="grande">Acrescentar</button>
       </form>
+      <p id="medicacoes-sync" class="medicacoes-sync" role="status"></p>
     </div>
     <div class="cartao">
       <h3>Adicionar sintomas</h3>
@@ -463,11 +461,11 @@
 </main>
 
 <footer>
-  <p>v.132. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.133. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=132"></script>
+<script src="app.js?v=133"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
