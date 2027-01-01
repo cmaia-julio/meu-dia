@@ -261,7 +261,8 @@ function estadoInicial() {
           { id: novoId(), texto: "Exemplo: outra subtarefa", feita: true }
         ] }
     ],
-    compromissos: [],      // {id,texto,data,hora,googleId} — com hora, vão para o Google Agenda
+    compromissos: [],      // {id,texto,data,hora,googleId,concluido} — eventos do Google Agenda
+    concluidosHoje: [],    // v.152: {tipo,id,googleId,texto,data,hora,em} p/ desfazer no mesmo dia
     blocos: {},            // "2026-12-28": [true,false,false]
     caixaEntrada: [],      // ideias sem data da guia CAIXA ENTRADA — só leitura
     postagens: [
@@ -333,6 +334,7 @@ function migrarEstado() {
     t.subtarefas.forEach(function (sub) { if (!sub.id) sub.id = novoId(); });
   });
   if (!Array.isArray(estado.compromissos)) estado.compromissos = [];
+  if (!Array.isArray(estado.concluidosHoje)) estado.concluidosHoje = [];
   // Finanças planilha nova (v.110): campos novos sem apagar nada do aparelho.
   if (!estado.saldosBancos) estado.saldosBancos = {};
   if (!estado.extratoBancos) estado.extratoBancos = {};
@@ -760,6 +762,9 @@ function enfileirar(item) {
     if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
     if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
     if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque" || i.tipo === "alerta-config") return i.tipo;
+    if (i.tipo === "tarefa-feita") return "tarefa-feita|" + i.tarefaId;
+    if (i.tipo === "subtarefa-feita") return "subtarefa-feita|" + i.subId;
+    if (i.tipo === "evento-concluido") return "evento-concluido|" + (i.googleId || i.compromissoId);
     if (i.tipo === "tarefa-adiar") return "tarefa-adiar|" + i.tarefaId;
     if (i.tipo === "compromisso-adiar") return "compromisso-adiar|" + i.compromissoId;
     return null;
@@ -1012,11 +1017,59 @@ function botaoAdiarCompromisso(c) {
   });
   return b;
 }
+/* ---------- v.152: tique de mão dupla (agenda e tarefas) ----------
+   Tarefa ticada conclui no Google Tasks (status completed; desfazer
+   volta para needsAction). Evento ticado NÃO é apagado nem muda de
+   título/hora: ganha uma marca invisível no próprio evento do Google
+   Agenda (extendedProperties.private.meuDiaConcluido, com data e hora
+   do tique), some da lista do dia aqui e no painel, e o histórico
+   continua no Google Agenda. Desfazer tira a marca. Sem internet, o
+   tique fica na fila e vai na sincronização; última anotação vence. */
+function registrarConcluidoHoje(tipo, item) {
+  const hoje = hojeISO();
+  estado.concluidosHoje = (estado.concluidosHoje || []).filter(function (r) {
+    return r.data === hoje && !(r.tipo === tipo &&
+      ((r.googleId && item.googleId && r.googleId === item.googleId) || r.id === item.id));
+  });
+  estado.concluidosHoje.push({ tipo: tipo, id: item.id, googleId: item.googleId || null,
+    texto: item.texto, data: hoje, hora: item.hora || "", em: new Date().toISOString() });
+}
+function tirarRegistroConcluido(tipo, item) {
+  estado.concluidosHoje = (estado.concluidosHoje || []).filter(function (r) {
+    return !(r.tipo === tipo &&
+      ((r.googleId && item.googleId && r.googleId === item.googleId) || r.id === item.id));
+  });
+}
+function concluirTarefa(t, marcada) {
+  const anterior = !!t.feita;
+  t.feita = marcada;
+  if (marcada) registrarConcluidoHoje("tarefa", t); else tirarRegistroConcluido("tarefa", t);
+  desenharTarefas(); desenharPrazos(); desenharResumo();
+  enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita,
+    anterior: anterior, googleId: t.googleId || null });
+}
+function concluirEvento(c, marcado) {
+  c.concluido = marcado;
+  if (marcado) registrarConcluidoHoje("evento", c); else tirarRegistroConcluido("evento", c);
+  desenharCompromissos(); desenharResumo();
+  enfileirar({ tipo: "evento-concluido", compromissoId: c.id, texto: c.texto,
+    data: c.data, hora: c.hora, concluido: marcado, googleId: c.googleId || null });
+}
+function caixaTique(rotulo, aoTicar) {
+  const check = document.createElement("input");
+  check.type = "checkbox"; check.checked = false;
+  check.setAttribute("aria-label", rotulo);
+  check.addEventListener("change", function () {
+    const marcada = check.checked;
+    guardarComFeedback(check, { executar: function () { aoTicar(marcada); } });
+  });
+  return check;
+}
 function desenharCompromissos() {
   const ul = document.getElementById("lista-compromissos");
   const hoje = hojeISO();
   const deHoje = estado.compromissos
-    .filter(c => c.data === hoje)
+    .filter(c => c.data === hoje && !c.concluido)
     .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
   ul.innerHTML = "";
   if (!deHoje.length) {
@@ -1024,7 +1077,13 @@ function desenharCompromissos() {
   }
   deHoje.forEach(function (c) {
     const li = document.createElement("li");
-    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
+    li.className = "resumo-item";
+    const span = document.createElement("span");
+    span.className = "texto";
+    span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
+    li.append(caixaTique("Encerrar evento: " + c.texto, function (m) {
+      if (m) concluirEvento(c, true);
+    }), span);
     ul.appendChild(li);
   });
 }
@@ -1088,12 +1147,7 @@ function cartaoTarefa(t) {
   check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
   check.addEventListener("change", function () {
     const marcada = check.checked;
-    guardarComFeedback(check, { executar: function () {
-      const anterior = !!t.feita;
-      t.feita = marcada; desenharTarefas(); desenharPrazos(); desenharResumo();
-      enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita,
-        anterior: anterior, googleId: t.googleId || null });
-    } });
+    guardarComFeedback(check, { executar: function () { concluirTarefa(t, marcada); } });
   });
   const span = document.createElement("span");
   span.className = "texto";
@@ -1111,7 +1165,7 @@ function cartaoTarefa(t) {
       desenharTarefas(); desenharPrazos();
     } });
   });
-  linha.append(span); // v.144: só leitura
+  linha.append(check, span); // v.152: tique encerra a tarefa (mão dupla)
   cartao.appendChild(linha);
 
   const ul = document.createElement("ul");
@@ -1133,7 +1187,7 @@ function cartaoTarefa(t) {
     });
     const txt = document.createElement("span");
     txt.className = "texto"; txt.textContent = sub.texto;
-    li.append(txt);
+    li.append(c, txt);
     ul.appendChild(li);
   });
   cartao.appendChild(ul);
@@ -5290,10 +5344,11 @@ async function sincronizarDeVerdade() {
     _emBrancoCache = null;
     const restantes = estado.fila.slice();
     for (const item of estado.fila.slice()) {
-      /* v.144: agenda e tarefas mão única, de lá para cá. Pedido antigo
-         na fila não escreve mais no Google Agenda/Tarefas; fica
-         guardado no aparelho, sem apagar evento nem tarefa. */
-      if (["tarefa-nova","subtarefa-nova","tarefa-feita","subtarefa-feita",
+      /* v.152: mão dupla só no tique (tarefa-feita, subtarefa-feita,
+         evento-concluido). Pedido antigo de criar/adiar continua sem
+         escrever no Google Agenda/Tarefas; fica guardado no aparelho,
+         sem apagar evento nem tarefa. */
+      if (["tarefa-nova","subtarefa-nova",
            "tarefa-adiar","compromisso-novo","compromisso-adiar"].indexOf(item.tipo) >= 0) continue;
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
@@ -5521,6 +5576,37 @@ async function sincronizarDeVerdade() {
               "a data da tarefa “" + (item.texto || "") + "”", item.data,
               item.anterior || null);
           }
+        } else if (item.tipo === "evento-concluido") {
+          /* Encerra sem apagar: marca invisível no próprio evento.
+             Relê antes, preserva as outras marcas, grava só a nossa,
+             relê depois conferindo. Desfazer tira a marca. */
+          if (item.googleId) {
+            const urlEv = "https://www.googleapis.com/calendar/v3/calendars/primary/events/" +
+              encodeURIComponent(item.googleId);
+            let evAtual = null;
+            try { evAtual = await chamarGoogle(urlEv); }
+            catch (e) { if (!/\b404\b/.test(e.message || "")) throw e; }
+            if (evAtual) {
+              const privadas = Object.assign({},
+                (evAtual.extendedProperties && evAtual.extendedProperties.private) || {});
+              if (item.concluido) privadas.meuDiaConcluido = item.criadoEm || new Date().toISOString();
+              else delete privadas.meuDiaConcluido;
+              const cabecalhosEv = { "Content-Type": "application/json" };
+              if (evAtual.etag) cabecalhosEv["If-Match"] = evAtual.etag;
+              await chamarGoogle(urlEv, { method: "PATCH", headers: cabecalhosEv,
+                body: JSON.stringify({ extendedProperties: { private: privadas } }) });
+              const depoisEv = await chamarGoogle(urlEv);
+              const marcaDepois = depoisEv.extendedProperties &&
+                depoisEv.extendedProperties.private &&
+                depoisEv.extendedProperties.private.meuDiaConcluido;
+              if (!!marcaDepois !== !!item.concluido) {
+                throw new Error("o evento “" + (item.texto || "") +
+                  "” não confirmou o encerramento no Google Agenda; o pedido ficou na fila.");
+              }
+            }
+            // 404: evento já não existe no Google; nada a encerrar.
+          }
+          // sem googleId (nunca veio do Google), fica só neste aparelho
         } else if (item.tipo === "compromisso-adiar") {
           let googleId = item.googleId;
           if (!googleId) {
@@ -5630,6 +5716,10 @@ async function sincronizarDeVerdade() {
         "&timeMax=" + encodeURIComponent(fim.toISOString()) +
         "&singleEvents=true&orderBy=startTime";
       const r = await chamarGoogle(url);
+      const pendentesEvento = {};
+      (estado.fila || []).forEach(function (i) {
+        if (i.tipo === "evento-concluido" && i.googleId) pendentesEvento[i.googleId] = !!i.concluido;
+      });
       const vindos = (r.items || []).map(function (ev) {
         const diaTodo = ev.start && ev.start.date && !ev.start.dateTime;
         const quando = ev.start && (ev.start.dateTime || ev.start.date) || "";
@@ -5640,11 +5730,27 @@ async function sincronizarDeVerdade() {
             : d ? d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0") : hoje,
           hora: d
             ? String(d.getHours()).padStart(2, "0") + ":" + String(d.getMinutes()).padStart(2, "0")
-            : "dia todo"
+            : "dia todo",
+          concluido: ev.id in pendentesEvento ? pendentesEvento[ev.id]
+            : !!(ev.extendedProperties && ev.extendedProperties.private &&
+                 ev.extendedProperties.private.meuDiaConcluido)
         };
       });
       const locais = estado.compromissos.filter(c => !c.googleId);
       estado.compromissos = vindos.concat(locais);
+      /* Registro de desfazer acompanha o Google: evento que voltou a
+         aberto em outro lugar (sem pendente aqui) sai do registro;
+         evento concluído lá entra, para poder desfazer aqui. */
+      vindos.forEach(function (c) {
+        if (c.googleId in pendentesEvento) return;
+        if (c.concluido) {
+          if (!(estado.concluidosHoje || []).some(r => r.tipo === "evento" && r.googleId === c.googleId)) {
+            registrarConcluidoHoje("evento", c);
+          }
+        } else {
+          tirarRegistroConcluido("evento", c);
+        }
+      });
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Hoje e Prazos: tarefas com data e subtarefas da lista "Minhas tarefas"
@@ -5652,13 +5758,18 @@ async function sincronizarDeVerdade() {
       const listaId = await pegarListaTarefas();
       const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
       const itens = r.items || [];
+      const pendentesTarefa = {};
+      (estado.fila || []).forEach(function (i) {
+        if (i.tipo === "tarefa-feita" && i.googleId) pendentesTarefa[i.googleId] = !!i.feita;
+      });
       if (itens.length) {
         const maes = itens.filter(t => !t.parent);
         const vindas = maes.map(function (t) {
           const anterior = estado.tarefas.find(x => x.googleId === t.id);
           return {
             id: anterior ? anterior.id : novoId(), googleId: t.id, texto: t.title,
-            feita: t.status === "completed",
+            feita: t.id in pendentesTarefa ? pendentesTarefa[t.id]
+              : t.status === "completed",
             data: t.due ? t.due.slice(0, 10) : hojeISO(),
             subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
               const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
@@ -5670,6 +5781,19 @@ async function sincronizarDeVerdade() {
         // tarefas locais ainda sem googleId (offline, na fila) não somem
         const locais = estado.tarefas.filter(t => !t.googleId && !t.exemplo);
         estado.tarefas = vindas.concat(locais);
+        vindas.forEach(function (t) {
+          if (t.googleId in pendentesTarefa) return;
+          const mae = itens.find(x => x.id === t.googleId);
+          const concluidaHoje = t.feita && mae && mae.completed &&
+            String(mae.completed).slice(0, 10) === hojeISO();
+          if (concluidaHoje) {
+            if (!(estado.concluidosHoje || []).some(r => r.tipo === "tarefa" && r.googleId === t.googleId)) {
+              registrarConcluidoHoje("tarefa", t);
+            }
+          } else if (!t.feita) {
+            tirarRegistroConcluido("tarefa", t);
+          }
+        });
       }
     } catch (e) { falhas.push(e.message); } })()
 ,
@@ -6240,6 +6364,18 @@ document.addEventListener("visibilitychange", function () {
   }
 });
 setInterval(function () { sincronizarSePuder("automatica"); }, 60 * 1000);
+/* v.152: de hora em hora, na hora cheia programada (08h, 09h, 10h...),
+   sincroniza sozinho com o app aberto — além de ao abrir, ao voltar
+   ao app, no botão Sincronizar e logo depois de cada tique. */
+(function agendarHoraCheia() {
+  const agora = new Date();
+  const proxima = new Date(agora.getFullYear(), agora.getMonth(), agora.getDate(),
+    agora.getHours() + 1, 0, 5, 0);
+  setTimeout(function () {
+    sincronizarSePuder("hora-programada");
+    agendarHoraCheia();
+  }, Math.max(1000, proxima.getTime() - agora.getTime()));
+})();
 setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
@@ -6408,7 +6544,7 @@ function desenharResumo() {
   const hoje = hojeISO();
   const deHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje && !t.exemplo);
   const atrasadas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje && !t.exemplo);
-  const eventosHoje = (estado.compromissos || []).filter(c => c.data === hoje)
+  const eventosHoje = (estado.compromissos || []).filter(c => c.data === hoje && !c.concluido)
     .sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
   const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
   const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
@@ -6425,7 +6561,9 @@ function desenharResumo() {
     const span = document.createElement("span");
     span.className = "texto" + (atrasada ? " vencida" : "");
     span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
-    li.append(span);
+    li.append(caixaTique("Encerrar tarefa: " + t.texto, function (m) {
+      if (m) concluirTarefa(t, true);
+    }), span);
     ul.appendChild(li);
   }
   tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
@@ -6443,13 +6581,49 @@ function desenharResumo() {
     const span = document.createElement("span");
     span.className = "texto";
     span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
-    li.append(span);
+    li.append(caixaTique("Encerrar evento: " + c.texto, function (m) {
+      if (m) concluirEvento(c, true);
+    }), span);
     ul.appendChild(li);
   });
   if (!eventosHoje.length) {
     const li = document.createElement("li");
     li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
     ul.appendChild(li);
+  }
+  const concluidos = (estado.concluidosHoje || []).filter(r => r.data === hoje);
+  if (concluidos.length) {
+    tituloResumo("Concluídos hoje: " + concluidos.length + " (ticou sem querer? desfaz aqui)");
+    concluidos.forEach(function (r) {
+      const li = document.createElement("li");
+      li.className = "resumo-item";
+      const span = document.createElement("span");
+      span.className = "texto";
+      span.textContent = "✓ " + (r.hora ? r.hora + " — " : "") + r.texto +
+        (r.tipo === "evento" ? " (evento)" : " (tarefa)");
+      const desfazer = document.createElement("button");
+      desfazer.type = "button"; desfazer.className = "adiar";
+      desfazer.textContent = "Desfazer";
+      desfazer.setAttribute("aria-label", "Desfazer conclusão: " + r.texto);
+      desfazer.addEventListener("click", function () {
+        guardarComFeedback(desfazer, { executar: function () {
+          if (r.tipo === "evento") {
+            const c = (estado.compromissos || []).find(x =>
+              (r.googleId && x.googleId === r.googleId) || x.id === r.id) ||
+              { id: r.id, googleId: r.googleId, texto: r.texto, data: r.data, hora: r.hora };
+            concluirEvento(c, false);
+          } else {
+            const t = (estado.tarefas || []).find(x =>
+              (r.googleId && x.googleId === r.googleId) || x.id === r.id);
+            if (t) concluirTarefa(t, false);
+            else tirarRegistroConcluido("tarefa", r);
+          }
+          desenharResumo();
+        } });
+      });
+      li.append(span, desfazer);
+      ul.appendChild(li);
+    });
   }
   const linhas = [estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"];
   linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });

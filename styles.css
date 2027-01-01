@@ -251,6 +251,10 @@ table.tabela td { border: none; border-bottom: 1px solid #e5e7eb; }
 #resumo-geral li.resumo-item { display: flex; align-items: center; gap: 12px; }
 #resumo-geral li.resumo-item input[type="checkbox"] { width: 32px; height: 32px; flex: none; accent-color: var(--verde); }
 #resumo-geral li.resumo-item .texto { flex: 1; font-weight: 600; }
+/* v.152: caixa de tique também na lista de eventos de hoje */
+#lista-compromissos li.resumo-item { display: flex; align-items: center; gap: 12px; }
+#lista-compromissos li.resumo-item input[type="checkbox"] { width: 32px; height: 32px; flex: none; accent-color: var(--roxo); }
+#lista-compromissos li.resumo-item .texto { flex: 1; min-width: 0; }
 
 
 /* Visual lavanda/roxo das prévias escolhidas por Júlio — 29/12/2026.
