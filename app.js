@@ -2648,6 +2648,15 @@ function desenharFinancas() {
     : temLimite ? reais(cart.limiteDisponivel) : "limite não cadastrado";
   set("fin-cartao-divida", cart.divida);
   set("fin-fatura", cart.fatura);
+  // v.151: valor deste mês primeiro, com vencimento da planilha;
+  // dívida total é de todos os meses e nunca soma com a fatura.
+  const elVencimento = document.getElementById("fin-fatura-vencimento");
+  if (elVencimento) {
+    const vencimento = (estado.cartaoNovo || {}).vencimento || "";
+    elVencimento.textContent = desatualizada ? ""
+      : vencimento ? "vence " + vencimento + " · só este mês"
+      : "só este mês";
+  }
   setPend("fin-cartao-limite-pendente", cartInfo.comPendentes.limiteDisponivel,
     temLimite && cartInfo.nPendentes > 0);
   // Ação na própria caixa do limite: excluir a linha Limite sincroniza
