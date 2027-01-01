@@ -245,3 +245,33 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   completas, 76 passaram e 0 falharam, incluindo 5 fantasmas limpos sem
   apagar lançamento, cheque disponível R$ 1,99 e o incidente do resíduo
   I/J preservado. Confirmação no celular segue pendente.
+
+## v.140 (31/12/2026) — Notificações enxutas + Planejamento fora da tela
+
+- Pedido do Júlio (31/12 21h06): "retira essa notificação das cinco
+  linhas. Melhor me da a opçao de apgar essas notificações. Tira o
+  planejamento do app". O bloco era o topo de toda tela: dois
+  parágrafos empilhados (fila/pendentes + última sincronização + erro
+  inteiro), cerca de cinco linhas no celular.
+- Agora é uma linha curta (ex.: "✓ Em dia · última sincronização
+  31/12 21:00" ou "⚠ 1 item aguardando sincronização") com botão
+  **Apagar notificações**. Apagar limpa só o aviso da tela: não apaga
+  dados, lançamentos, pendentes da fila nem o erro guardado. Com
+  pendente/conflito/duplicação/erro ainda ativo, fica só a linha
+  curta indicando; aviso novo (contagem ou erro diferente) volta a
+  aparecer. Em Finanças, as linhas de aviso também ficaram curtas e
+  respeitam o apagar (erro ativo continua indicado em uma linha).
+- Planejamento financeiro saiu da tela (cartão em Finanças e aba
+  PLANEJ. na vista Planilhas). A guia PLANEJ. da planilha continua
+  intacta e continua sendo lida na sincronização só para conferência
+  interna de fatura/cheque; nenhum dado ou fórmula foi tocado.
+  "EM PLANEJAMENTO" das Postagens (temas) não é planejamento
+  financeiro e continua como estava.
+- Testes fictícios isolados: `testes-sync/testes-v140.js` 17/17
+  (notificação enxuta, apagar sem tocar dados/pendentes, erro ativo
+  indicado, planejamento ausente) + regressão `testes-v139.js`
+  75/76 — a única falha é o teste que procurava o texto "v.139" na
+  tela. Nenhuma escrita na planilha real. Confirmação no celular
+  segue pendente.
+- Backup da v.139 e plano de volta em
+  `~/workspace/app-offline-julio-backup-v139-31dez-antes-v140/`.

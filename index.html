@@ -7,14 +7,19 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=138">
+<link rel="stylesheet" href="styles.css?v=140">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.139</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.140</span></h1>
   <p id="data-hoje"></p>
-  <p id="fila-topo" class="status"></p>
-  <p id="ultima-sync-topo" class="status"></p>
+  <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
+       Apagar limpa o aviso da tela; não apaga dados, pendentes nem
+       erro ativo (erro/pendente continuam indicados em uma linha). -->
+  <div id="notificacoes-topo" class="notificacoes-topo">
+    <p id="fila-topo" class="status" role="status"></p>
+    <button type="button" id="btn-apagar-notificacoes">Apagar notificações</button>
+  </div>
   <p id="sync-discreto" class="sync-discreto" role="status" hidden>Sincronizando…</p>
 </header>
 
@@ -335,10 +340,7 @@
       <h3 id="fin-titulo-cheque" style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
       <ul id="fin-extrato-cheque" class="lista"></ul>
     </div>
-    <div class="cartao">
-      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">📅 Planejamento</h3>
-      <div id="fin-planejamento"></div>
-    </div>
+    <!-- Planejamento financeiro retirado da tela em 31/12/2026 a pedido do Júlio (guia PLANEJ. da planilha intacta) -->
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI/edit" target="_blank" rel="noopener">Abrir PLANILHA FINANCEIRA - JULIO CESAR</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
@@ -486,11 +488,11 @@
 </main>
 
 <footer>
-  <p>v.139. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.140. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=138"></script>
+<script src="app.js?v=140"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

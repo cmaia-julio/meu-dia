@@ -583,3 +583,11 @@ select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58
   .secao-postagens { font-size: 20px; padding: 12px; }
 }
 .cartao-sintoma { border-left: 8px solid #6d28d9; }
+
+/* v.140: notificações enxutas — uma linha + botão de apagar */
+.notificacoes-topo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 2px 0; }
+.notificacoes-topo[hidden] { display: none; }
+.notificacoes-topo .status { flex: 1 1 200px; margin: 0; }
+#btn-apagar-notificacoes { min-height: 44px; padding: 8px 14px; font-size: 16px; font-weight: 700;
+  border-radius: 999px; border: 2px solid #6d28d9; background: #fff; color: #2e1a6b; cursor: pointer; }
+#btn-apagar-notificacoes[hidden] { display: none; }

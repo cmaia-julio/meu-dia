@@ -232,6 +232,7 @@ function estadoInicial() {
     remocoesHistoricas: [], // v.121: linhas antigas cuja remoção ele confirmou (não voltam na tela)
     cartaoCompleto: [],    // v.126: todos os movimentos ativos do cartão (conferir duplicados)
     duplicadosConfirmados: [], // v.126: grupos iguais que ele confirmou serem dois mesmo
+    notificacoesApagadas: "", // v.140: assinatura do aviso que ele apagou da tela (só tela)
     config: { clientId: "" }
   };
 }
@@ -294,6 +295,7 @@ function migrarEstado() {
   if (!Array.isArray(estado.remocoesHistoricas)) estado.remocoesHistoricas = [];
   if (!Array.isArray(estado.cartaoCompleto)) estado.cartaoCompleto = [];
   if (!Array.isArray(estado.duplicadosConfirmados)) estado.duplicadosConfirmados = [];
+  if (typeof estado.notificacoesApagadas !== "string") estado.notificacoesApagadas = "";
   if (!(estado.trilhaAtual >= 1 && estado.trilhaAtual <= 15)) estado.trilhaAtual = 1;
 }
 migrarEstado();
@@ -733,29 +735,72 @@ function desenharCabecalho() {
 window.addEventListener("online", desenharCabecalho);
 window.addEventListener("offline", desenharCabecalho);
 
+/* v.140: notificações enxutas (pedido do Júlio, 31/12 21h06 — tirar a
+   "notificação das cinco linhas" e dar opção de apagar). Antes eram
+   dois parágrafos empilhados no topo de toda tela (fila + última
+   sincronização + erro inteiro), ocupando cerca de cinco linhas no
+   celular. Agora é UMA linha curta + botão "Apagar notificações".
+   Apagar guarda só a assinatura do aviso exibido: não apaga dados,
+   lançamentos, pendentes da fila nem o erro guardado. Se houver
+   pendente/conflito/duplicação/erro ainda ativo, ele continua
+   indicado numa linha curta; aviso só informativo some de vez até
+   aparecer algo novo (contagem ou erro diferente volta a mostrar). */
+function dadosNotificacoes() {
+  const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
+  const nDuplicados = possiveisDuplicados().length;
+  const nFila = (estado.fila || []).length;
+  const erro = estado.ultimoErroSync || "";
+  return { nFila: nFila, nConflitos: nConflitos, nDuplicados: nDuplicados,
+    erro: erro, ativo: !!(nFila || nConflitos || nDuplicados || erro),
+    assinatura: [nFila, nConflitos, nDuplicados, erro].join("|") };
+}
+function notificacoesForamApagadas() {
+  return !!estado.notificacoesApagadas &&
+    estado.notificacoesApagadas === dadosNotificacoes().assinatura;
+}
+function apagarNotificacoes() {
+  estado.notificacoesApagadas = dadosNotificacoes().assinatura;
+  salvar();
+  desenharFila();
+  if (typeof desenharFinancas === "function") desenharFinancas();
+}
 function desenharFila() {
   if (typeof desenharAvisoMedicacoes === "function") desenharAvisoMedicacoes();
   const topo = document.getElementById("fila-topo");
+  const caixaNotif = document.getElementById("notificacoes-topo");
+  const btnApagar = document.getElementById("btn-apagar-notificacoes");
   if (topo) {
-    const nConflitos = (estado.fila || []).filter(function (i) { return i.conflito; }).length;
-    const nDuplicados = possiveisDuplicados().length;
-    const avisoDuplicados = nDuplicados
-      ? " ⚠ " + nDuplicados + (nDuplicados === 1 ? " possível duplicação" : " possíveis duplicações") +
-        " em Finanças para você conferir — nada foi apagado."
-      : "";
-    topo.textContent = (estado.fila.length === 0
-      ? "✓ Sincronização em dia — nada pendente."
-      : "⚠ " + estado.fila.length + (estado.fila.length === 1 ? " item esperando" : " itens esperando") + " sincronização." +
-        (nConflitos ? " " + nConflitos + (nConflitos === 1 ? " conflito esperando" : " conflitos esperando") +
-          " a sua decisão (em Finanças ou em Guardar e sincronizar)." : " Toque em ⟳ Sincronizar.")) +
-      avisoDuplicados;
-    topo.className = "status " + (estado.fila.length === 0 && !nDuplicados ? "online" : "offline");
+    const d = dadosNotificacoes();
+    const apagadas = notificacoesForamApagadas();
+    const partes = [];
+    if (d.nFila) partes.push("⚠ " + d.nFila +
+      (d.nFila === 1 ? " item aguardando" : " itens aguardando") + " sincronização");
+    if (d.nConflitos) partes.push(d.nConflitos +
+      (d.nConflitos === 1 ? " conflito para decidir" : " conflitos para decidir"));
+    if (d.nDuplicados) partes.push(d.nDuplicados +
+      (d.nDuplicados === 1 ? " possível duplicação" : " possíveis duplicações") + " em Finanças");
+    if (d.erro) partes.push(apagadas
+      ? "erro de sincronização ativo"
+      : "erro: " + (d.erro.length > 90 ? d.erro.slice(0, 90) + "…" : d.erro));
+    if (!partes.length) partes.push(estado.ultimaSync
+      ? "✓ Em dia · última sincronização " +
+        new Date(estado.ultimaSync).toLocaleString("pt-BR",
+          { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })
+      : "Ainda não sincronizou neste aparelho");
+    topo.textContent = partes.join(" · ");
+    topo.className = "status " + (d.ativo ? "offline" : "online");
+    // Apagou e não há nada ativo: a área some. Apagou com algo ativo:
+    // fica só a linha curta (sem botão, já foi apagado).
+    const esconderTudo = apagadas && !d.ativo;
+    if (caixaNotif) caixaNotif.hidden = esconderTudo;
+    topo.hidden = esconderTudo;
+    if (btnApagar) btnApagar.hidden = apagadas;
   }
-  const ult = document.getElementById("ultima-sync-topo");
-  if (ult) ult.textContent = (estado.ultimaSync
-    ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
-    : "Ainda não sincronizou neste aparelho.") +
-    (estado.ultimoErroSync ? " ⚠ Último erro: " + estado.ultimoErroSync : "");
+  const btnApagarNotif = document.getElementById("btn-apagar-notificacoes");
+  if (btnApagarNotif && !btnApagarNotif.__ligado) {
+    btnApagarNotif.__ligado = true;
+    btnApagarNotif.addEventListener("click", apagarNotificacoes);
+  }
   const el = document.getElementById("fila-status");
   if (el) el.textContent = estado.fila.length === 0
     ? "Nada esperando sincronização."
@@ -2225,37 +2270,9 @@ function linhaExtratoHtml(l, guia) {
     '<option value="excluir">Excluir</option>' +
     '<option value="editar">Editar</option>' + mover + moverBanco + "</select></div></li>";
 }
-function desenharPlanejamento() {
-  const caixa = document.getElementById("fin-planejamento"); if (!caixa) return;
-  const pl = estado.planejamentoNovo;
-  if (!pl) {
-    caixa.innerHTML = "<p class=\"ajuda\">Planejamento da planilha nova ainda não lido. " +
-      "Sincronize para trazer a guia PLANEJ. — nada foi inventado aqui.</p>";
-    return;
-  }
-  const linha = function (rotulo, valor, forte) {
-    return "<p" + (forte ? ' style="font-size:22px"' : "") + ">" + escHtml(rotulo) +
-      ": <strong>" + reais(valor || 0) + "</strong></p>";
-  };
-  caixa.innerHTML =
-    (pl.titulo ? "<p><strong>" + escHtml(pl.titulo) + "</strong></p>" : "") +
-    linha("Quanto entra", pl.entra) +
-    (pl.extra ? linha("Extra (se entrar)" + (pl.extraEntrou ? " — entrou" : " — ainda não"), pl.extra) : "") +
-    linha("Total que entra", pl.totalEntra) +
-    (pl.itens || []).map(function (i) { return linha(i.rotulo, i.valor); }).join("") +
-    linha("Fatura do cartão (uma vez)", pl.fatura) +
-    linha("Total que sai", pl.totalSai) +
-    linha("Sobra", pl.sobra, true) +
-    linha("Teto da fatura para não faltar", pl.tetoFatura) +
-    (pl.extra ? linha("Se o extra entrar, sobra", pl.sobraComExtra) : "") +
-    (typeof pl.chequeForaConta === "number"
-      ? linha("Cheque especial usado (fora da conta)", pl.chequeForaConta) : "") +
-    (typeof pl.cartaoForaConta === "number" && pl.cartaoForaConta
-      ? linha("Cartão de crédito, registro antigo (fora da conta — conferir)",
-          pl.cartaoForaConta) : "") +
-    '<p class="ajuda">Direto da guia PLANEJ. da planilha. Itens "fora da conta" ' +
-    "não entram nesta soma, para não contar duas vezes.</p>";
-}
+/* v.140: Planejamento financeiro fora da tela a pedido do Júlio
+   (31/12). estado.planejamentoNovo continua lido da guia PLANEJ.
+   só para conferência interna; nada é apagado da planilha. */
 function resumoSemBanco() {
   return (estado.resumoFinancas && typeof estado.resumoFinancas.semBanco === "number")
     ? estado.resumoFinancas.semBanco : 0;
@@ -2373,28 +2390,29 @@ function desenharFinancas() {
       return FIN_TIPOS_FILA.indexOf(i.tipo) >= 0;
     }).length;
     avisoPend.textContent = desatualizada
-      ? "⚠ Os números guardados são da planilha anterior. Sincronize para ler a planilha nova; nada foi apagado."
+      ? "⚠ Números da planilha anterior — sincronize para ler a nova."
       : nPend
-        ? "⚠ Valores grandes são os confirmados da planilha. Linhas com ⏳ incluem " + nPend +
-          " lançamento(s) aguardando envio, ainda não confirmados."
-        : "Valores confirmados da planilha, sem lançamento aguardando envio.";
+        ? "⏳ " + nPend + " aguardando envio — valores grandes são os confirmados."
+        : "";
   }
   const us = document.getElementById("fin-ultima-sync");
   if (us) {
     const boa = estado.financasUltimaLeituraBoaEm;
-    us.textContent = boa
-      ? "Última leitura boa das finanças: " +
-        new Date(boa).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) +
-        (estado.ultimoErroSync ? " (a leitura mais recente falhou; os números são desta última boa)" : "") + "."
-      : estado.ultimaSync
-        ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
-        : "Ainda não sincronizou neste aparelho.";
+    // v.140: linha informativa some quando ele apaga as notificações.
+    us.textContent = notificacoesForamApagadas() ? ""
+      : boa
+        ? "Última leitura boa: " +
+          new Date(boa).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
+        : estado.ultimaSync
+          ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
+          : "Ainda não sincronizou neste aparelho.";
   }
   const erroSync = document.getElementById("fin-erro-sync");
-  if (erroSync) erroSync.textContent = estado.ultimoErroSync
-    ? "⚠ Último erro de sincronização: " + estado.ultimoErroSync +
-      " O que não foi continua guardado neste aparelho."
-    : "";
+  if (erroSync) erroSync.textContent = !estado.ultimoErroSync ? ""
+    : notificacoesForamApagadas()
+      ? "⚠ Erro de sincronização ativo — toque em ⟳ Sincronizar."
+      : "⚠ Erro de sincronização: " + estado.ultimoErroSync +
+        " O que não foi continua guardado neste aparelho.";
   const hist = document.getElementById("fin-historicas");
   if (hist) hist.innerHTML = ""; // planilha nova não tem linha Excluído/Substituído
   desenharDuplicados();
@@ -2555,7 +2573,6 @@ function desenharFinancas() {
           : '<li class="vazio">Nada aqui ainda neste banco.</li>') + "</ul>";
     }).join("");
   }
-  desenharPlanejamento();
 }
 function jaNaFila(tipo, chave) {
   return (estado.fila || []).some(function (i) { return i.tipo === tipo && chave(i); });
@@ -5822,7 +5839,6 @@ function montarPlanilhasHtml(e) {
     return String(c.status || "Pendente").trim() === "Pendente";
   });
   const chequeFin = e.chequeNovo || {};
-  const planejFin = e.planejamentoNovo;
   const legado = e.legadoFinancas || {};
   const linhasLegado = [];
   Object.keys(legado.extratoBancos || {}).forEach(function (b) {
@@ -5888,14 +5904,6 @@ function montarPlanilhasHtml(e) {
               (o.nota ? " (" + o.nota + ")" : "")];
           })))]
       : []),
-    aba("PLANEJ.", planejFin
-      ? tabela(["", "Valor"], [
-          ["Total que entra", reais(planejFin.totalEntra || 0)],
-          ["Total que sai", reais(planejFin.totalSai || 0)],
-          ["Sobra", reais(planejFin.sobra || 0)],
-          ["Teto da fatura", reais(planejFin.tetoFatura || 0)]
-        ])
-      : '<p class="ajuda">Ainda não lido. Sincronize para trazer.</p>'),
     ...(linhasLegado.length ? [aba(
       "Histórico da planilha anterior (só neste aparelho)",
       tabela(["Data", "Banco (histórico antigo)", "Histórico", "Valor"],
