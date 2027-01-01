@@ -67,6 +67,22 @@ function normalizarSituacao(s) {
    legível da v.147 mantido (cartão largo, valor grande, Ação
    embaixo em largura toda), Situação fora do formulário, Data
    opcional, um Sincronizar só, o do menu. */
+/* v.149 (01/01/2027, seis sugestões aprovadas pelo Júlio):
+   1) ticou no Extrato, some e aparece "Pago. Desfazer" por alguns
+   segundos — desfazer volta Previsto na mesma linha (cancela a
+   pendência se ainda não enviou; se já enviou ou está enviando,
+   enfileira o contrário na mesma linha, sem duplicar);
+   2) saldo hoje, Não pagas e sobra sempre no topo de Finanças,
+   cartão pequeno fixo, mesmos números do RESUMO, resto embaixo;
+   3) Novo lançamento abre com o último banco usado, guardado no
+   aparelho (sem histórico, só a maioria comprovada do extrato);
+   4) lançamento igual em descrição e valor pergunta "já tem um
+   igual, é outro mesmo?" antes de gravar, sem bloquear o legítimo;
+   5) última sincronização confirmada sempre visível no topo, em
+   letra pequena, com pendentes/falha sem fingir sucesso;
+   6) botão grande de lançar na tela inicial abre o Novo
+   lançamento sem perder texto digitado. Extrato só não pagas,
+   ticou some, continua como na v.148. */
 /* v.145 (01/01/2027, prints do Júlio): limite que não existe não
    aparece como dinheiro. Só há limite livre se há limite cadastrado
    (linha Limite no EXTRATO, somada no RESUMO); sem isso a tela diz
@@ -292,6 +308,8 @@ function estadoInicial() {
     cartaoCompleto: [],    // v.126: todos os movimentos ativos do cartão (conferir duplicados)
     duplicadosConfirmados: [], // v.126: grupos iguais que ele confirmou serem dois mesmo
     notificacoesApagadas: "", // v.140: assinatura do aviso que ele apagou da tela (só tela)
+    ultimoBancoLancamento: "", // v.149: último banco usado, só neste aparelho
+    ultimaSyncConfirmada: "",  // v.149: só após sincronização confirmada (fila vazia, sem falha)
     config: { clientId: "" }
   };
 }
@@ -355,6 +373,8 @@ function migrarEstado() {
   if (!Array.isArray(estado.cartaoCompleto)) estado.cartaoCompleto = [];
   if (!Array.isArray(estado.duplicadosConfirmados)) estado.duplicadosConfirmados = [];
   if (typeof estado.notificacoesApagadas !== "string") estado.notificacoesApagadas = "";
+  if (!bancoValido(estado.ultimoBancoLancamento)) estado.ultimoBancoLancamento = "";
+  if (typeof estado.ultimaSyncConfirmada !== "string") estado.ultimaSyncConfirmada = "";
   if (!(estado.trilhaAtual >= 1 && estado.trilhaAtual <= 15)) estado.trilhaAtual = 1;
 }
 migrarEstado();
@@ -780,6 +800,24 @@ document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
 document.querySelectorAll("[data-atalho]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela(btn.dataset.atalho); window.scrollTo(0, 0); });
 });
+/* v.149: botão grande na tela inicial — um toque abre o formulário
+   de Novo lançamento em Finanças. Não limpa nada: texto já digitado
+   no formulário continua lá (desenharTudo preserva campo editado). */
+function abrirNovoLancamento() {
+  abrirTela("financas");
+  atualizarCamposLancamento();
+  const titulo = document.getElementById("novo-lancamento-titulo");
+  if (titulo && titulo.scrollIntoView) {
+    try { titulo.scrollIntoView({ block: "start" }); } catch (e) {}
+  }
+  const tipo = (document.getElementById("lanc-tipo") || {}).value || "saida";
+  const campo = document.getElementById(tipo === "pix" ? "pix-valor" : "lanc-valor");
+  if (campo && campo.focus) {
+    try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
+  }
+}
+(document.getElementById("btn-lancar-inicio") || document.createElement("button"))
+  .addEventListener("click", abrirNovoLancamento);
 /* v.124: "Início" no final de cada área volta à tela inicial. */
 document.querySelectorAll("[data-inicio]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela("hoje"); window.scrollTo(0, 0); });
@@ -790,10 +828,41 @@ try {
 } catch (e) {}
 
 /* ---------- cabeçalho e rede ---------- */
+/* v.149: última sincronização sempre visível no topo, letra
+   pequena. A hora só anda após sincronização CONFIRMADA (fila
+   vazia e nenhuma falha); pendente e falha aparecem ao lado, sem
+   fingir sucesso. Registro anterior a esta versão é dito como
+   anterior, nunca como confirmado. */
+function formatarDataHoraSync(iso) {
+  const d = new Date(iso);
+  if (isNaN(d.getTime())) return "";
+  return d.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit",
+    year: "numeric", hour: "2-digit", minute: "2-digit", second: "2-digit" });
+}
+function textoUltimaSyncTopo() {
+  let sincronizandoAgora = false;
+  try { sincronizandoAgora = !!_sincronizando; } catch (e) {}
+  const partes = [estado.ultimaSyncConfirmada
+    ? "Última sincronização confirmada: " + formatarDataHoraSync(estado.ultimaSyncConfirmada)
+    : "Ainda sem sincronização confirmada neste aparelho" +
+      (estado.ultimaSync
+        ? " · último registro anterior: " + formatarDataHoraSync(estado.ultimaSync)
+        : "")];
+  const nPend = (estado.fila || []).length;
+  if (nPend) partes.push("⚠ " + nPend + " aguardando envio");
+  if (estado.ultimoErroSync) partes.push("⚠ falha na última tentativa");
+  if (sincronizandoAgora) partes.push("sincronizando…");
+  return partes.join(" · ");
+}
+function desenharUltimaSyncTopo() {
+  const el = document.getElementById("ultima-sync-topo");
+  if (el) { el.textContent = textoUltimaSyncTopo(); el.hidden = false; }
+}
 function desenharCabecalho() {
   const agora = new Date();
   document.getElementById("data-hoje").textContent =
     agora.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  desenharUltimaSyncTopo();
 }
 window.addEventListener("online", desenharCabecalho);
 window.addEventListener("offline", desenharCabecalho);
@@ -828,6 +897,7 @@ function apagarNotificacoes() {
   if (typeof desenharFinancas === "function") desenharFinancas();
 }
 function desenharFila() {
+  desenharUltimaSyncTopo();
   if (typeof desenharAvisoMedicacoes === "function") desenharAvisoMedicacoes();
   const topo = document.getElementById("fila-topo");
   const caixaNotif = document.getElementById("notificacoes-topo");
@@ -1948,6 +2018,66 @@ function parecidoConta(nova) {
        normalizarDescricao(c.descricao) === normalizarDescricao(nova.descricao));
   }) || null;
 }
+/* v.149: aviso de duplicado antes de salvar. Igual em descrição
+   (normalizada só para comparar: caixa, acento e pontuação não
+   contam) e valor, entre o que já se conhece — pendentes deste
+   aparelho, extrato lido da planilha e lançamentos locais —
+   pergunta "já tem um igual, é outro mesmo?" mostrando o igual
+   encontrado. Confirmar grava outro igual (legítimo não é
+   bloqueado); cancelar não grava nada. */
+function igualLancamento(novo) {
+  const desc = normalizarDescricao(novo && novo.descricao);
+  if (!desc) return null;
+  const candidatos = [];
+  (estado.fila || []).forEach(function (i) {
+    if (i.tipo === "financa") candidatos.push({ data: dataBR(i.data),
+      descricao: i.historico, valor: i.valor, banco: i.banco || "",
+      origem: "Conta", fonte: "aguardando envio" });
+    else if (i.tipo === "cartao") candidatos.push({ data: dataBR(i.data),
+      descricao: i.historico, valor: i.valor, banco: "",
+      origem: "Cartão", fonte: "aguardando envio" });
+    else if (i.tipo === "pagamento-fatura") candidatos.push({ data: dataBR(i.data),
+      descricao: i.historico || "Pagamento fatura", valor: i.valor,
+      banco: i.banco || "", origem: "Cartão", fonte: "aguardando envio" });
+    else if (i.tipo === "cheque") candidatos.push({ data: dataBR(i.data),
+      descricao: i.historico, valor: i.valor, banco: i.banco || "",
+      origem: "Cheque especial", fonte: "aguardando envio" });
+    else if (i.tipo === "transferencia") candidatos.push({ data: dataBR(i.data),
+      descricao: i.historico, valor: i.valor, banco: i.origem || "",
+      origem: "Conta", fonte: "aguardando envio" });
+    else if (i.tipo === "conta-pagar-nova") candidatos.push({ data: dataBR(i.data),
+      descricao: i.descricao, valor: i.valor, banco: i.banco || "",
+      origem: "Conta", fonte: "aguardando envio" });
+  });
+  (estado.extratoCompleto || []).slice().reverse().forEach(function (l) {
+    if (["Limite", "Fatura"].indexOf(l.tipoExtrato) >= 0) return;
+    candidatos.push({ data: l.data, descricao: l.historico, valor: l.valor,
+      banco: l.banco || "", origem: l.origem || "Conta",
+      fonte: "confirmado na planilha" });
+  });
+  (estado.lancamentos || []).slice().reverse().forEach(function (l) {
+    candidatos.push({ data: dataBR(l.data), descricao: l.historico,
+      valor: l.valor, banco: l.banco || "", origem: "Conta",
+      fonte: "neste aparelho" });
+  });
+  return candidatos.find(function (c) {
+    return normalizarDescricao(c.descricao) === desc &&
+      centavos(Math.abs(c.valor || 0)) === centavos(Math.abs(novo.valor || 0));
+  }) || null;
+}
+function confirmarAntesDeSalvar(novo) {
+  const igual = igualLancamento(novo);
+  if (igual) {
+    return confirm("⚠ Já tem um igual, é outro mesmo?\n\n" +
+      (igual.data || "(sem data)") + " · " + (igual.descricao || "") + " · " +
+      reais(Math.abs(igual.valor || 0)) +
+      (igual.banco ? " · " + igual.banco : "") +
+      (igual.origem ? " · origem " + igual.origem : "") +
+      " (" + igual.fonte + ")" +
+      "\n\nConfirmar grava outro igual. Cancelar não grava nada.");
+  }
+  return confirmarParecido(parecidoLancamento(novo), "este lançamento");
+}
 function confirmarParecido(parecido, rotulo) {
   if (!parecido) return true;
   return confirm("⚠ Já existe um registro parecido:\n\n" +
@@ -2394,6 +2524,14 @@ function resumoSemBanco() {
   return (estado.resumoFinancas && typeof estado.resumoFinancas.semBanco === "number")
     ? estado.resumoFinancas.semBanco : 0;
 }
+/* v.149: valor do cartão do topo — negativo em vermelho e com
+   sinal (reais já traz o menos); positivo volta ao normal. */
+function pintarValorFinancas(id, valor, desatualizada) {
+  const e = document.getElementById(id); if (!e) return;
+  const negativo = !desatualizada && valor < 0;
+  if (e.classList && e.classList.toggle) e.classList.toggle("negativo", negativo);
+  e.style.color = negativo ? "#b91c1c" : "";
+}
 function desenharFinancas() {
   const el = document.getElementById("fin-saldo"); if (!el) return;
   const desatualizada = !!estado.financasDesatualizada;
@@ -2401,6 +2539,7 @@ function desenharFinancas() {
   const totalPend = saldoComPendentes();
   el.textContent = desatualizada ? "—" : reais(totalConf);
   el.style.color = totalConf < 0 ? "#b91c1c" : "#0c756c";
+  if (el.classList && el.classList.toggle) el.classList.toggle("negativo", totalConf < 0);
   const elPend = document.getElementById("fin-saldo-pendente");
   if (elPend) elPend.textContent = desatualizada
     ? "Aguardando a primeira leitura da planilha nova. Número guardado da " +
@@ -2438,6 +2577,7 @@ function desenharFinancas() {
   };
   setTexto("fin-vai-entrar", desatualizada ? "—" : reais(resumo.vaiEntrar || 0));
   setTexto("fin-sobra-compromissos", desatualizada ? "—" : reais(resumo.sobraCompromissos || 0));
+  pintarValorFinancas("fin-sobra-compromissos", resumo.sobraCompromissos || 0, desatualizada);
   const chequeInfo = chequeComPendentes();
   const cheque = chequeInfo.confirmado;
   setTexto("fin-cheque-usado", desatualizada ? "—" : reais(cheque.usado || 0));
@@ -2458,6 +2598,7 @@ function desenharFinancas() {
   const naoPagasValor = typeof resumo.naoPagas === "number"
     ? resumo.naoPagas : naoPagasInfo.confirmado;
   setTexto("fin-nao-pagas-total", desatualizada ? "—" : reais(naoPagasValor));
+  pintarValorFinancas("fin-nao-pagas-total", naoPagasValor, desatualizada);
   setTexto("fin-nao-pagas-qtd", desatualizada ? ""
     : naoPagasInfo.nConfirmadas + (naoPagasInfo.nConfirmadas === 1 ? " conta" : " contas") +
       (naoPagasInfo.nPendentes
@@ -2675,6 +2816,109 @@ function aplicarLocalTransacao(base, mudanca) {
     if (mudanca.data !== undefined) l.data = mudanca.data;
   });
 }
+/* v.149: desfazer o tique por alguns segundos. A baixa some da
+   lista e aparece "Pago. Desfazer" (entrada: "Recebido. Desfazer").
+   Desfazer volta a situação para Previsto na mesma linha, com a
+   data original, e o item reaparece — sem duplicar:
+   - baixa ainda pendente e sem envio em andamento: cancela a
+     pendência, nada vai para a planilha;
+   - baixa já enviada, enviando agora, com conflito ou erro:
+     enfileira o contrário (Previsto) na mesma linha, depois da
+     baixa na fila — a ordem garante o resultado final Previsto.
+   Erro ao desfazer mostra aviso e preserva o estado seguro
+   (baixa guardada como estava, nada duplicado). */
+let _desfazerBaixaAtual = null;
+let _desfazerBaixaTimer = null;
+function desfazerBaixa(info) {
+  const base = info.base;
+  const dataOriginal = base.dataOriginal || "";
+  const filaAntes = (estado.fila || []).slice();
+  const pendente = (estado.fila || []).find(function (i) {
+    return i.id === info.itemId && i.tipo === "situacao-transacao";
+  });
+  let sincronizandoAgora = false;
+  try { sincronizandoAgora = !!_sincronizando; } catch (e) {}
+  try {
+    if (pendente && !sincronizandoAgora && !pendente.conflito && !pendente.ultimoErro) {
+      estado.fila = estado.fila.filter(function (i) { return i.id !== pendente.id; });
+      aplicarLocalTransacao(base, { situacao: "Previsto", data: dataOriginal });
+      if (!salvarConfirmado()) throw new Error("salvar");
+    } else {
+      const itemDesfazer = enfileirar(Object.assign({}, base, {
+        tipo: "situacao-transacao", novaSituacao: "Previsto",
+        novaData: dataOriginal, situacaoOriginal: "Realizado",
+        dataOriginal: info.novaData }));
+      aplicarLocalTransacao(base, { situacao: "Previsto", data: dataOriginal });
+      if (!salvarConfirmado()) {
+        estado.fila = estado.fila.filter(function (i) { return i.id !== itemDesfazer.id; });
+        throw new Error("salvar");
+      }
+    }
+  } catch (e) {
+    estado.fila = filaAntes;
+    aplicarLocalTransacao(base, { situacao: "Realizado", data: info.novaData });
+    try { salvarConfirmado(); } catch (e2) {}
+    desenharFila(); desenharFinancas();
+    mostrarFeedback("erro", "⚠ Não consegui desfazer agora. A baixa " +
+      "continua guardada do jeito que estava, nada foi duplicado.");
+    return false;
+  }
+  desenharFila(); desenharFinancas();
+  mostrarFeedback("aparelho", "Desfeito. Voltou para o Extrato, como não paga.");
+  return true;
+}
+function mostrarAvisoDesfazerBaixa(info) {
+  try {
+    const caixa = caixaFeedback();
+    if (!caixa || typeof caixa.appendChild !== "function") return;
+    clearTimeout(_feedbackTimer);
+    clearTimeout(_desfazerBaixaTimer);
+    _desfazerBaixaAtual = info;
+    caixa.className = "feedback-acao feedback-google";
+    caixa.innerHTML = "";
+    const texto = document.createElement("span");
+    texto.className = "feedback-texto";
+    texto.textContent = info.base.valor < 0 ? "Pago." : "Recebido.";
+    caixa.appendChild(texto);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "feedback-desfazer";
+    btn.textContent = "Desfazer";
+    btn.addEventListener("click", function () {
+      if (_desfazerBaixaAtual !== info) return;
+      _desfazerBaixaAtual = null;
+      clearTimeout(_desfazerBaixaTimer);
+      btn.disabled = true;
+      desfazerBaixa(info);
+    });
+    caixa.appendChild(btn);
+    const fechar = document.createElement("button");
+    fechar.type = "button";
+    fechar.className = "feedback-fechar";
+    fechar.textContent = "Fechar";
+    fechar.setAttribute("aria-label", "Fechar aviso");
+    fechar.addEventListener("click", function () {
+      if (_desfazerBaixaAtual === info) _desfazerBaixaAtual = null;
+      clearTimeout(_desfazerBaixaTimer);
+      esconderFeedback();
+    });
+    caixa.appendChild(fechar);
+    caixa.hidden = false;
+    // Segura o envio automático até o aviso sair, para o aviso de
+    // sincronização não apagar o Desfazer da tela. Desfez: a
+    // pendência cancelada nem vai; não desfez: envia em seguida.
+    clearTimeout(window.__syncTimer);
+    window.__syncTimer = setTimeout(function () {
+      if (navigator.onLine && estado.config.clientId) sincronizar("pos-acao");
+    }, 8500);
+    _desfazerBaixaTimer = setTimeout(function () {
+      if (_desfazerBaixaAtual === info) {
+        _desfazerBaixaAtual = null;
+        esconderFeedback();
+      }
+    }, 8000);
+  } catch (e) {}
+}
 document.addEventListener("change", function (ev) {
   // v.145/v.148 caixa de seleção: ticar = baixa hoje (Realizado +
   // data do pagamento) na mesma linha da planilha, sem duplicar, e
@@ -2688,11 +2932,17 @@ document.addEventListener("change", function (ev) {
     const baseChk = baseTransacaoDataset(chk.dataset, chk.dataset.checkTransacao);
     const nova = chk.checked ? "Realizado" : "Previsto";
     const novaData = chk.checked ? dataBR(hojeISO()) : "";
+    let itemBaixaChk = null;
     guardarComFeedback(chk, { executar: function () {
-      enfileirar(Object.assign({ tipo: "situacao-transacao",
+      itemBaixaChk = enfileirar(Object.assign({ tipo: "situacao-transacao",
         novaSituacao: nova, novaData: novaData }, baseChk));
       aplicarLocalTransacao(baseChk, { situacao: nova, data: novaData });
       desenharFinancas();
+    }, aoSucesso: function () {
+      if (nova === "Realizado" && itemBaixaChk) {
+        mostrarAvisoDesfazerBaixa({ itemId: itemBaixaChk.id,
+          base: baseChk, novaData: novaData });
+      }
     } });
     return;
   }
@@ -2706,14 +2956,20 @@ document.addEventListener("change", function (ev) {
     const nova = acao === "situacao-realizado" ? "Realizado" : "Previsto";
     const rot = valor < 0 ? (nova === "Realizado" ? "paga" : "não paga") : (nova === "Realizado" ? "recebida" : "prevista");
     if (!confirm("Marcar " + historico + " (" + reais(Math.abs(valor)) + ") como " + rot + "? É o mesmo lançamento, sem duplicar.")) return;
+    let itemBaixaAcao = null;
+    let novaDataAcaoFeita = "";
     guardarComFeedback(s, { executar: function () {
-      // v.138: marcar paga/recebida não inventa data — a data do
-      // lançamento fica como está (inclusive sem data).
       const novaDataAcao = nova === "Realizado" ? dataBR(hojeISO()) : "";
-      enfileirar(Object.assign({ tipo: "situacao-transacao",
+      novaDataAcaoFeita = novaDataAcao;
+      itemBaixaAcao = enfileirar(Object.assign({ tipo: "situacao-transacao",
         novaSituacao: nova, novaData: novaDataAcao }, base));
       aplicarLocalTransacao(base, { situacao: nova, data: novaDataAcao });
       desenharFinancas();
+    }, aoSucesso: function () {
+      if (nova === "Realizado" && itemBaixaAcao) {
+        mostrarAvisoDesfazerBaixa({ itemId: itemBaixaAcao.id,
+          base: base, novaData: novaDataAcaoFeita });
+      }
     } });
     return;
   }
@@ -2950,14 +3206,42 @@ function atualizarCamposLancamento() {
   // caixa vazia. Quem diz se ocorreu é a caixa na transação.
 }
 function atualizarCampoDestino() { atualizarCamposLancamento(); }
-function desenharBancosOpcoes() {
-  ["lanc-banco"].forEach(function (id) {
-    const sel = document.getElementById(id);
-    if (!sel || !sel.options) return;
-    const atual = sel.value;
-    sel.value = bancoValido(atual) || "";
+/* v.149: lançamento rápido lembrando o último banco. Novo
+   lançamento abre com o último banco usado (guardado neste
+   aparelho); ele troca se for outro e a troca já fica guardada.
+   Primeira vez, sem histórico neste aparelho: só escolhe sozinho
+   o banco que for comprovadamente a maioria dos lançamentos de
+   conta já lidos da planilha (mais da metade, pelo menos 3) —
+   sem maioria comprovada, não inventa banco. */
+function bancoMaioriaExtrato() {
+  const cont = {}; let total = 0;
+  (estado.extratoCompleto || []).forEach(function (l) {
+    if (l.origem && l.origem !== "Conta") return;
+    const b = bancoValido(l.banco); if (!b) return;
+    cont[b] = (cont[b] || 0) + 1; total++;
   });
+  if (total < 3) return "";
+  const maior = BANCOS.slice()
+    .sort(function (a, b) { return (cont[b] || 0) - (cont[a] || 0); })[0];
+  return cont[maior] * 2 > total ? maior : "";
 }
+function desenharBancosOpcoes() {
+  const sel = document.getElementById("lanc-banco");
+  if (!sel || !sel.options) return;
+  sel.value = bancoValido(sel.value) ||
+    bancoValido(estado.ultimoBancoLancamento) ||
+    bancoMaioriaExtrato() || "";
+}
+(document.getElementById("lanc-banco") || document.createElement("select"))
+  .addEventListener("change", function (ev) {
+    const b = bancoValido(ev.target.value);
+    if (!b) return;
+    estado.ultimoBancoLancamento = b;
+    if (!salvarConfirmado()) {
+      mostrarFeedback("erro", "⚠ Não consegui guardar o banco neste " +
+        "aparelho. O lançamento continua como está.");
+    }
+  });
 (document.getElementById("lanc-tipo") || document.createElement("form"))
   .addEventListener("change", atualizarCamposLancamento);
 /* v.147: lançamento novo sem Situação escolhida nasce coerente
@@ -2996,9 +3280,8 @@ function nascimentoLancamento(tipo, dataEscolhida) {
       }
       const ondeParecido = tipo === "cartao-compra" || tipo === "estorno" ||
         tipo === "pagamento-fatura" ? "cartao" : "extrato";
-      const parecido = parecidoLancamento({ onde: ondeParecido, valor: valor,
-        banco: bancoLanc, descricao: historico, data: dataBR(dataLanc) });
-      if (!confirmarParecido(parecido, "este lançamento")) return false;
+      if (!confirmarAntesDeSalvar({ onde: ondeParecido, valor: valor,
+        banco: bancoLanc, descricao: historico, data: dataBR(dataLanc) })) return false;
       if (tipo === "pagamento-fatura") {
         enfileirar({ tipo: "pagamento-fatura", data: dataLanc, banco: bancoLanc,
           historico: historico, valor: valor });
@@ -3025,6 +3308,7 @@ function nascimentoLancamento(tipo, dataEscolhida) {
           historico: historico, situacao: situacaoLanc,
           valor: tipo === "entrada" ? valor : -valor });
       }
+      if (precisaBanco && bancoLanc) estado.ultimoBancoLancamento = bancoLanc;
       desenharFinancas();
     },
     limpar: function () {
@@ -3051,9 +3335,13 @@ function nascimentoLancamento(tipo, dataEscolhida) {
     executar: function () {
       if (!par) { alert("Escolha a transferência."); return false; }
       if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
+      if (!confirmarAntesDeSalvar({ onde: "extrato", valor: valor,
+        banco: par.origem, descricao: "Pix " + par.origem + " → " + par.destino,
+        data: dataBR(hojeISO()) })) return false;
       enfileirar({ tipo: "transferencia", data: hojeISO(),
         historico: "Pix " + par.origem + " → " + par.destino,
         origem: par.origem, destino: par.destino, valor: valor });
+      estado.ultimoBancoLancamento = par.origem;
       desenharFinancas();
     },
     limpar: function () { document.getElementById("pix-valor").value = ""; }
@@ -4869,6 +5157,7 @@ async function sincronizar(origem) {
     _sincronizando = false;
     if (discreto) discreto.hidden = true;
   }
+  desenharUltimaSyncTopo();
   const avisar = origem === "manual" || origem === "pos-acao";
   const tentarDeNovo = function () { sincronizar("manual"); };
   if (resultado.ok) {
@@ -5787,6 +6076,8 @@ async function sincronizarDeVerdade() {
     ]) { await passo; }
     estado.ultimaSync = new Date().toISOString();
     if (falhas.length === 0 && estado.fila.length === 0) {
+      // v.149: só aqui a hora do topo anda — sincronização confirmada.
+      estado.ultimaSyncConfirmada = estado.ultimaSync;
       estado.medicacoesNaoSincronizadas = false;
     }
     estado.ultimoErroSync = falhas.length ? falhas[0] : "";

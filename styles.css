@@ -621,3 +621,26 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   .mov-linha2{margin-left:0}
   .mov-desc{font-size:19px}
 }
+
+/* v.149: saldo/não pagas/sobra sempre no topo de Finanças (cartão
+   pequeno fixo ao rolar), última sincronização em letra pequena no
+   topo, botão grande de lançar na tela inicial e Desfazer do tique. */
+.fin-topo{position:sticky;top:8px;z-index:50;padding:12px;margin:10px 0;
+  border:2px solid #6d28d9;background:#f5f0ff}
+.fin-topo-grade{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.fin-topo-item{min-width:0;text-align:center}
+.fin-topo-item span{display:block;font-size:14px;font-weight:800;color:#2e1a6b}
+.fin-topo-item strong{display:block;font-size:clamp(17px,5.2vw,23px);
+  font-weight:850;overflow-wrap:anywhere;line-height:1.2}
+.fin-topo-item strong.negativo{color:#b91c1c}
+.fin-topo-item small{display:block;font-size:12px;line-height:1.25}
+#ultima-sync-topo{font-size:13px;color:#4b5563;margin:2px 0;line-height:1.35}
+.btn-lancar-inicio{display:block;width:100%;font-size:23px;padding:20px;
+  margin:12px 0 16px;border-radius:16px}
+.feedback-desfazer{padding:14px 20px;font-size:19px;font-weight:850;
+  border-radius:12px;border:none;background:#14532d;color:#fff;cursor:pointer}
+@media (max-width:420px){
+  .fin-topo{padding:10px 6px}
+  .fin-topo-item span{font-size:13px}
+  .fin-topo-item strong{font-size:clamp(15px,4.8vw,20px)}
+}

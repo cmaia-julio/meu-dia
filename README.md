@@ -409,3 +409,34 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   passaram e 0 falharam. Nenhuma escrita na planilha real, nenhum
   backup de teste criado. Confirmação no celular é do Júlio
   (fechar e reabrir até v.148).
+
+## v.149 (01/01/2027) — Seis sugestões aprovadas
+
+- **Desfazer tique**: ticou no Extrato, some e aparece "Pago.
+  Desfazer" por 8 segundos (entrada: "Recebido. Desfazer").
+  Desfazer volta Previsto na mesma linha, com a data original:
+  cancela a pendência se ainda não enviou; se já enviou ou está
+  enviando, enfileira o contrário na mesma linha, sem duplicar.
+  Erro avisa e preserva a baixa guardada.
+- **Saldo e sobra sempre no topo de Finanças**: cartão pequeno
+  fixo com saldo hoje, Não pagas e sobra (mesmos números do
+  RESUMO), negativo em vermelho com sinal, resto embaixo, sem
+  duplicar o bloco grande.
+- **Último banco lembrado**: Novo lançamento abre com o último
+  banco usado, guardado no aparelho; trocar já guarda. Primeira
+  vez sem histórico: só a maioria comprovada do extrato lido
+  (mais da metade, pelo menos 3), senão não inventa banco.
+- **Aviso de duplicado**: igual em descrição (normalizada só
+  para comparar) e valor, entre pendentes, extrato da planilha
+  e lançamentos do aparelho, pergunta "já tem um igual, é outro
+  mesmo?" mostrando o igual; confirmar grava, cancelar não.
+- **Última sincronização no topo**: sempre visível, letra
+  pequena; a hora só anda após sincronização confirmada (fila
+  vazia, sem falha), com pendentes/falha ao lado.
+- **Botão grande de lançar** na tela inicial: um toque abre o
+  Novo lançamento em Finanças, sem perder texto digitado.
+- Extrato só não pagas, ticou some, continua como na v.148.
+  Testes fictícios isolados: `testes-sync/testes-v149.js`, 29
+  passaram e 0 falharam. Nenhuma escrita na planilha real,
+  nenhum backup de teste criado. Confirmação no celular é do
+  Júlio (fechar e reabrir até v.149, sem limpar dados do site).

@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=148">
+<link rel="stylesheet" href="styles.css?v=149">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.148</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.149</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -20,6 +20,7 @@
     <p id="fila-topo" class="status" role="status"></p>
     <button type="button" id="btn-apagar-notificacoes">Apagar notificações</button>
   </div>
+  <p id="ultima-sync-topo" class="ultima-sync-topo" role="status"></p>
   <p id="sync-discreto" class="sync-discreto" role="status" hidden>Sincronizando…</p>
 </header>
 
@@ -42,6 +43,7 @@
   <!-- HOJE -->
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
+    <button type="button" id="btn-lancar-inicio" class="grande btn-lancar-inicio">➕ Novo lançamento</button>
     <div class="cartao destaque"><h3>Tarefas e agenda de hoje</h3><ul id="resumo-geral" class="lista simples"></ul></div>
     <div class="cartao destaque">
       <h3>Eventos de hoje (com hora, do Google Agenda)</h3>
@@ -199,19 +201,22 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
-  <!-- FINANÇAS (v.148: Extrato só com não pagas, ticou some) -->
+  <!-- FINANÇAS (v.149: topo saldo/não pagas/sobra, desfazer tique, último banco; Extrato só não pagas) -->
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
+    <div class="cartao fin-topo" id="fin-topo-resumo" aria-label="Saldo de hoje, não pagas e sobra">
+      <div class="fin-topo-grade">
+        <div class="fin-topo-item"><span>Saldo hoje</span><strong id="fin-saldo">R$ 0,00</strong></div>
+        <div class="fin-topo-item"><span>Não pagas</span><strong id="fin-nao-pagas-total">R$ 0,00</strong><small id="fin-nao-pagas-qtd" class="ajuda"></small></div>
+        <div class="fin-topo-item"><span>Sobra</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
+      </div>
+    </div>
     <div class="cartao">
-      <h3>Saldo de hoje</h3>
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
-      <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
       <div id="fin-saldos-bancos" class="grade-resumo"></div>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Vai entrar</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Não pagas</span><strong id="fin-nao-pagas-total">R$ 0,00</strong><small id="fin-nao-pagas-qtd" class="ajuda"></small></div>
-        <div class="caixa-resumo"><span>Sobra</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
       </div>
       <h3 class="secao-financas secao-cartao">💳 Cartão</h3>
       <div class="grade-resumo">
@@ -230,7 +235,7 @@
     </div>
     <div class="cartao">
       <div id="fin-duplicados"></div><div id="fin-pendentes"></div>
-      <h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <h3 id="novo-lancamento-titulo" style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
       <label>Tipo
         <select id="lanc-tipo">
           <option value="saida">🔴 Saída da conta</option>
@@ -283,7 +288,7 @@
     </div>
     <div class="cartao">
       <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — só não pagas</summary>
-      <p class="ajuda">Só o que ainda não foi dado baixa. Ticou, some daqui e continua na planilha e no resumo. Tique errado? Volte a situação para Previsto na planilha: na sincronização ele reaparece aqui.</p>
+      <p class="ajuda">Só o que ainda não foi dado baixa. Ticou, some daqui e continua na planilha e no resumo. Ticou errado? Toque em Desfazer no aviso que aparece por alguns segundos: ele volta para cá. Depois disso, volte a situação para Previsto na planilha: na sincronização ele reaparece aqui.</p>
       <ul id="fin-extrato" class="lista"></ul>
       </details>
     </div>
@@ -435,11 +440,11 @@
 </main>
 
 <footer>
-  <p>v.148. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.149. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=148"></script>
+<script src="app.js?v=149"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
