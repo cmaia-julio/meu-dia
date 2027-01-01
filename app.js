@@ -218,6 +218,7 @@ function estadoInicial() {
     financasFantasmasLinhas: [],
     planejamentoNovo: null,// PLANEJ. C3:C16 (leitura)
     financasLayout: "",    // layout da última leitura boa de finanças
+    financasEmBranco: false, // última leitura: planilha sem lançamento
     financasPlanilhaId: "",// planilha da última leitura boa
     financasUltimaLeituraBoaEm: "",
     financasDesatualizada: false, // números guardados são da planilha anterior
@@ -691,6 +692,9 @@ function enfileirar(item) {
   if (FIN_TIPOS_FILA.indexOf(novoItem.tipo) >= 0) {
     novoItem.planilhaFinancas = FONTES.financas;
     novoItem.layoutFinancas = FIN_LAYOUT;
+    // Lançamento criado depois de ver a planilha em branco é novo e
+    // pode gravar; pendente anterior ao branco vira conflito.
+    novoItem.financasEmBrancoAoCriar = !!estado.financasEmBranco;
     delete novoItem.legadoSemCarimbo;
   }
   estado.fila.push(novoItem);
@@ -1756,7 +1760,7 @@ function escHtml(t) {
   return String(t == null ? "" : t).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 function pendentesFila(tipos) {
-  return (estado.fila || []).filter(function (i) { return tipos.indexOf(i.tipo) >= 0; });
+  return (estado.fila || []).filter(function (i) { return tipos.indexOf(i.tipo) >= 0 && !i.conflitoEmBranco; });
 }
 /* ---------- v.118: datas suspeitas e duplicado parecido ---------- */
 // Data fora do razoável (ano muito antigo/futuro, inválida) é DESTACADA
@@ -1994,6 +1998,7 @@ function cartaoComPendentes() {
   const conf = { limiteTotal: c.limiteTotal || 0, limiteDisponivel: c.limiteDisponivel || 0,
     divida: c.divida || 0, fatura: c.fatura || 0 };
   const fila = (estado.fila || []).filter(function (i) {
+    if (i.conflitoEmBranco) return false;
     return i.tipo === "cartao" || i.tipo === "pagamento-fatura" ||
       ((i.tipo === "excluir-transacao" || i.tipo === "editar-transacao" ||
         i.tipo === "situacao-transacao") &&
@@ -2025,8 +2030,9 @@ function contasPendentesComFila() {
   const totalConf = conf.reduce(function (a, c) { return a + Math.abs(c.valor || 0); }, 0);
   const novas = pendentesFila(["conta-pagar-nova"])
     .concat((estado.fila || []).filter(function (i) {
-      return (i.tipo === "financa" && i.situacao === "Previsto" && i.valor < 0) ||
-        (i.tipo === "cheque" && i.modo === "pagar" && i.situacao === "Previsto");
+      return !i.conflitoEmBranco &&
+        ((i.tipo === "financa" && i.situacao === "Previsto" && i.valor < 0) ||
+        (i.tipo === "cheque" && i.modo === "pagar" && i.situacao === "Previsto"));
     }));
   const baixas = pendentesFila(["conta-pagar-baixa"])
     .concat((estado.fila || []).filter(function (i) {
@@ -2080,6 +2086,7 @@ function chequeComPendentes() {
 function ultimosUnificados(quantos) {
   const pendentes = [];
   (estado.fila || []).slice().reverse().forEach(function (i) {
+    if (i.conflitoEmBranco) return;
     if (i.tipo === "financa") pendentes.push({
       historico: i.historico, valor: i.valor, banco: bancoValido(i.banco) || "",
       origem: "Conta", situacao: normalizarSituacao(i.situacao) || "Realizado",
@@ -2139,6 +2146,7 @@ function saldoConfirmadoFinancas() {
 function saldoComPendentes() {
   let total = saldoConfirmadoFinancas();
   (estado.fila || []).forEach(function (item) {
+    if (item.conflitoEmBranco) return;
     if (item.tipo === "financa") {
       if (item.situacao !== "Previsto") total += item.valor || 0;
     } else if (item.tipo === "pagamento-fatura") {
@@ -2184,6 +2192,7 @@ function saldosComPendentes() {
     if (b) porBanco[b] += delta; else semBanco += delta;
   };
   (estado.fila || []).forEach(function (item) {
+    if (item.conflitoEmBranco) return;
     if (item.tipo === "financa") {
       if (item.situacao !== "Previsto") soma(item.banco, item.valor || 0);
     } else if (item.tipo === "pagamento-fatura") {
@@ -4373,6 +4382,39 @@ async function removerLinhaHistorica(item) {
    seguro na planilha nova; o resto vira conflito visível, preservado.
    "Aplicar o meu" num sem-equivalente descarta só o pedido antigo,
    sem mexer na planilha nova — a mensagem do conflito diz isso. */
+/* Planilha em branco (decisão do Júlio 31/12 21h11, testar do zero):
+   pendente antigo não ressuscita lançamento. Se o EXTRATO não tem
+   nenhum lançamento e o pendente foi criado antes de o app ver o
+   branco, ele vira conflito visível e preservado — "Manter a
+   planilha" descarta só o pedido, "Aplicar o meu" grava. Lançamento
+   criado depois da leitura em branco grava normalmente. */
+let _emBrancoCache = null;
+async function conferirPlanilhaEmBranco(item) {
+  if (FIN_TIPOS_FILA.indexOf(item.tipo) < 0) return;
+  if (item.forcar || item.financasEmBrancoAoCriar) return;
+  if (_emBrancoCache === null) {
+    const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J"));
+    const linhas = r.values || [];
+    const temLancamento = linhas.slice(8).some(function (l) {
+      return !linhaVaziaFin("EXTRATO", l);
+    });
+    const temAlgo = linhas.some(function (l) {
+      return (l || []).some(function (c) { return celulaTexto(c); });
+    });
+    _emBrancoCache = !temLancamento && (temAlgo || linhas.length === 0);
+  }
+  if (_emBrancoCache) {
+    item.conflitoEmBranco = true;
+    throw conflito("a planilha de finanças está em branco e este " +
+      "lançamento pendente é de antes; não lancei nada para não " +
+      "ressuscitar lançamento antigo. O pedido ficou guardado: " +
+      "“Manter a planilha” descarta só este pedido e mantém o branco; " +
+      "“Aplicar o meu” lança este item na planilha em branco.", {
+      planilha: "(planilha de finanças em branco, sem lançamento)",
+      tentativa: (item.historico || item.descricao || item.tipo) +
+        (item.valor ? " · " + reais(Math.abs(item.valor)) : "") });
+  }
+}
 function prepararPendenteFinancas(item) {
   if (FIN_TIPOS_FILA.indexOf(item.tipo) < 0) return;
   const semEquivalente = function (motivo) {
@@ -4716,12 +4758,14 @@ async function sincronizarDeVerdade() {
     await pedirToken();
 
     // 1) Enviar a fila (Diário e Finanças por acréscimo; tarefas novas)
+    _emBrancoCache = null;
     const restantes = estado.fila.slice();
     for (const item of estado.fila.slice()) {
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
       try {
         prepararPendenteFinancas(item);
+        await conferirPlanilhaEmBranco(item);
         if (item.tipo === "dose") {
           // Dose é única por dia+remédio+hora: se já está lá (outro
           // aparelho ou nova tentativa), não duplica.
@@ -5109,6 +5153,45 @@ async function sincronizarDeVerdade() {
       const resumo = leituras[0].values || [];
       const extrato = leituras[1].values || [];
       const planej = leituras[2].values || [];
+      const tudoVazio = [resumo, extrato, planej].every(function (linhas) {
+        return !linhas.some(function (l) {
+          return (l || []).some(function (c) { return celulaTexto(c); });
+        });
+      });
+      if (tudoVazio) {
+        // Planilha em branco de verdade: números zerados e últimos
+        // vazios; cache antigo não volta para a tela.
+        estado.resumoFinancas = { saldoHoje: 0, vaiEntrar: 0, naoPagas: 0,
+          fatura: 0, sobraCompromissos: 0, limiteLivre: 0, chequeUsado: 0,
+          chequeDisponivel: 0, chequeLimite: 0, chequeUsadoResumo: 0,
+          chequeDisponivelResumo: 0, saldoInicial: 0, entrouRealizado: 0,
+          saiuRealizado: 0, naoPagasExtrato: 0,
+          bancos: BANCOS.map(function (b) {
+            return { nome: b, saldoHoje: 0, saldoInicial: 0 }; }),
+          semBanco: 0, totalBancos: 0, totalInicialBancos: 0, origens: [] };
+        estado.saldosBancos = {}; estado.saldosIniciaisBancos = {};
+        BANCOS.forEach(function (b) {
+          estado.saldosBancos[b] = 0; estado.saldosIniciaisBancos[b] = 0; });
+        estado.extratoBancos = {}; estado.extratoCompleto = [];
+        estado.ultimosExtrato = []; estado.chequeCompleto = [];
+        estado.ultimosCheque = []; estado.cartaoCompleto = [];
+        estado.ultimosCartao = []; estado.contasPagar = [];
+        estado.cartaoNovo = { limiteTotal: 0, divida: 0, faturaAberta: 0,
+          faturaPaga: 0, fatura: 0, limiteDisponivel: 0, vencimento: "",
+          dividasFuturas: 0 };
+        estado.chequeNovo = { limite: 0, usado: 0, disponivel: 0 };
+        estado.planejamentoNovo = null;
+        estado.financasDivergencias = ["A planilha de finanças está em " +
+          "branco (sem estrutura nem lançamento); números zerados aqui, " +
+          "nada foi lançado."];
+        estado.financasFantasmas = 0; estado.financasFantasmasLinhas = [];
+        estado.financasEmBranco = true;
+        estado.financasLayout = FIN_LAYOUT;
+        estado.financasPlanilhaId = FONTES.financas;
+        estado.financasDesatualizada = false;
+        estado.financasUltimaLeituraBoaEm = new Date().toISOString();
+        return;
+      }
       const cab = function (linhas, indice) {
         return (linhas[indice] || []).map(function (c) { return celulaTexto(c).toUpperCase(); });
       };
@@ -5386,6 +5469,11 @@ async function sincronizarDeVerdade() {
         .map(function (l) { return { vencimento: l.data, banco: l.banco || "",
           descricao: l.historico, valor: Math.abs(l.valor), obs: l.obs,
           status: "Pendente" }; });
+      estado.financasEmBranco = novoExtrato.length === 0 && fantasmas === 0 &&
+        centavos(novoResumo.saldoHoje) === 0 &&
+        centavos(novoResumo.naoPagas) === 0 &&
+        centavos(novoResumo.fatura) === 0 &&
+        centavos(novoResumo.chequeUsadoResumo) === 0;
       estado.financasLayout = FIN_LAYOUT;
       estado.financasPlanilhaId = FONTES.financas;
       estado.financasDesatualizada = false;

@@ -275,3 +275,17 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   segue pendente.
 - Backup da v.139 e plano de volta em
   `~/workspace/app-offline-julio-backup-v139-31dez-antes-v140/`.
+
+## v.141 (31/12/2026) — Finanças em branco para testar
+
+- Decisão do Júlio (21h11): deixar as finanças em branco para testar,
+  com backup antes de zerar a planilha (etapa separada).
+- App sincroniza com a planilha em branco sem ressuscitar lançamento
+  antigo: pendente criado antes de ver o branco vira conflito visível
+  e preservado ("Manter a planilha" mantém o branco; "Aplicar o meu"
+  lança o item). Nada é apagado em silêncio.
+- Tela zerada: saldo, Não pagas, fatura e cheque em zero; últimos
+  lançamentos vazios. Lançamento novo, criado depois da leitura em
+  branco, grava normalmente uma vez.
+- Testes: `testes-sync/testes-v139.js` cenário 16 nas 5 verificações
+  (81 passaram, 0 falharam), incluindo pendente antigo em conflito.
