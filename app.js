@@ -6523,12 +6523,12 @@ setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
-  /* v.170: solicitações moram no documento/pasta do Drive (Júlio,
-     01/01/2027); app só consulta, abre documento e pasta, sem
-     ler planilha nenhuma. */
+  /* v.171: solicitações moram no documento/pasta do Drive (Júlio,
+     01/01/2027); app consulta e tem opção Alterar solicitação,
+     abrindo o documento direto para edição, sem ler planilha. */
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa) return;
-  caixa.innerHTML = '<p class="ajuda">Suas solicitações estão no documento Minhas solicitações, na pasta Solicitações. Abra pelos botões acima para consultar, colar e-mail enviado e print da resposta.</p>';
+  caixa.innerHTML = '<p class="ajuda">Suas solicitações estão no documento Minhas solicitações, na pasta Solicitações. Abra pelos botões acima para consultar ou alterar, colar e-mail enviado e print da resposta.</p>';
 }
 /* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
 function desenharOrcamentos() {
