@@ -164,12 +164,14 @@ function hojeISO() {
 }
 function dataBR(iso) {
   // Data é opcional (v.138): vazia continua vazia, nunca vira hoje.
+  // v.142: data digitada na planilha em qualquer formato entendido
+  // (10/01, 12/1/2027, 2027-01-10) aparece sempre dd/mm/aaaa.
   const t = String(iso || "").trim();
   if (!t) return "";
-  if (/^\d{2}\/\d{2}\/\d{4}$/.test(t)) return t;
-  const p = t.split("-");
-  if (p.length !== 3) return t;
-  return p[2] + "/" + p[1] + "/" + p[0];
+  const d = analisarData(t);
+  if (!d) return t;
+  return String(d.getDate()).padStart(2, "0") + "/" +
+    String(d.getMonth() + 1).padStart(2, "0") + "/" + d.getFullYear();
 }
 function reais(v) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -1765,15 +1767,59 @@ function pendentesFila(tipos) {
 /* ---------- v.118: datas suspeitas e duplicado parecido ---------- */
 // Data fora do razoável (ano muito antigo/futuro, inválida) é DESTACADA
 // para o Júlio conferir — nunca corrigida sozinha. Ex.: 10/01/2007.
-function analisarData(texto) {
+/* v.142 — data digitada direto na planilha: aceita 12/1/2027,
+   10/01/27 e 10/01 sem ano. Sem ano: ano corrente; se essa data
+   neste ano já passou há mais de ~6 meses, é do ano seguinte
+   (ele digitou 10/01 em 31/12/2026 querendo 10/01/2027). Data
+   recente sem ano continua neste ano. Nunca inventa data vazia. */
+function analisarData(texto, referencia) {
   const t = String(texto || "").trim();
-  let ano = 0, mes = 0, dia = 0, m = null;
-  if ((m = t.match(/^(\d{2})\/(\d{2})\/(\d{4})$/))) { dia = +m[1]; mes = +m[2]; ano = +m[3]; }
-  else if ((m = t.match(/^(\d{4})-(\d{2})-(\d{2})$/))) { ano = +m[1]; mes = +m[2]; dia = +m[3]; }
+  let ano = 0, mes = 0, dia = 0, m = null, semAno = false;
+  if ((m = t.match(/^(\d{1,2})[\/.-](\d{1,2})(?:[\/.-](\d{2,4}))?$/))) {
+    dia = +m[1]; mes = +m[2];
+    if (m[3]) { ano = +m[3]; if (ano < 100) ano += 2000; }
+    else semAno = true;
+  }
+  else if ((m = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { ano = +m[1]; mes = +m[2]; dia = +m[3]; }
   else return null;
-  const d = new Date(ano, mes - 1, dia);
-  if (d.getFullYear() !== ano || d.getMonth() !== mes - 1 || d.getDate() !== dia) return null;
+  const valida = function (a) {
+    const d = new Date(a, mes - 1, dia);
+    return (d.getFullYear() === a && d.getMonth() === mes - 1 &&
+      d.getDate() === dia) ? d : null;
+  };
+  if (!semAno) return valida(ano);
+  const hoje = referencia instanceof Date ? referencia : new Date();
+  let d = valida(hoje.getFullYear());
+  if (!d) return valida(hoje.getFullYear() + 1); // ex.: 29/02
+  const meiaNoite = new Date(hoje.getFullYear(), hoje.getMonth(), hoje.getDate());
+  if (meiaNoite - d > 183 * 24 * 60 * 60 * 1000) {
+    d = valida(hoje.getFullYear() + 1) || d;
+  }
   return d;
+}
+function datasIguaisTexto(a, b) {
+  // "10/01" na planilha e "10/01/2027" na tela são a mesma data.
+  const ta = String(a || "").trim(), tb = String(b || "").trim();
+  if (ta === tb) return true;
+  if (!ta || !tb) return false;
+  const da = analisarData(ta), db = analisarData(tb);
+  return !!(da && db && da.getTime() === db.getTime());
+}
+/* v.142 — linha digitada na planilha sem ID APP: identidade estável
+   derivada do conteúdo (+ ocorrência, p/ duas linhas idênticas não
+   colidirem), para exibir e não duplicar a cada sincronização.
+   A leitura NÃO carimba ID na planilha: sincronizar não escreve
+   (risco de corrida com a digitação dele; última anotação vence).
+   O ID é carimbado só quando ele edita/move a linha pelo app, com
+   a linha já reivindicada — aí é escrita pedida por ele. */
+function identidadeLinhaSemId(l, ocorrencia) {
+  const base = [celulaTexto(l[0]), celulaTexto(l[1]),
+    centavos(valorPlanilha(l[2])), centavos(valorPlanilha(l[3])),
+    normalizarSituacao(l[5]), celulaTexto(l[7]),
+    celulaTexto(l[8]) || "Conta", celulaTexto(l[9])].join("|");
+  let h = 5381;
+  for (let i = 0; i < base.length; i++) h = ((h * 33) ^ base.charCodeAt(i)) >>> 0;
+  return "sem-id:" + h.toString(36) + (ocorrencia ? "#" + (ocorrencia + 1) : "");
 }
 function dataSuspeita(texto) {
   const t = String(texto || "").trim();
@@ -2275,6 +2321,8 @@ function linhaExtratoHtml(l, guia) {
     '" data-tipo-cartao="' + escHtml(l.tipoCartao || "") +
     '" data-origem="' + escHtml(l.origem || "Conta") +
     '" data-tipo-extrato="' + escHtml(l.tipoExtrato || "") +
+    '" data-linha="' + escHtml(l.linhaPlanilha || "") +
+    '" data-id-estavel="' + escHtml(l.idEstavel || "") +
     '" data-situacao="' + escHtml(sit) + '"><option value="">Ação ▾</option>' + opSit +
     '<option value="excluir">Excluir</option>' +
     '<option value="editar">Editar</option>' + mover + moverBanco + "</select></div></li>";
@@ -2595,6 +2643,8 @@ document.addEventListener("change", function (ev) {
     origem: s.dataset.origem || (guia === "CARTÃO DE CRÉDITO" ? "Cartão" : "Conta"),
     tipoExtrato: s.dataset.tipoExtrato || "",
     situacaoOriginal: s.dataset.situacao || "",
+    linhaPlanilha: parseInt(s.dataset.linha, 10) || null,
+    idEstavel: s.dataset.idEstavel || "",
     dataOriginal: s.dataset.data || "", obsOriginal: decodeURIComponent(s.dataset.obs || "") };
   const acao = s.value;
   s.value = "";
@@ -3096,6 +3146,11 @@ function pedirToken() {
 }
 async function chamarGoogle(url, opcoes) {
   opcoes = opcoes || {};
+  // v.142: leitura relê de verdade (EXTRATO/RESUMO), sem cache HTTP
+  // servindo número/data velhos.
+  if (!opcoes.method || String(opcoes.method).toUpperCase() === "GET") {
+    opcoes.cache = "no-store";
+  }
   opcoes.headers = Object.assign({}, opcoes.headers, { Authorization: "Bearer " + tokenGoogle });
   let resposta = await fetch(url, opcoes);
   if (resposta.status === 401) { tokenGoogle = null; tokenExpira = 0; await pedirToken();
@@ -3795,6 +3850,12 @@ function localizarTransacao(linhas, item) {
   const guia = guiaFinancas(item.guia);
   const cfg = cfgFin(guia);
   const marcadores = String(item.obsOriginal || "").match(/\[app:[^\]]+\]/g) || [];
+  // v.142: edição de linha sem ID carimba [app:<opId>] ao gravar;
+  // numa nova tentativa é por esse marcador que a linha se acha.
+  if (!marcadores.length && item.opId &&
+      (item.tipo === "editar-transacao" || item.tipo === "mover-transacao")) {
+    marcadores.push("[app:" + item.opId + "]");
+  }
   let ambiguo = null;
   for (const marcador of marcadores) {
     const achados = indicesComMarcador(linhas, cfg.inicio, cfg.colId, marcador)
@@ -3807,19 +3868,21 @@ function localizarTransacao(linhas, item) {
       const l = linhas[i] || [];
       return celulaTexto(l[1]) === celulaTexto(item.historico) &&
         centavos(valorLinhaFin(guia, l)) === centavos(item.valor) &&
-        (!item.dataOriginal || celulaTexto(l[0]) === celulaTexto(item.dataOriginal));
+        (!item.dataOriginal || datasIguaisTexto(l[0], item.dataOriginal));
     });
     if (compativeis.length === 1) return { indice: compativeis[0], marcador: ambiguo.marcador };
     throw conflito("o identificador " + ambiguo.marcador +
       " aparece em mais de uma linha da planilha nova.");
   }
-  if (marcadores.length) return { indice: -1, marcador: marcadores[0] };
+  if (marcadores.length && String(item.obsOriginal || "").indexOf("[app:") >= 0) {
+    return { indice: -1, marcador: marcadores[0] };
+  }
   const candidatas = [];
   (linhas || []).forEach(function (l, i) {
     if (i < cfg.inicio || linhaVaziaFin(guia, l)) return;
     if (celulaTexto(l[1]) !== celulaTexto(item.historico)) return;
     if (centavos(valorLinhaFin(guia, l)) !== centavos(item.valor)) return;
-    if (item.dataOriginal && celulaTexto(l[0]) !== celulaTexto(item.dataOriginal)) return;
+    if (item.dataOriginal && !datasIguaisTexto(l[0], item.dataOriginal)) return;
     if (guia === "EXTRATO" && bancoValido(item.banco) && bancoValido(l[7]) &&
         bancoValido(l[7]) !== bancoValido(item.banco)) return;
     // Origem faz parte da identidade: histórico+valor iguais em
@@ -3832,6 +3895,12 @@ function localizarTransacao(linhas, item) {
     candidatas.push(i);
   });
   if (candidatas.length === 1) return { indice: candidatas[0], marcador: null };
+  // v.142: duas iguais sem ID — vale a linha que ele tocou, se ela
+  // ainda é exatamente aquela; mudou lá, conflito (nunca apaga errado).
+  if (candidatas.length > 1 && item.linhaPlanilha &&
+      candidatas.indexOf(item.linhaPlanilha - 1) >= 0) {
+    return { indice: item.linhaPlanilha - 1, marcador: null };
+  }
   if (candidatas.length > 1) {
     throw conflito("há " + candidatas.length + " lançamentos iguais a “" +
       item.historico + "” e nenhum tem identificador; não dá para saber qual é o certo.");
@@ -3846,7 +3915,7 @@ function conferirLinhaAtual(linha, item, guiaOuCartao) {
   const divergiu =
     celulaTexto(l[1]) !== celulaTexto(item.historico) ||
     centavos(valorLinhaFin(guia, l)) !== centavos(item.valor) ||
-    (item.dataOriginal && celulaTexto(l[0]) !== celulaTexto(item.dataOriginal)) ||
+    (item.dataOriginal && !datasIguaisTexto(l[0], item.dataOriginal)) ||
     (item.situacaoOriginal &&
       situacaoLinhaFin(guia, l) !== normalizarSituacao(item.situacaoOriginal)) ||
     (item.tipoCartao && celulaTexto(l[9]) !== celulaTexto(item.tipoCartao)) ||
@@ -4102,7 +4171,10 @@ function valoresEditadosFin(guia, base, item) {
   const dataNova = item.novaData !== undefined ? item.novaData : base[0];
   const historico = item.novoHistorico || base[1];
   const situacao = normalizarSituacao(base[cfgFin(guia).colSituacao]) || "Realizado";
-  const idOriginal = obsSemReivindicacao(base[cfgFin(guia).colId], false, item);
+  // v.142: linha digitada na planilha sem ID ganha ID nesta edição
+  // pedida por ele (linha reivindicada); a leitura nunca carimba.
+  const idOriginal = obsSemReivindicacao(base[cfgFin(guia).colId], false, item) ||
+    marcadorOp(item);
   if (guia === "EXTRATO") {
     const v = Math.abs(item.novoValor || 0);
     return [dataNova, historico, item.novoValor >= 0 ? v : "",
@@ -4141,7 +4213,7 @@ async function editarLinhaFin(item, guia, linhas) {
       (item.novoBanco === undefined ||
         bancoValido(atual[7]) === bancoValido(item.novoBanco)) &&
       (item.novaData === undefined ||
-        celulaTexto(atual[0]) === celulaTexto(item.novaData))) {
+        datasIguaisTexto(atual[0], item.novaData))) {
     await limparDuplicadosMesmoId(guia, linhas, item, loc.indice);
     return true;
   }
@@ -4230,6 +4302,7 @@ async function moverTransacao(item) {
       : linhaNormalizada(linhasBanco[locBanco.indice], cfgFin(guia).nColunas);
     const novosBanco = baseBanco.slice(); novosBanco[7] = item.destino;
     novosBanco[4] = "";
+    if (!celulaTexto(novosBanco[6])) novosBanco[6] = marcadorOp(item);
     await gravarLinhaFin(guia, locBanco.indice, novosBanco);
     const depoisBanco = await relerLinha(guia, locBanco.indice);
     if (bancoValido(depoisBanco[7]) !== item.destino) {
@@ -5203,11 +5276,19 @@ async function sincronizarDeVerdade() {
         return semAcento((resumo[linha] || [])[1]);
       };
       const cabExtrato = cab(extrato, 7);
+      /* v.142: só o cabeçalho do EXTRATO trava a leitura (é o que
+         ancora as colunas). Rótulo do RESUMO diferente do contrato
+         não congela mais os números na última leitura boa: lê pela
+         posição do contrato e avisa para conferir. */
       const layoutOk =
         cabExtrato[1] === "HISTÓRICO" && cabExtrato[2] === "ENTRADA" &&
-        cabExtrato[3] === "SAÍDA" && cabExtrato[5] === "SITUAÇÃO" &&
-        cabExtrato[7] === "BANCO" && cabExtrato[8] === "ORIGEM" &&
-        cabExtrato[9] === "TIPO" &&
+        cabExtrato[3] === "SAÍDA" && cabExtrato[5] === "SITUAÇÃO";
+      if (!layoutOk) {
+        throw new Error("a planilha de finanças não veio na estrutura " +
+          "esperada (tudo no EXTRATO); mantive os números da última " +
+          "leitura boa, sem apagar nada.");
+      }
+      const rotulosResumoOk =
         rotuloResumo(2).indexOf("SALDO") >= 0 &&
         rotuloResumo(4).indexOf("NAO PAGAS") >= 0 &&
         rotuloResumo(11).indexOf("BANCO") >= 0 &&
@@ -5220,11 +5301,6 @@ async function sincronizarDeVerdade() {
         rotuloResumo(33).indexOf("LIMITE") >= 0 &&
         rotuloResumo(34).indexOf("USADO") >= 0 &&
         rotuloResumo(35).indexOf("DISPONIVEL") >= 0;
-      if (!layoutOk) {
-        throw new Error("a planilha de finanças não veio na estrutura " +
-          "esperada (tudo no EXTRATO); mantive os números da última " +
-          "leitura boa, sem apagar nada.");
-      }
       const cel = function (linhas, linha, coluna) {
         return valorPlanilha((linhas[linha] || [])[coluna]);
       };
@@ -5256,7 +5332,7 @@ async function sincronizarDeVerdade() {
       await limparFantasmasSeguros(extrato);
       let fantasmas = 0;
       const fantasmasLinhas = [];
-      let ordemDataExtrato = 0;
+      const contagemSemId = {};
       const novoExtrato = [];
       extrato.slice(8).forEach(function (l, idxLinha) {
         if (linhaVaziaFin("EXTRATO", l)) return;
@@ -5271,16 +5347,29 @@ async function sincronizarDeVerdade() {
         }
         if (["Substituído", "Excluído"].indexOf(celulaTexto(l[5])) >= 0) return;
         const situacao = normalizarSituacao(l[5]) || "Realizado";
+        // v.142: data como digitada (10/01, 12/1/2027) vira
+        // dd/mm/aaaa na tela; sem data continua sem data e não
+        // herda a ordem da linha anterior nos últimos lançamentos.
         const dataLinha = analisarData(l[0]);
-        if (dataLinha) ordemDataExtrato = dataLinha.getTime();
-        novoExtrato.push({ data: l[0] || "",
+        const marcadorLinha = (String(l[6] || "")
+          .match(/\[app:(?!reivindicacao:)[^\]]+\]/) || [])[0] || "";
+        let idEstavel = marcadorLinha;
+        if (!idEstavel) {
+          const chaveSemId = identidadeLinhaSemId(l, 0);
+          const ocorrencia = contagemSemId[chaveSemId] || 0;
+          contagemSemId[chaveSemId] = ocorrencia + 1;
+          idEstavel = identidadeLinhaSemId(l, ocorrencia);
+        }
+        novoExtrato.push({ data: dataBR(l[0]),
+          dataPlanilha: celulaTexto(l[0]),
+          linhaPlanilha: idxLinha + 9, idEstavel: idEstavel,
           banco: bancoValido(l[7]) || celulaTexto(l[7]),
           historico: l[1] || "", valor: valor,
           tipo: valor >= 0 ? "entrada" : "saida",
           obs: l[6] || "", situacao: situacao,
           origem: celulaTexto(l[8]) || "Conta",
           tipoExtrato: celulaTexto(l[9]) || "",
-          ordemData: ordemDataExtrato,
+          ordemData: dataLinha ? dataLinha.getTime() : 0,
           rotulo: situacao === "Previsto" ? "previsto" : "" });
       });
       // Cartão vem do RESUMO (fórmulas sobre o EXTRATO, origem
@@ -5303,7 +5392,8 @@ async function sincronizarDeVerdade() {
             (l.valor < 0 ? "Compra" : "Pagamento");
           return { data: l.data, historico: l.historico,
             valor: -l.valor, tipo: l.valor < 0 ? "saida" : "entrada",
-            obs: l.obs, tipoCartao: tipoCartao,
+            obs: l.obs, idEstavel: l.idEstavel, linhaPlanilha: l.linhaPlanilha,
+            tipoCartao: tipoCartao,
             rotulo: tipoCartao.toLowerCase(), situacao: l.situacao,
             origem: "Cartão", ordemData: l.ordemData };
         });
@@ -5313,7 +5403,8 @@ async function sincronizarDeVerdade() {
         })
         .map(function (l) {
           return { data: l.data, historico: l.historico,
-            valor: -l.valor, obs: l.obs,
+            valor: -l.valor, obs: l.obs, idEstavel: l.idEstavel,
+            linhaPlanilha: l.linhaPlanilha,
             tipoCheque: l.tipoExtrato || (l.valor < 0 ? "Uso" : "Pagamento"),
             situacao: l.situacao, origem: "Cheque especial",
             ordemData: l.ordemData, confirmado: true };
@@ -5342,6 +5433,11 @@ async function sincronizarDeVerdade() {
       // Reconciliação: RESUMO x lançamentos/guias de origem. Divergiu,
       // avisa na tela com os dois números — nunca corrige sozinho.
       const divergencias = [];
+      if (!rotulosResumoOk) {
+        divergencias.push("Os rótulos do RESUMO estão diferentes do " +
+          "combinado; li os números pela posição de sempre — confira " +
+          "na planilha se está tudo no lugar.");
+      }
       const conferir = function (rotulo, a, b) {
         if (Math.abs(a - b) > 0.004) {
           divergencias.push(rotulo + ": " + reais(a) + " x " + reais(b) + ".");
@@ -5468,6 +5564,7 @@ async function sincronizarDeVerdade() {
         })
         .map(function (l) { return { vencimento: l.data, banco: l.banco || "",
           descricao: l.historico, valor: Math.abs(l.valor), obs: l.obs,
+          idEstavel: l.idEstavel, linhaPlanilha: l.linhaPlanilha,
           status: "Pendente" }; });
       estado.financasEmBranco = novoExtrato.length === 0 && fantasmas === 0 &&
         centavos(novoResumo.saldoHoje) === 0 &&
@@ -5635,7 +5732,7 @@ async function sincronizarDeVerdade() {
    abertura do app. */
 if ("serviceWorker" in navigator) {
   navigator.serviceWorker.addEventListener("controllerchange", function () {
-    avisoDiscreto("Nova versão pronta — ela entra quando você fechar e abrir o app. Nada foi interrompido.");
+    avisoDiscreto("Nova versão pronta — feche e abra o app para entrar nela. Seus dados e pendentes ficam guardados.");
   });
 }
 function avisoDiscreto(texto) {
@@ -5650,12 +5747,18 @@ function avisoDiscreto(texto) {
   }, 8000);
 }
 function sincronizarSePuder(origem) { if (navigator.onLine && estado.config.clientId) sincronizar(origem); }
-window.addEventListener("online", sincronizarSePuder);
+window.addEventListener("online", function () { sincronizarSePuder("internet-voltou"); });
+/* v.142: voltou ao app, relê na hora (sem trava de 60s que fazia a
+   mudança digitada na planilha parecer ignorada) e confere se há
+   versão nova. Sincronização em andamento coalesce o pedido. */
 document.addEventListener("visibilitychange", function () {
-  if (document.visibilityState === "visible" && (!estado.ultimaSync || Date.now() - new Date(estado.ultimaSync).getTime() > 60000)) sincronizarSePuder();
+  if (document.visibilityState === "visible") {
+    sincronizarSePuder("volta-ao-app");
+    if (window.__verificarAtualizacaoApp) window.__verificarAtualizacaoApp();
+  }
 });
-setInterval(sincronizarSePuder, 60 * 1000);
-setTimeout(sincronizarSePuder, 1500);
+setInterval(function () { sincronizarSePuder("automatica"); }, 60 * 1000);
+setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
@@ -6354,13 +6457,19 @@ desenharTudo();
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
     navigator.serviceWorker.register("sw.js").then(function (reg) {
-      if (!reg || !reg.addEventListener) return;
+      if (!reg) return;
+      // v.142: confere versão nova ao abrir e ao voltar ao app.
+      window.__verificarAtualizacaoApp = function () {
+        if (reg.update) reg.update().catch(function () {});
+      };
+      window.__verificarAtualizacaoApp();
+      if (!reg.addEventListener) return;
       reg.addEventListener("updatefound", function () {
         const novo = reg.installing;
         if (!novo || !novo.addEventListener) return;
         novo.addEventListener("statechange", function () {
           if (novo.state === "installed" && navigator.serviceWorker.controller) {
-            avisoDiscreto("Nova versão pronta — ela entra quando você fechar e abrir o app. Nada foi interrompido.");
+            avisoDiscreto("Nova versão pronta — feche e abra o app para entrar nela. Seus dados e pendentes ficam guardados.");
           }
         });
       });

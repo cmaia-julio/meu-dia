@@ -1,7 +1,11 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
-   Não guarda dados do Google: sincronização só com internet e com o seu toque. */
-const CACHE = "meu-dia-julio-v141";
+   Não guarda dados do Google: sincronização só com internet.
+   v.142: a versão nova se instala e assume sozinha (skipWaiting +
+   clients.claim); ela entra na próxima abertura do app, sem
+   recarregar a página no meio do uso e sem tocar nos dados do
+   aparelho (dados e pendentes do aparelho nunca são apagados aqui). */
+const CACHE = "meu-dia-julio-v142";
 const ARQUIVOS = [
   "./",
   "./index.html",
@@ -15,10 +19,8 @@ const ARQUIVOS = [
 
 self.addEventListener("install", function (ev) {
   ev.waitUntil(
-    /* v.128: SEM skipWaiting. A versão nova espera guardada e só entra
-       quando o app é fechado e aberto de novo — nunca recarrega a página
-       nem tira o Júlio da tela no meio do uso. */
     caches.open(CACHE).then(function (cache) { return cache.addAll(ARQUIVOS); })
+      .then(function () { return self.skipWaiting(); })
   );
 });
 
@@ -34,14 +36,18 @@ self.addEventListener("fetch", function (ev) {
   const url = new URL(ev.request.url);
   // Google (login, planilhas, tarefas): sempre rede, nunca cache.
   if (url.hostname.indexOf("google") !== -1 || url.hostname.indexOf("googleapis") !== -1) return;
-  // Com internet, busca a versão nova e guarda; sem internet, usa a guardada.
+  if (ev.request.method !== "GET") return;
+  // Com internet, busca a versão nova sem cache HTTP e guarda;
+  // sem internet, usa a guardada (ignorando o ?v= do arquivo).
   ev.respondWith(
-    fetch(ev.request).then(function (resposta) {
-      const copia = resposta.clone();
-      caches.open(CACHE).then(function (cache) { cache.put(ev.request, copia); });
+    fetch(ev.request, { cache: "no-store" }).then(function (resposta) {
+      if (resposta && resposta.ok) {
+        const copia = resposta.clone();
+        caches.open(CACHE).then(function (cache) { cache.put(ev.request, copia); });
+      }
       return resposta;
     }).catch(function () {
-      return caches.match(ev.request);
+      return caches.match(ev.request, { ignoreSearch: true });
     })
   );
 });
