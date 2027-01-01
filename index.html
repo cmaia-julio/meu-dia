@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=161">
+<link rel="stylesheet" href="styles.css?v=162">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.161</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.162</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -245,7 +245,8 @@
     </div>
     <div class="cartao">
       <div id="fin-duplicados"></div><div id="fin-pendentes"></div>
-      <h3 id="novo-lancamento-titulo" style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <details class="novo-lancamento-retratil" data-chave="financas-novo-lancamento">
+      <summary id="novo-lancamento-titulo" class="novo-lancamento-botao"><span class="novo-lancamento-rotulo">➕ Novo lançamento</span><span class="novo-lancamento-seta" aria-hidden="true">▾</span></summary>
       <label>Tipo
         <select id="lanc-tipo">
           <option value="saida">🔴 Saída da conta</option>
@@ -295,6 +296,7 @@
         </label>
         <button type="submit" class="grande">Adicionar Pix</button>
       </form>
+      </details>
     </div>
     <div class="cartao">
       <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — só não pagas</summary>
@@ -457,11 +459,11 @@
 </main>
 
 <footer>
-  <p>v.161. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.162. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=161"></script>
+<script src="app.js?v=162"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

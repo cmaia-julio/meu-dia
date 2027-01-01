@@ -813,6 +813,10 @@ document.querySelectorAll("[data-atalho]").forEach(function (btn) {
    no formulário continua lá (desenharTudo preserva campo editado). */
 function abrirNovoLancamento() {
   abrirTela("financas");
+  /* v.162: Novo lançamento retrátil, fechado por padrão; abrir por
+     atalho abre a lista e guarda aberto, sem limpar texto digitado. */
+  const detLanc = document.querySelector('details[data-chave="financas-novo-lancamento"]');
+  if (detLanc) { detLanc.open = true; guardarDetalhe("financas-novo-lancamento", true); }
   atualizarCamposLancamento();
   const titulo = document.getElementById("novo-lancamento-titulo");
   if (titulo && titulo.scrollIntoView) {
