@@ -95,7 +95,7 @@ Fontes ligadas no app:
 | Trilha de estudos | Planilha bloco_estudos_pnd_docencia_letras |
 | Postagens | Planilha POSTAGENS (principal, só leitura no app) |
 | Diário | Planilha Diário de sintomas (principal) |
-| Finanças | PLANILHA FINANCEIRA - JULIO CESAR (EXTRATO, CARTÃO DE CRÉDITO, CHEQUE ESP, PLANEJ., RESUMO) |
+| Finanças | PLANILHA FINANCEIRA - JULIO CESAR (EXTRATO, RESUMO, PLANEJ. — 3 guias) |
 
 ## Backup: e se o notebook e o celular quebrarem ao mesmo tempo?
 
@@ -111,11 +111,15 @@ Fontes ligadas no app:
 
 - É um **protótipo funcional**, não o app final. Ele não tocou em nenhuma planilha real
   para ser construído, e nenhum saldo real foi colocado nele.
-- **Finanças (v.136)**: o app lê RESUMO/EXTRATO/CARTÃO DE CRÉDITO/CHEQUE ESP/
-  PLANEJ. da PLANILHA FINANCEIRA - JULIO CESAR e escreve só nas guias de
-  movimento, sem tocar em fórmula. Previsto não mexe no saldo de hoje;
-  pagar conta muda o mesmo lançamento para Realizado; pagar fatura lança
-  pagamento negativo no cartão (libera limite) + saída uma vez no extrato.
+- **Finanças (v.139)**: o app lê só EXTRATO/RESUMO/PLANEJ. da PLANILHA
+  FINANCEIRA - JULIO CESAR e escreve só no EXTRATO (origem Conta/Cartão/
+  Cheque especial), sem tocar em fórmula e sem ler/escrever na guia antiga
+  do cartão. Previsto não mexe no saldo de hoje; pagar fatura e pagar o
+  cheque são duas pernas ligadas (saída da Conta + entrada Cartão/Cheque),
+  sem duplicar. Linha fantasma só com ID/banco, sem histórico nem valor,
+  é limpa com conferência; linha com origem/tipo sem histórico/valor
+  (danificada) é preservada e avisada em palavras simples, nunca apagada.
+  Mesmo ID com conteúdo diferente também é preservado como conflito.
 - Marcar tarefa ou subtarefa como feita sincroniza quando ela já existe no Google
   Tarefas. Se ela nunca sincronizou, a marcação fica só no aparelho até a tarefa subir.
 - O Google Tarefas guarda **data, sem hora**, nas tarefas — por isso compromisso com
@@ -228,3 +232,16 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   sem validação — confirmação em uso é do Júlio.
 - Backup da v.135 e plano de volta em
   `~/workspace/app-offline-julio-backup-v135-31dez-troca-planilha/`.
+
+## v.139 (31/12/2026) — Estrutura final de 3 guias
+
+- É a v.138 ajustada, publicada como v.139 para o cache atualizar.
+- Só EXTRATO, RESUMO e PLANEJ.; cartão e cheque são origem no EXTRATO.
+  Conta exige Itaú/Jota/Inter; cartão/cheque sem banco; data opcional;
+  só "Não pagas"; últimos 4 lançamentos com origem e banco quando houver.
+- Pagar fatura/cheque: duas pernas ligadas, idempotentes por ID.
+- Pendentes v.136–v.138 convertidos com segurança ou conflito visível.
+- Testes fictícios isolados: `testes-sync/testes-v139.js`, 5 verificações
+  completas, 76 passaram e 0 falharam, incluindo 5 fantasmas limpos sem
+  apagar lançamento, cheque disponível R$ 1,99 e o incidente do resíduo
+  I/J preservado. Confirmação no celular segue pendente.
