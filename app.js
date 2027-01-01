@@ -3809,7 +3809,7 @@ function cfgFin(guia) {
   const cfg = FIN_GUIAS[g === "CARTÃO DE CRÉDITO" ? "EXTRATO" : g];
   if (!cfg) throw conflito("a guia " + guia + " não é escrita pelo app " +
     "na estrutura atual (tudo no EXTRATO). Nada foi alterado.", {
-    planilha: "(EXTRATO, PLANEJ., RESUMO — cartão e cheque são origem no EXTRATO)",
+    planilha: "(EXTRATO, RESUMO, PLANEJ. — detalhe interno na guia oculta burocracia)",
     tentativa: "mexer na guia " + guia });
   return cfg;
 }
@@ -5896,7 +5896,13 @@ async function sincronizarDeVerdade() {
     // avisa — nunca zera nem mistura número antigo com o atual.
     (async function () { try {
       const leituras = await Promise.all([
-        lerPlanilha(FONTES.financas, faixaGuia("RESUMO", "A:D")),
+        // v.159: RESUMO visível é simples; detalhe que o app lê fica
+        // na guia oculta "burocracia" (antiga RESUMO, não excluída).
+        // Fallback RESUMO só na transição, antes da troca das guias.
+        lerPlanilha(FONTES.financas, faixaGuia("burocracia", "A:D"))
+          .catch(function () {
+            return lerPlanilha(FONTES.financas, faixaGuia("RESUMO", "A:D"));
+          }),
         lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J")),
         lerPlanilha(FONTES.financas, faixaGuia("PLANEJ.", "A:D"))
       ]);
