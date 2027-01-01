@@ -6364,7 +6364,16 @@ async function sincronizarDeVerdade() {
    location.reload). Só aviso discreto; a versão nova entra na próxima
    abertura do app. */
 if ("serviceWorker" in navigator) {
+  const appAbertoEm = Date.now();
   navigator.serviceWorker.addEventListener("controllerchange", function () {
+    const digitando = document.activeElement && /INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName || "");
+    let jaRecarregou = false;
+    try { jaRecarregou = sessionStorage.getItem("meu-dia-atualizou") === "1"; } catch (e) {}
+    if (Date.now() - appAbertoEm < 20000 && !digitando && !jaRecarregou) {
+      try { sessionStorage.setItem("meu-dia-atualizou", "1"); } catch (e) {}
+      location.reload();
+      return;
+    }
     avisoDiscreto("Nova versão pronta — feche e abra o app para entrar nela. Seus dados e pendentes ficam guardados.");
   });
 }
@@ -7024,7 +7033,7 @@ desenharTudo();
 /* ---------- funcionar offline (service worker) ---------- */
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", function () {
-    navigator.serviceWorker.register("sw.js").then(function (reg) {
+    navigator.serviceWorker.register("sw.js", { updateViaCache: "none" }).then(function (reg) {
       if (!reg) return;
       // v.142: confere versão nova ao abrir e ao voltar ao app.
       window.__verificarAtualizacaoApp = function () {

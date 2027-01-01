@@ -1,11 +1,11 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
    Não guarda dados do Google: sincronização só com internet.
-   v.153: a versão nova se instala e assume sozinha (skipWaiting +
+   v.154: a versão nova se instala e assume sozinha (skipWaiting +
    clients.claim); ela entra na próxima abertura do app, sem
    recarregar a página no meio do uso e sem tocar nos dados do
    aparelho (dados e pendentes do aparelho nunca são apagados aqui). */
-const CACHE = "meu-dia-julio-v153";
+const CACHE = "meu-dia-julio-v154";
 const ARQUIVOS = [
   "./",
   "./index.html",
@@ -19,7 +19,7 @@ const ARQUIVOS = [
 
 self.addEventListener("install", function (ev) {
   ev.waitUntil(
-    caches.open(CACHE).then(function (cache) { return cache.addAll(ARQUIVOS); })
+    caches.open(CACHE).then(function (cache) { return cache.addAll(ARQUIVOS.map(function (u) { return new Request(u, { cache: "reload" }); })); })
       .then(function () { return self.skipWaiting(); })
   );
 });
