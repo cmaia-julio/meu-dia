@@ -10,7 +10,6 @@ const FONTES = {
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
   diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
   financas: "1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI", // PLANILHA FINANCEIRA - JULIO CESAR (31/12/2026)
-  solicitacoes: "1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js", // MINHAS SOLICITAÇÕES
   orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
   ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
   pedagogico: "1cHhzS3qVKiXcPDAx-UYHOFpNLlXJgwVui_7NSYt06eA" // Pedagógico — por botão
@@ -6434,44 +6433,7 @@ async function sincronizarDeVerdade() {
       });
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
     } catch (e) { falhas.push(e.message); } })()
-,
-    // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
-    (async function () { try {
-      const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
-      /* v.168: lê tudo pelo nome do cabeçalho. "Resumo" (nome
-         curto pedido pelo Júlio; aceita também o nome antigo
-         "Resumo do que foi pedido") fica entre Tipo de solicitação
-         e Resposta; formatos antigos (resumo no fim, ou sem resumo
-         nenhum) continuam lendo certo. Respondida aceita "Resposta
-         parcial", que continua na lista de não respondidas. */
-      const cabSol = ((r.values || [])[3] || []).map(function (c) {
-        return String(c || "").trim().toLowerCase();
-      });
-      function colSol(nome, padrao) {
-        const i = cabSol.indexOf(nome);
-        return i === -1 ? padrao : i;
-      }
-      const iProtocoloSol = colSol("protocolo", 0);
-      const iDataSol = colSol("data", 1);
-      const iQuemSol = colSol("quem atendeu", 2);
-      const iTipoSol = colSol("tipo de solicitação", 3);
-      const iRespostaSol = colSol("resposta", 4);
-      const iRespSol = colSol("respondida", 5);
-      const iDataRespSol = colSol("data da resposta", 6);
-      const iResumoPedidoSol = cabSol.findIndex(function (c) {
-        return c === "resumo" || c.indexOf("resumo do que foi pedido") === 0;
-      });
-      estado.solicitacoesPlanilha = (r.values || []).slice(4)
-        .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
-        .map(function (linha) {
-          return { protocolo: linha[iProtocoloSol] || "", data: linha[iDataSol] || "",
-            quem: linha[iQuemSol] || "", tipo: linha[iTipoSol] || "",
-            resposta: linha[iRespostaSol] || "",
-            respondida: linha[iRespSol] || "",
-            dataResposta: linha[iDataRespSol] || "",
-            resumoPedido: iResumoPedidoSol === -1 ? "" : (linha[iResumoPedidoSol] || "") };
-        });
-    } catch (e) { falhas.push(e.message); } })()
+
 ,
     ]) { await passo; }
     estado.ultimaSync = new Date().toISOString();
@@ -6561,59 +6523,12 @@ setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
+  /* v.170: solicitações moram no documento/pasta do Drive (Júlio,
+     01/01/2027); app só consulta, abre documento e pasta, sem
+     ler planilha nenhuma. */
   const caixa = document.getElementById("tabela-solicitacoes");
-  if (!caixa || !estado.solicitacoesPlanilha) return;
-  caixa.innerHTML = "";
-  /* v.144: só últimos 30 dias, não respondidas (dado preservado). */
-  const limiteSol = new Date(hojeISO() + "T00:00:00");
-  limiteSol.setDate(limiteSol.getDate() - 29);
-  const limiteSolISO = limiteSol.getFullYear() + "-" +
-    String(limiteSol.getMonth() + 1).padStart(2, "0") + "-" +
-    String(limiteSol.getDate()).padStart(2, "0");
-  const solsTela = estado.solicitacoesPlanilha.filter(function (sol) {
-    const d = analisarData(String(sol.data || ""));
-    if (!d) return false;
-    const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
-      "-" + String(d.getDate()).padStart(2, "0");
-    return iso >= limiteSolISO && iso <= hojeISO() &&
-      String(sol.respondida || "").trim().toLowerCase() !== "sim";
-  });
-  if (solsTela.length === 0) {
-    caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação não respondida nos últimos 30 dias.</p>';
-    return;
-  }
-  solsTela.forEach(function (sol) {
-    const cartao = document.createElement("div");
-    cartao.className = "solicitacao";
-    const cabeca = document.createElement("div");
-    cabeca.className = "sol-cabeca";
-    const data = document.createElement("span");
-    data.className = "sol-data";
-    data.textContent = sol.data + (sol.tipo ? " · " + sol.tipo : "");
-    const status = document.createElement("span");
-    const respSol = String(sol.respondida || "").trim().toLowerCase();
-    const respondida = respSol === "sim";
-    const parcial = respSol === "resposta parcial";
-    status.className = "sol-status" + (respondida ? " respondida" : "");
-    status.textContent = respondida ? "Respondida"
-      : parcial ? "Resposta parcial" : "Aguardando resposta";
-    cabeca.append(data, status);
-    cartao.appendChild(cabeca);
-    function linha(rotulo, valor) {
-      if (!valor) return;
-      const p = document.createElement("p");
-      const b = document.createElement("span");
-      b.className = "sol-rotulo"; b.textContent = rotulo + ": ";
-      p.append(b, document.createTextNode(valor));
-      cartao.appendChild(p);
-    }
-    linha("Resumo", sol.resumoPedido);
-    linha("Quem atendeu", sol.quem);
-    linha("Protocolo", sol.protocolo);
-    linha("Resposta", sol.resposta);
-    linha("Data da resposta", sol.dataResposta);
-    caixa.appendChild(cartao);
-  });
+  if (!caixa) return;
+  caixa.innerHTML = '<p class="ajuda">Suas solicitações estão no documento Minhas solicitações, na pasta Solicitações. Abra pelos botões acima para consultar, colar e-mail enviado e print da resposta.</p>';
 }
 /* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
 function desenharOrcamentos() {
