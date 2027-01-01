@@ -688,7 +688,8 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   border:2px solid #6d28d9;border-radius:12px;background:#fff;color:#2e1a6b;
   font-size:17px;font-weight:800;overflow-wrap:break-word;word-break:normal}
 .mov-banco-botao::-webkit-details-marker{display:none}
-.mov-banco[open] .mov-banco-botao span{transform:rotate(180deg)}
+.mov-banco[open] .mov-banco-seta{transform:rotate(180deg)}
+.mov-banco[open] .mov-banco-rotulo{transform:none}
 .mov-banco-lista{list-style:none;margin:8px 0 0;padding:0}
 .mov-banco-item{display:block;padding:10px 2px;border-top:1px solid #f9a8d4;
   min-width:0;overflow-wrap:break-word;word-break:normal}
@@ -739,3 +740,19 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   #tela-financas .caixa-resumo { padding: 12px 8px; }
   #tela-financas .mov-banco-botao { padding: 10px 6px; }
 }
+
+/* v.161: Movimentações aberto nunca de cabeça para baixo (só a seta
+   gira); Cartão retrátil igual aos bancos, retraído por padrão. */
+#tela-financas .mov-banco[open] .mov-banco-rotulo { transform: none; }
+#tela-financas details.cartao-retratil { margin-top: 20px; max-width: 100%;
+  box-sizing: border-box; min-width: 0; }
+#tela-financas details.cartao-retratil > summary.secao-financas {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; cursor: pointer; list-style: none; margin: 0 0 10px;
+  box-sizing: border-box; max-width: 100%; min-height: 52px; }
+#tela-financas details.cartao-retratil > summary::-webkit-details-marker { display: none; }
+#tela-financas .cartao-retratil-rotulo { transform: none; min-width: 0;
+  overflow-wrap: break-word; word-break: normal; }
+#tela-financas .cartao-retratil-seta { flex: 0 0 auto; }
+#tela-financas details.cartao-retratil[open] .cartao-retratil-seta { transform: rotate(180deg); }
+#tela-financas details.cartao-retratil[open] .cartao-retratil-rotulo { transform: none; }

@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=160">
+<link rel="stylesheet" href="styles.css?v=161">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.160</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.161</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -225,13 +225,15 @@
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Vai entrar</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
       </div>
-      <h3 class="secao-financas secao-cartao">💳 Cartão</h3>
+      <details class="cartao-retratil" data-chave="financas-cartao">
+      <summary class="secao-financas secao-cartao"><span class="cartao-retratil-rotulo">💳 Cartão</span><span class="cartao-retratil-seta" aria-hidden="true">▾</span></summary>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Valor deste mês (fatura)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-vencimento" class="ajuda">só este mês</small><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
         <div class="caixa-resumo"><span>Dívida total (todos os meses)</span><strong id="fin-cartao-divida">R$ 0,00</strong><small class="ajuda">não soma com o valor deste mês</small></div>
         <div class="caixa-resumo"><span>Limite livre</span><strong id="fin-cartao-limite">limite não cadastrado</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small><span id="fin-cartao-limite-acao"></span></div>
       </div>
       <div id="fin-cartao-movimentacoes"></div>
+      </details>
       <h3 class="secao-financas">🏦 Cheque especial</h3>
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
@@ -455,11 +457,11 @@
 </main>
 
 <footer>
-  <p>v.160. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.161. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=160"></script>
+<script src="app.js?v=161"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
