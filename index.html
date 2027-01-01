@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=171">
+<link rel="stylesheet" href="styles.css?v=172">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.171</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.172</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -348,13 +348,21 @@
   <!-- MINHAS SOLICITAÇÕES -->
   <section id="tela-solicitacoes" class="tela">
     <h2>Minhas solicitações</h2>
-    <p class="ajuda">Suas solicitações moram no documento e na pasta abaixo. Para alterar uma solicitação, toque no botão Alterar solicitação: abre o documento direto para edição.</p>
+    <p class="ajuda">Suas solicitações moram no documento e na pasta abaixo. Sincronização mão dupla: alterou no app, vai pro documento; alterou no documento, aparece aqui. Última anotação vence, sem duplicar e sem apagar.</p>
     <p class="fonte"><a class="link-fonte" href="https://drive.google.com/drive/folders/1lgRSsGjSlDu7RqV-p5c7S4GWBmCvozXU" target="_blank" rel="noopener">📁 Abrir pasta Solicitações</a>
     <a class="link-fonte" href="https://docs.google.com/document/d/1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54/edit" target="_blank" rel="noopener">📄 Abrir documento Minhas solicitações</a>
     <a class="link-fonte" href="https://docs.google.com/document/d/1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54/edit" target="_blank" rel="noopener">✏️ Alterar solicitação</a></p>
     <p class="ajuda">Clicou, vai direto pra pasta e pro documento no Drive, pra fazer a demanda: e-mail enviado, print da resposta, data, hora e questionamento.</p>
     <div class="cartao">
-      <div id="tabela-solicitacoes"><p class="ajuda">Abra o documento Minhas solicitações pelos botões acima.</p></div>
+      <h3>Alterar solicitação</h3>
+      <label>O que mudou na solicitação
+        <textarea id="solicitacao-alteracao-texto" rows="4" placeholder="Ex.: Ouvidoria respondeu hoje, protocolo tal, disse que..."></textarea>
+      </label>
+      <button type="button" id="btn-alterar-solicitacao" class="grande">✏️ Alterar solicitação</button>
+      <p class="ajuda">Salva neste aparelho e sincroniza pro documento Minhas solicitações. Para editar o texto inteiro ou colar print, use Abrir documento acima.</p>
+    </div>
+    <div class="cartao">
+      <div id="tabela-solicitacoes"><p class="ajuda">Sincronize para ver aqui o documento Minhas solicitações.</p></div>
     </div>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
@@ -441,11 +449,11 @@
 </main>
 
 <footer>
-  <p>v.171. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.172. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=171"></script>
+<script src="app.js?v=172"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

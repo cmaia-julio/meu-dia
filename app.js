@@ -280,6 +280,7 @@ function estadoInicial() {
     planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
+    solicitacoesDoc: "",   // v.172: texto do documento Minhas solicitações (mão dupla)
     bancos: ["Itaú", "Jota", "Inter"], // v.137: bancos de volta
     bancosOpcoes: ["Itaú", "Jota", "Inter"],
     saldosBancos: {},      // saldo hoje por banco, lido do RESUMO
@@ -5323,6 +5324,7 @@ async function enviarPostagem(item) {
 // índice (endOfSegmentLocation), então edição simultânea não faz a nota
 // cair no meio do texto; e bloco já presente não duplica na nova tentativa.
 const DOC_NOTAS_ID = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
+const DOC_SOLICITACOES_ID = "1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54";
 function textoDoDoc(doc) {
   let texto = "";
   ((doc && doc.body && doc.body.content) || []).forEach(function (bloco) {
@@ -5349,6 +5351,35 @@ async function enviarNota(item) {
   }
   const local = (estado.notas || []).find(n => n.id === item.notaId);
   if (local) local.noDocs = true;
+}
+/* v.172: alteração de solicitação no app entra no documento como
+   bloco novo no fim (data, hora, texto), sem apagar nada do que já
+   estava lá e sem duplicar em nova tentativa (bloco já presente
+   não entra de novo). Alteração feita direto no documento volta
+   pro app na leitura da sincronização. Última anotação fica por
+   último, valendo. */
+function blocoAlteracaoSolicitacao(item) {
+  return "\nAlteração em " + dataBR(item.data) + " às " + item.hora +
+    " (pelo app Meu dia):\n" + item.texto + "\n";
+}
+async function enviarAlteracaoSolicitacao(item) {
+  const bloco = blocoAlteracaoSolicitacao(item);
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
+  if (textoDoDoc(doc).indexOf(bloco.trim()) < 0) {
+    await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ insertText: {
+        endOfSegmentLocation: { segmentId: "" }, text: bloco
+      } }] })
+    });
+    const depois = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
+    if (textoDoDoc(depois).indexOf(bloco.trim()) < 0) {
+      throw new Error("A alteração não conferiu no documento; ficou pendente para nova tentativa segura.");
+    }
+    estado.solicitacoesDoc = textoDoDoc(depois).trim();
+  } else {
+    estado.solicitacoesDoc = textoDoDoc(doc).trim();
+  }
 }
 async function apagarNota(item) {
   const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
@@ -5531,8 +5562,10 @@ async function sincronizarDeVerdade() {
           await enviarNota(item);
         } else if (item.tipo === "apagar-nota") {
           await apagarNota(item);
+        } else if (item.tipo === "solicitacao-alteracao") {
+          await enviarAlteracaoSolicitacao(item);
         } else if (item.tipo === "solicitacao") {
-          /* v.166: só consulta — não escreve na planilha. */
+          /* v.166: item antigo — não escreve na planilha excluída. */
         } else if (item.tipo === "orcamento") {
           const orcValores = [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs];
           await acrescentarSemDuplicar(item, FONTES.orcamentos, "Orçamentos!A:F",
@@ -6433,6 +6466,13 @@ async function sincronizarDeVerdade() {
       });
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
     } catch (e) { falhas.push(e.message); } })()
+,
+    // v.172: documento Minhas solicitações — alterou lá, aparece no app
+    (async function () { try {
+      const doc = await chamarGoogle(
+        "https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
+      estado.solicitacoesDoc = textoDoDoc(doc).trim();
+    } catch (e) { falhas.push(e.message); } })()
 
 ,
     ]) { await passo; }
@@ -6523,13 +6563,47 @@ setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
 function desenharSolicitacoes() {
-  /* v.171: solicitações moram no documento/pasta do Drive (Júlio,
-     01/01/2027); app consulta e tem opção Alterar solicitação,
-     abrindo o documento direto para edição, sem ler planilha. */
+  /* v.172: mão dupla com o documento Minhas solicitações (Júlio,
+     01/01/2027): alterou no documento, aparece aqui; alteração
+     feita no app entra no documento pela fila. Sem planilha. */
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa) return;
-  caixa.innerHTML = '<p class="ajuda">Suas solicitações estão no documento Minhas solicitações, na pasta Solicitações. Abra pelos botões acima para consultar ou alterar, colar e-mail enviado e print da resposta.</p>';
+  caixa.innerHTML = "";
+  const pendentes = (estado.fila || []).filter(function (i) {
+    return i.tipo === "solicitacao-alteracao";
+  });
+  pendentes.forEach(function (i) {
+    const p = document.createElement("p");
+    p.className = "ajuda";
+    p.textContent = "⏳ Alteração esperando sincronizar pro documento: " + i.texto;
+    caixa.appendChild(p);
+  });
+  const texto = document.createElement("p");
+  texto.className = "ajuda";
+  texto.style.whiteSpace = "pre-wrap";
+  texto.textContent = estado.solicitacoesDoc ||
+    "Sincronize para ver aqui o documento Minhas solicitações.";
+  caixa.appendChild(texto);
 }
+(function ligarAlterarSolicitacao() {
+  const btn = document.getElementById("btn-alterar-solicitacao");
+  if (!btn) return;
+  btn.addEventListener("click", function () {
+    const campo = document.getElementById("solicitacao-alteracao-texto");
+    const texto = campo ? campo.value.trim() : "";
+    if (!texto) {
+      mostrarFeedback("erro", "Escreva o que mudou na solicitação antes de alterar.");
+      return;
+    }
+    guardarComFeedback(btn, { executar: function () {
+      const agora = new Date();
+      enfileirar({ tipo: "solicitacao-alteracao",
+        data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
+      if (campo) campo.value = "";
+      desenharSolicitacoes();
+    } });
+  });
+})();
 /* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
 function desenharOrcamentos() {
   const caixa = document.getElementById("tabela-orcamentos");
