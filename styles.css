@@ -596,3 +596,10 @@ select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58
 .secao-postados-destaque{background:#14532d;color:#fff;padding:14px;border-radius:12px;font-size:22px;margin-top:28px}
 .lista-postados-destaque .item-postado{border:3px solid #16a34a;background:#f0fdf4}
 details.planilha-cartao>summary,details#fin-extrato-bloco>summary{cursor:pointer;min-height:52px}
+
+/* v.145 Finanças limpa: caixa de seleção e Ação na própria transação */
+.fin-item-linha{display:flex;align-items:center;gap:10px}
+.fin-item-linha .fin-item-texto{flex:1;min-width:0}
+input.fin-check{width:34px;height:34px;flex:0 0 auto;accent-color:#0c756c}
+select.acao-fin{flex:0 0 auto;width:auto;min-width:104px;min-height:52px;font-size:17px;border-radius:12px}
+#btn-sincronizar-financas{margin-bottom:12px}

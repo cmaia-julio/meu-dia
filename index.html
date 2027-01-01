@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=144">
+<link rel="stylesheet" href="styles.css?v=145">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.144</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.145</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -199,31 +199,32 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
-  <!-- FINANÇAS -->
+  <!-- FINANÇAS (v.145: tela limpa a pedido do Júlio, 01/01/2027) -->
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
+    <button type="button" id="btn-sincronizar-financas" class="grande">⟳ Sincronizar</button>
     <div class="cartao">
-      <h3>Saldo de hoje (confirmado)</h3>
-      <p class="ajuda">Direto da planilha, separado por banco: Itaú, Jota e Inter. Conta ainda não paga não mexe neste saldo.</p>
+      <h3>Saldo de hoje</h3>
       <p id="fin-aviso-pendente" class="ajuda" role="status"></p>
       <p id="fin-saldo" style="font-size:29px;font-weight:750;color:#0c756c;margin:0">R$ 0,00</p>
       <p id="fin-saldo-pendente" class="ajuda" role="status"></p>
       <div id="fin-saldos-bancos" class="grade-resumo"></div>
       <div class="grade-resumo">
-        <div class="caixa-resumo"><span>Vai entrar (previsto)</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Sobra depois dos compromissos</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Vai entrar</span><strong id="fin-vai-entrar">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Não pagas</span><strong id="fin-nao-pagas-total">R$ 0,00</strong><small id="fin-nao-pagas-qtd" class="ajuda"></small></div>
+        <div class="caixa-resumo"><span>Sobra</span><strong id="fin-sobra-compromissos">R$ 0,00</strong></div>
       </div>
-      <h3 class="secao-financas secao-cartao">💳 Cartão de crédito</h3>
+      <h3 class="secao-financas secao-cartao">💳 Cartão</h3>
       <div class="grade-resumo">
-        <div class="caixa-resumo"><span>Limite livre do cartão (confirmado)</span><strong id="fin-cartao-limite">R$ 0,00</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo"><span>Fatura ainda a pagar (confirmada)</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Fatura a pagar</span><strong id="fin-fatura">R$ 0,00</strong><small id="fin-fatura-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Dívida do cartão</span><strong id="fin-cartao-divida">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Limite livre</span><strong id="fin-cartao-limite">limite não cadastrado</strong><small id="fin-cartao-limite-pendente" class="ajuda" role="status"></small><span id="fin-cartao-limite-acao"></span></div>
       </div>
-      <h3 class="secao-financas">🏦 Cheque especial (origem Cheque)</h3>
+      <h3 class="secao-financas">🏦 Cheque especial</h3>
       <div class="grade-resumo">
-        <div class="caixa-resumo"><span>Cheque especial — limite</span><strong id="fin-cheque-limite">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Cheque especial usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
-        <div class="caixa-resumo"><span>Cheque especial disponível</span><strong id="fin-cheque-disponivel">R$ 0,00</strong><small id="fin-cheque-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo"><span>Usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
+        <div class="caixa-resumo"><span>Disponível</span><strong id="fin-cheque-disponivel">limite não cadastrado</strong><small id="fin-cheque-pendente" class="ajuda" role="status"></small></div>
+        <div class="caixa-resumo" hidden><span>Limite</span><strong id="fin-cheque-limite">R$ 0,00</strong></div>
       </div>
       <div id="fin-reconciliacao"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
@@ -231,24 +232,21 @@
       <div id="fin-historicas"></div>
     </div>
     <div class="cartao">
-      <div id="fin-duplicados"></div><div id="fin-pendentes"></div><h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <div id="fin-duplicados"></div><div id="fin-pendentes"></div>
+      <h3 style="background:#2e1a6b;color:#fff;padding:10px;border-radius:10px">➕ Novo lançamento</h3>
+      <label>Tipo
+        <select id="lanc-tipo">
+          <option value="saida">🔴 Saída da conta</option>
+          <option value="entrada">🟢 Entrada na conta</option>
+          <option value="pix">🔁 Pix entre minhas contas</option>
+          <option value="cartao-compra">💳 Compra no cartão</option>
+          <option value="pagamento-fatura">💳 Pagamento de fatura</option>
+          <option value="estorno">↩️ Estorno no cartão</option>
+          <option value="cheque-usar">🏦 Usar cheque especial</option>
+          <option value="cheque-pagar">🏦 Pagar cheque especial</option>
+        </select>
+      </label>
       <form id="form-lancamento">
-        <label>Onde lançar
-          <select id="lanc-onde">
-            <option value="extrato">🧾 Conta (extrato)</option>
-            <option value="cartao">💳 Cartão de crédito</option>
-            <option value="cheque">🏦 Cheque especial</option>
-          </select>
-        </label>
-        <label>Tipo de lançamento
-          <select id="lanc-tipo">
-            <option value="entrada">🟢 Entrada (dinheiro que entra)</option>
-            <option value="saida">🔴 Saída (dinheiro que sai)</option>
-            <option value="transferencia">🔁 Transferência entre bancos</option>
-            <option value="pagamento-fatura">💳 Pagamento de fatura</option>
-            <option value="estorno">↩️ Estorno no cartão</option>
-          </select>
-        </label>
         <label id="campo-banco">Banco
           <select id="lanc-banco">
             <option value="">Escolha o banco</option>
@@ -257,25 +255,15 @@
             <option value="Inter">🏦 Inter</option>
           </select>
         </label>
-        <label id="campo-destino" hidden>Banco de destino
-          <select id="lanc-destino">
-            <option value="">Escolha o banco</option>
-            <option value="Itaú">🏦 Itaú</option>
-            <option value="Jota">🏦 Jota</option>
-            <option value="Inter">🏦 Inter</option>
-          </select>
-        </label>
-        <p class="ajuda" id="lanc-ajuda">Entrada: dinheiro que entra. Saída: dinheiro que sai.</p>
         <label id="campo-situacao">Situação
           <select id="lanc-situacao">
-            <option value="Realizado">Já aconteceu (paga / recebida)</option>
-            <option value="Previsto">Ainda não (não paga / entrada prevista)</option>
+            <option value="Realizado">Já aconteceu</option>
+            <option value="Previsto">Ainda não</option>
           </select>
         </label>
-        <label>Data / vencimento (opcional)
+        <label id="campo-data">Data
           <input id="lanc-data" type="date">
         </label>
-        <p class="ajuda">Sem data também entra: conta nas somas e aparece no extrato, sem cobrança.</p>
         <label>Valor em reais
           <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90" required aria-label="Valor do lançamento em reais">
         </label>
@@ -284,34 +272,29 @@
         </label>
         <button type="submit" class="grande">Adicionar lançamento</button>
       </form>
+      <form id="form-pix" hidden>
+        <label>Transferência
+          <select id="pix-transferencia">
+            <option value="Itaú|Jota">Transferência Itaú→Jota</option>
+            <option value="Jota|Itaú">Transferência Jota→Itaú</option>
+            <option value="Inter|Jota">Transferência Inter→Jota</option>
+            <option value="Jota|Inter">Transferência Jota→Inter</option>
+            <option value="Itaú|Inter">Transferência Itaú→Inter</option>
+            <option value="Inter|Itaú">Transferência Inter→Itaú</option>
+          </select>
+        </label>
+        <label>Valor em reais
+          <input id="pix-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 50,00" required aria-label="Valor do Pix em reais">
+        </label>
+        <button type="submit" class="grande">Adicionar Pix</button>
+      </form>
     </div>
     <div class="cartao">
-      <!-- Bloco "Últimos 4 lançamentos" retirado em 01/01/2027 a pedido do Júlio.
-           Nenhum lançamento foi apagado: tudo continua no extrato abaixo,
-           e pendentes seguem em "Esperando internet". -->
       <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — 10 últimos lançamentos</summary>
-      <p class="ajuda">Conta não paga fica no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. É o mesmo lançamento, sem duplicar. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
-      <div class="grade-filtros">
-        <button data-filtro="tudo" class="btn-filtro">Tudo</button>
-        <button data-filtro="entrada" class="btn-filtro">🟢 Entradas</button>
-        <button data-filtro="saida" class="btn-filtro">🔴 Saídas</button>
-        <button data-filtro="nao-pagas" class="btn-filtro">📌 Não pagas</button>
-        <button data-filtro="cartao" class="btn-filtro">💳 Cartão de crédito</button>
-        <button data-filtro="banco:Itaú" class="btn-filtro">🏦 Itaú</button>
-        <button data-filtro="banco:Jota" class="btn-filtro">🏦 Jota</button>
-        <button data-filtro="banco:Inter" class="btn-filtro">🏦 Inter</button>
-      </div>
-      <h3 id="fin-titulo-extrato" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
       <ul id="fin-extrato" class="lista"></ul>
-      <h3 id="fin-titulo-cartao" hidden style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
-      <ul id="fin-extrato-cartao" class="lista" hidden></ul>
-      <div id="fin-extratos-bancos" hidden></div>
-      <h3 id="fin-titulo-cheque" hidden style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
-      <ul id="fin-extrato-cheque" class="lista" hidden></ul>
       </details>
     </div>
-    <!-- Planejamento financeiro retirado da tela em 31/12/2026 a pedido do Júlio (guia PLANEJ. da planilha intacta) -->
-    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI/edit" target="_blank" rel="noopener">Abrir PLANILHA FINANCEIRA - JULIO CESAR</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
+    <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI/edit" target="_blank" rel="noopener">Abrir a planilha de finanças</a></p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
@@ -459,11 +442,11 @@
 </main>
 
 <footer>
-  <p>v.144. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.145. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=144"></script>
+<script src="app.js?v=145"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

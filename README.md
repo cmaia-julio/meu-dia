@@ -304,3 +304,33 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   Confirmação no celular segue pendente.
 - Backup da v.142 e plano de volta em
   `~/workspace/app-offline-julio-backup-v142-01jan-antes-v143/`.
+
+## v.145 (01/01/2027) — Finanças limpa (prints das 04h28)
+
+- Pedido do Júlio com prints: limite livre de R$ 25 "não existe",
+  Novo lançamento confuso, Situação/Data, extrato com transferências
+  e IOF, texto longo e filtros circulados.
+- Sem limite de cartão cadastrado (linha Limite no EXTRATO), a tela
+  diz "limite não cadastrado" e mostra só fatura/dívida reais — limite
+  livre nunca aparece como dinheiro disponível. Excluir o limite pela
+  Ação na própria caixa sincroniza (sai da planilha) e não ressuscita;
+  excluir transação some da tela na hora e sai da planilha na fila.
+- Novo lançamento limpo: um Tipo em lista suspensa (saída, entrada,
+  Pix entre minhas contas, compra no cartão, pagamento de fatura,
+  estorno, usar/pagar cheque). Sem "Onde lançar" e sem "Banco de
+  destino"; Banco só quando a origem é conta. Pix abre formulário
+  próprio enxuto: Transferência Itaú→Jota, Jota→Itaú, Inter→Jota,
+  Jota→Inter, Itaú→Inter ou Inter→Itaú + valor.
+- Caixa de seleção ao lado de cada transação: vazia = não ocorreu,
+  data em branco; ticada = "✓ descrição - Pago em DD/MM/AAAA".
+  Ticar/desticar sincroniza situação Previsto/Realizado e a data na
+  mesma linha da planilha, sem duplicar; perna ligada (fatura,
+  cheque, Pix) acompanha.
+- Ação na própria transação (sem bloco separado), botão Sincronizar
+  visível em Finanças, extrato único com os 10 últimos (conta,
+  cartão, cheque, transferências, IOF), fechado e guardado como
+  fechado, sem filtros e sem textos longos repetidos.
+- Testes fictícios isolados: `testes-sync/testes-v145.js`, 10
+  rodadas, 100 passaram e 0 falharam. Nenhuma escrita na planilha
+  real. Celular real segue sem validação — confirmação em uso é
+  do Júlio (fechar e reabrir até mostrar v.145).

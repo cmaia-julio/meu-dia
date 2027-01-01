@@ -55,6 +55,21 @@ function normalizarSituacao(s) {
   if (t === "realizado") return "Realizado";
   return String(s === undefined || s === null ? "" : s).trim();
 }
+/* v.145 (01/01/2027, prints do Júlio): limite que não existe não
+   aparece como dinheiro. Só há limite livre se há limite cadastrado
+   (linha Limite no EXTRATO, somada no RESUMO); sem isso a tela diz
+   "limite não cadastrado" e mostra só fatura/dívida reais. */
+function limiteCadastrado(limiteTotal) { return (limiteTotal || 0) > 0.004; }
+function pixOrigemDestino(valor) {
+  const p = String(valor || "").split("|");
+  const origem = bancoValidoPix(p[0]), destino = bancoValidoPix(p[1]);
+  return origem && destino && origem !== destino
+    ? { origem: origem, destino: destino } : null;
+}
+function bancoValidoPix(b) {
+  return ["Itaú", "Jota", "Inter"].indexOf(String(b || "").trim()) >= 0
+    ? String(b).trim() : "";
+}
 const FIN_TIPOS_FILA = ["financa", "cartao", "cheque", "pagamento-fatura",
   "transferencia", "situacao-transacao", "excluir-transacao",
   "editar-transacao", "mover-transacao", "restaurar-transacao",
@@ -2062,7 +2077,9 @@ function cartaoComPendentes() {
   const delta = fila.reduce(function (a, i) {
     if (i.tipo === "cartao") return a + (i.situacao === "Previsto" ? 0 : (i.valor || 0));
     if (i.tipo === "pagamento-fatura") return a - Math.abs(i.valor || 0);
-    if (i.tipo === "excluir-transacao") return a - (i.valor || 0);
+    if (i.tipo === "excluir-transacao") {
+      return i.tipoExtrato === "Limite" ? a : a - (i.valor || 0);
+    }
     if (i.tipo === "editar-transacao") return a + ((i.novoValor || 0) - (i.valor || 0));
     if (i.tipo === "situacao-transacao") {
       return a + (i.novaSituacao === "Realizado" ? (i.valor || 0) : -(i.valor || 0));
@@ -2287,52 +2304,55 @@ function linhaExtratoHtml(l, guia) {
   guia = guiaFinancas(guia);
   const sit = normalizarSituacao(l.situacao) ||
     (l.rotulo === "previsto" ? "Previsto" : "Realizado");
-  const rotuloSit = guia === "CARTÃO DE CRÉDITO"
-    ? ((l.tipoCartao || l.rotulo || "") + (sit === "Previsto" ? " · previsto" : ""))
-    : sit === "Previsto" ? (l.valor < 0
-        ? "não paga" + (l.data ? " · vence " + l.data : "") : "entrada prevista")
-    : (l.valor < 0 ? "paga" : "recebida");
-  const opSit = sit === "Previsto"
-    ? '<option value="situacao-realizado">' +
-      (guia === "EXTRATO" && l.valor < 0 ? "Marcar como paga"
-        : guia === "EXTRATO" ? "Marcar como recebida" : "Marcar como realizado") + "</option>"
-    : '<option value="situacao-previsto">' +
-      (guia === "EXTRATO" && l.valor < 0 ? "Marcar como não paga"
-        : guia === "EXTRATO" ? "Marcar como prevista" : "Marcar como previsto") + "</option>";
-  // Mover só entre extrato e cartão, no sentido que faz sentido:
-  // saída do extrato vira compra; compra do cartão vira saída.
+  const ocorreu = sit === "Realizado";
+  // v.145: caixa vazia = não ocorreu, data em branco. Ticada =
+  // ocorreu: "✓ descrição - Pago em DD/MM/AAAA" (entrada: Recebido).
+  const titulo = ocorreu
+    ? "✓ " + escHtml(l.historico || "") + " - " +
+      (l.valor < 0 ? "Pago" : "Recebido") +
+      (l.data ? " em " + escHtml(l.data) + avisoDataHtml(l.data) : "")
+    : escHtml(l.historico || "");
   let mover = "";
-  if (guia === "EXTRATO" && l.valor < 0 && sit === "Realizado") {
-    mover = '<option value="mover-cartao">Mover p/ cartão de crédito (compra)</option>';
-  } else if (guia === "CARTÃO DE CRÉDITO" && l.valor > 0 && sit === "Realizado") {
-    mover = '<option value="mover-extrato">Mover p/ extrato (saída)</option>';
+  if (guia === "EXTRATO" && (!l.origem || l.origem === "Conta") &&
+      l.valor < 0 && ocorreu) {
+    mover = '<option value="mover-cartao">Mover p/ cartão</option>';
+  } else if (guia === "EXTRATO" && l.origem === "Cartão" &&
+      l.valor < 0 && ocorreu && l.tipoExtrato !== "Limite" &&
+      l.tipoExtrato !== "Fatura") {
+    mover = '<option value="mover-extrato">Mover p/ conta</option>';
   }
-  const bancoLegado = guia === "EXTRATO" && (!l.origem || l.origem === "Conta")
-    ? " · " + escHtml(bancoValido(l.banco) || l.banco || "sem banco — conferir") : "";
+  const bancoTxt = (!l.origem || l.origem === "Conta")
+    ? " · " + escHtml(bancoValido(l.banco) || l.banco || "sem banco — conferir")
+    : " · " + escHtml(l.origem);
   const moverBanco = guia === "EXTRATO" && (!l.origem || l.origem === "Conta")
     ? BANCOS.filter(function (b) { return b !== bancoValido(l.banco); })
         .map(function (b) {
           return '<option value="mover-banco:' + escHtml(b) + '">Mover p/ ' + escHtml(b) + "</option>";
         }).join("") : "";
-  const origemTxt = guia === "CARTÃO DE CRÉDITO" ? " · origem Cartão"
-    : " · origem " + escHtml(l.origem || "Conta");
-  return '<li class="fin-item"><div class="fin-item-texto">' +
-    (l.data ? escHtml(l.data) + avisoDataHtml(l.data) + " · " : "") +
-    escHtml(l.historico || "") +
-    (rotuloSit ? " · " + escHtml(rotuloSit) : "") + bancoLegado + origemTxt +
-    ' · <strong class="fin-item-valor">' + reais(l.valor) + "</strong></div>" +
-    '<div class="fin-item-acoes fin-acoes-uma">' +
-    '<select class="acao-fin" data-acao="' + guia + '" data-banco="' + escHtml(l.banco || "") +
-    '" data-hist="' + encodeURIComponent(l.historico || "") + '" data-valor="' + l.valor +
-    '" data-data="' + escHtml(l.data || "") + '" data-obs="' + encodeURIComponent(l.obs || "") +
+  const dados = ' data-banco="' + escHtml(l.banco || "") +
+    '" data-hist="' + encodeURIComponent(l.historico || "") +
+    '" data-valor="' + l.valor +
+    '" data-data="' + escHtml(l.data || "") +
+    '" data-obs="' + encodeURIComponent(l.obs || "") +
     '" data-tipo-cartao="' + escHtml(l.tipoCartao || "") +
     '" data-origem="' + escHtml(l.origem || "Conta") +
     '" data-tipo-extrato="' + escHtml(l.tipoExtrato || "") +
     '" data-linha="' + escHtml(l.linhaPlanilha || "") +
     '" data-id-estavel="' + escHtml(l.idEstavel || "") +
-    '" data-situacao="' + escHtml(sit) + '"><option value="">Ação ▾</option>' + opSit +
+    '" data-situacao="' + escHtml(sit) + '"';
+  return '<li class="fin-item"><div class="fin-item-linha">' +
+    '<input type="checkbox" class="fin-check" data-check-transacao="' + guia + '"' +
+    dados + (ocorreu ? " checked" : "") +
+    ' aria-label="Marcar como ' + (l.valor < 0 ? "paga" : "recebida") + ': ' +
+    escHtml(l.historico || "") + '">' +
+    '<div class="fin-item-texto">' + titulo + bancoTxt +
+    ' · <strong class="fin-item-valor">' + reais(l.valor) + "</strong></div>" +
+    '<select class="acao-fin" data-acao="' + guia + '"' + dados +
+    ' aria-label="Ação: ' + escHtml(l.historico || "") + '">' +
+    '<option value="">Ação ▾</option>' +
     '<option value="excluir">Excluir</option>' +
-    '<option value="editar">Editar</option>' + mover + moverBanco + "</select></div></li>";
+    '<option value="editar">Editar</option>' + mover + moverBanco +
+    "</select></div></li>";
 }
 /* v.140: Planejamento financeiro fora da tela a pedido do Júlio
    (31/12). estado.planejamentoNovo continua lido da guia PLANEJ.
@@ -2366,8 +2386,6 @@ function desenharFinancas() {
       return '<div class="caixa-resumo"><span>🏦 ' + escHtml(b) + ' — saldo hoje</span>' +
         '<strong' + (conf < 0 ? ' style="color:#b91c1c"' : "") + ">" +
         (desatualizada ? "—" : reais(conf)) + "</strong>" +
-        '<small class="ajuda">saldo inicial ' +
-        (desatualizada ? "—" : reais(iniciais[b] || 0)) + "</small>" +
         (!desatualizada && pend !== conf
           ? '<small class="ajuda">⏳ aguardando envio: ' + reais(pend) + "</small>" : "") +
         "</div>";
@@ -2390,7 +2408,9 @@ function desenharFinancas() {
   const chequeInfo = chequeComPendentes();
   const cheque = chequeInfo.confirmado;
   setTexto("fin-cheque-usado", desatualizada ? "—" : reais(cheque.usado || 0));
-  setTexto("fin-cheque-disponivel", desatualizada ? "—" : reais(cheque.disponivel || 0));
+  setTexto("fin-cheque-disponivel", desatualizada ? "—"
+    : limiteCadastrado(cheque.limite) ? reais(cheque.disponivel || 0)
+    : "limite não cadastrado");
   setTexto("fin-cheque-limite", desatualizada ? "—" : reais(cheque.limite || 0));
   const chequePendEl = document.getElementById("fin-cheque-pendente");
   if (chequePendEl) chequePendEl.textContent =
@@ -2444,9 +2464,38 @@ function desenharFinancas() {
     if (e) e.textContent = mostrar && !desatualizada
       ? "⏳ aguardando envio, ainda não confirmado: " + reais(v) : "";
   };
-  set("fin-cartao-limite", cart.limiteDisponivel);
+  // v.145: sem limite cadastrado, nada de limite livre como dinheiro
+  // (o R$ 25 dos prints não existe): só fatura/dívida reais.
+  const temLimite = limiteCadastrado(cart.limiteTotal);
+  const elLimite = document.getElementById("fin-cartao-limite");
+  if (elLimite) elLimite.textContent = desatualizada ? "—"
+    : temLimite ? reais(cart.limiteDisponivel) : "limite não cadastrado";
+  set("fin-cartao-divida", cart.divida);
   set("fin-fatura", cart.fatura);
-  setPend("fin-cartao-limite-pendente", cartInfo.comPendentes.limiteDisponivel, cartInfo.nPendentes > 0);
+  setPend("fin-cartao-limite-pendente", cartInfo.comPendentes.limiteDisponivel,
+    temLimite && cartInfo.nPendentes > 0);
+  // Ação na própria caixa do limite: excluir a linha Limite sincroniza
+  // (sai da planilha) e não ressuscita na leitura seguinte.
+  const caixaLimiteAcao = document.getElementById("fin-cartao-limite-acao");
+  if (caixaLimiteAcao) {
+    const linhaLimite = temLimite && !desatualizada
+      ? (estado.extratoCompleto || []).find(function (l) {
+          return l.origem === "Cartão" && l.tipoExtrato === "Limite";
+        }) : null;
+    caixaLimiteAcao.innerHTML = linhaLimite
+      ? '<select class="acao-fin" data-acao="EXTRATO" data-banco=""' +
+        ' data-hist="' + encodeURIComponent(linhaLimite.historico || "Limite do cartão") + '"' +
+        ' data-valor="' + linhaLimite.valor + '"' +
+        ' data-data="' + escHtml(linhaLimite.data || "") + '"' +
+        ' data-obs="' + encodeURIComponent(linhaLimite.obs || "") + '"' +
+        ' data-tipo-cartao="" data-origem="Cartão" data-tipo-extrato="Limite"' +
+        ' data-linha="' + escHtml(linhaLimite.linhaPlanilha || "") + '"' +
+        ' data-id-estavel="' + escHtml(linhaLimite.idEstavel || "") + '"' +
+        ' data-situacao="' + escHtml(normalizarSituacao(linhaLimite.situacao) || "Realizado") + '"' +
+        ' aria-label="Ação do limite do cartão"><option value="">Ação ▾</option>' +
+        '<option value="excluir">Excluir limite</option></select>'
+      : "";
+  }
   setPend("fin-fatura-pendente", cartInfo.comPendentes.fatura, cartInfo.nPendentes > 0);
   const avisoPend = document.getElementById("fin-aviso-pendente");
   if (avisoPend) {
@@ -2535,111 +2584,86 @@ function desenharFinancas() {
         }).join("") + "</ul>"
       : "";
   }
-  // Extrato único (sem banco) + cartão, com filtro simples.
-  const f = window.__filtroExtrato || "tudo";
-  const mostraExtrato = function (l) {
-    if (l.origem && l.origem !== "Conta") return false;
-    if (f === "tudo") return true;
-    if (f === "entrada") return l.valor > 0;
-    if (f === "saida") return l.valor < 0;
-    if (f.indexOf("banco:") === 0) return bancoValido(l.banco) === f.slice(6);
-    return false;
-  };
+  // v.145: extrato único, 10 últimos, sem filtros e sem sublistas.
+  // Conta, cartão, cheque, transferências e IOF na mesma lista, na
+  // ordem da planilha (mais recente em cima). Linha Limite/Fatura é
+  // parâmetro, não transação: fica fora da lista.
   const caixaExtrato = document.getElementById("fin-extrato");
   if (caixaExtrato) {
-    let lista;
-    if (f === "nao-pagas") {
-      lista = (estado.extratoCompleto || []).filter(function (l) {
-        return l.situacao === "Previsto" && l.valor < 0 &&
-          (!l.origem || l.origem === "Conta");
-      }).slice().sort(function (a, c) {
-        return (analisarData(a.data) || 0) - (analisarData(c.data) || 0);
-      });
-    } else if (f === "cartao") {
-      lista = [];
-    } else if (f.indexOf("banco:") === 0) {
-      lista = (estado.extratoCompleto || []).filter(mostraExtrato).slice().reverse();
-    } else {
-      const base = (estado.ultimosExtrato && estado.ultimosExtrato.length)
-        ? estado.ultimosExtrato
-        : (estado.extratoCompleto || []).slice(-8).reverse();
-      lista = base.filter(mostraExtrato);
-    }
-    lista = lista.slice(0, 10); // v.144: só 10 últimos
+    const lista = (estado.extratoCompleto || [])
+      .filter(function (l) {
+        return ["Limite", "Fatura"].indexOf(l.tipoExtrato) < 0;
+      })
+      .slice(-10).reverse();
     caixaExtrato.innerHTML = lista.length
       ? lista.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
-      : '<li class="vazio">' + (f === "nao-pagas"
-          ? "Nenhuma conta não paga."
-          : "Nada aqui ainda. Sincronize para trazer da planilha.") + "</li>";
-    const tituloExtrato = document.getElementById("fin-titulo-extrato");
-    if (tituloExtrato) tituloExtrato.style.display = f === "cartao" ? "none" : "";
-    caixaExtrato.style.display = f === "cartao" ? "none" : "";
-  }
-  const ek = document.getElementById("fin-extrato-cartao");
-  if (ek) {
-    const lista = (estado.ultimosCartao || []).slice(0, 10).filter(function (l) {
-      if (f === "tudo" || f === "cartao") return true;
-      if (f === "entrada") return l.valor < 0; // pagamento/estorno diminui a dívida
-      if (f === "saida") return l.valor > 0;   // compra
-      return false;
-    });
-    ek.innerHTML = lista.length
-      ? lista.map(function (l) { return linhaExtratoHtml(l, "CARTÃO DE CRÉDITO"); }).join("")
       : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
-    const titulo = document.getElementById("fin-titulo-cartao");
-    if (titulo) titulo.style.display = f === "nao-pagas" ? "none" : "";
-    ek.style.display = f === "nao-pagas" ? "none" : "";
-  }
-  const caixaCheque = document.getElementById("fin-extrato-cheque");
-  if (caixaCheque) {
-    const ch = estado.chequeNovo || {};
-    const historico = (estado.ultimosCheque || []).slice(0, 10);
-    caixaCheque.innerHTML =
-      '<li class="fin-item"><div class="fin-item-texto">Limite ' +
-      reais(ch.limite || 0) + " · usado (deve) " + reais(ch.usado || 0) +
-      " · disponível " + reais(typeof ch.disponivel === "number"
-        ? ch.disponivel : (ch.limite || 0) - (ch.usado || 0)) +
-      " · origem Cheque especial (EXTRATO)</div></li>" +
-      historico.map(function (l) {
-        return '<li class="fin-item"><div class="fin-item-texto">' +
-          (l.confirmado ? "" : "⏳ aguardando envio · ") +
-          (l.data ? escHtml(l.data) + " · " : "") +
-          escHtml(l.historico || "") + " · origem Cheque especial · " +
-          escHtml(l.situacao || "Realizado") +
-          ' · <strong class="fin-item-valor">' + reais(l.valor || 0) +
-          "</strong></div></li>";
-      }).join("");
-  }
-  const caixaBancos = document.getElementById("fin-extratos-bancos");
-  if (caixaBancos) {
-    caixaBancos.innerHTML = BANCOS.map(function (b) {
-      const listaBanco = ((estado.extratoBancos && estado.extratoBancos[b]) || []);
-      const conf = (estado.saldosBancos && typeof estado.saldosBancos[b] === "number")
-        ? estado.saldosBancos[b] : 0;
-      return '<h3 id="fin-extrato-' + escHtml(b) + '" style="background:#6d28d9;color:#fff;' +
-        'padding:10px;border-radius:10px">🏦 Extrato ' + escHtml(b) + " — saldo hoje " +
-        (desatualizada ? "—" : reais(conf)) + '</h3><ul class="lista">' +
-        (listaBanco.length
-          ? listaBanco.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
-          : '<li class="vazio">Nada aqui ainda neste banco.</li>') + "</ul>";
-    }).join("");
   }
 }
 function jaNaFila(tipo, chave) {
   return (estado.fila || []).some(function (i) { return i.tipo === tipo && chave(i); });
 }
+function baseTransacaoDataset(ds, guia) {
+  return { guia: guia, banco: ds.banco || "",
+    historico: decodeURIComponent(ds.hist || ""),
+    valor: parseFloat(ds.valor),
+    tipoCartao: ds.tipoCartao || "",
+    origem: ds.origem || (guia === "CARTÃO DE CRÉDITO" ? "Cartão" : "Conta"),
+    tipoExtrato: ds.tipoExtrato || "",
+    situacaoOriginal: ds.situacao || "",
+    linhaPlanilha: parseInt(ds.linha, 10) || null,
+    idEstavel: ds.idEstavel || "",
+    dataOriginal: ds.data || "",
+    obsOriginal: decodeURIComponent(ds.obs || "") };
+}
+/* v.145: o que ele acabou de fazer vale na tela na hora (ticar,
+   desticar, excluir) sem esperar a sincronização; a leitura da
+   planilha depois confirma. Sem isso o item "ressuscitava" no
+   redesenho enquanto o pedido estava na fila. */
+function aplicarLocalTransacao(base, mudanca) {
+  const casa = function (l) {
+    if (base.idEstavel && l.idEstavel) return l.idEstavel === base.idEstavel;
+    return l.historico === base.historico &&
+      centavos(l.valor) === centavos(base.valor) &&
+      (l.origem || "Conta") === (base.origem || "Conta") &&
+      (!base.linhaPlanilha || l.linhaPlanilha === base.linhaPlanilha);
+  };
+  if (mudanca.excluir) {
+    estado.extratoCompleto = (estado.extratoCompleto || [])
+      .filter(function (l) { return !casa(l); });
+    if (base.tipoExtrato === "Limite" && estado.cartaoNovo) {
+      estado.cartaoNovo.limiteTotal = 0;
+      estado.cartaoNovo.limiteDisponivel = 0;
+    }
+    return;
+  }
+  (estado.extratoCompleto || []).forEach(function (l) {
+    if (!casa(l)) return;
+    if (mudanca.situacao) l.situacao = mudanca.situacao;
+    if (mudanca.data !== undefined) l.data = mudanca.data;
+  });
+}
 document.addEventListener("change", function (ev) {
+  // v.145 caixa de seleção: ticar = ocorreu/pago hoje; desticar =
+  // não ocorreu, data em branco. Sincroniza situação (+ data) na
+  // mesma linha da planilha, sem duplicar.
+  const chk = ev.target.closest("[data-check-transacao]");
+  if (chk) {
+    const baseChk = baseTransacaoDataset(chk.dataset, chk.dataset.checkTransacao);
+    const nova = chk.checked ? "Realizado" : "Previsto";
+    const novaData = chk.checked ? dataBR(hojeISO()) : "";
+    guardarComFeedback(chk, { executar: function () {
+      enfileirar(Object.assign({ tipo: "situacao-transacao",
+        novaSituacao: nova, novaData: novaData }, baseChk));
+      aplicarLocalTransacao(baseChk, { situacao: nova, data: novaData });
+      desenharFinancas();
+    } });
+    return;
+  }
   const s = ev.target.closest("[data-acao]"); if (!s || !s.value) return;
   const historico = decodeURIComponent(s.dataset.hist), valor = parseFloat(s.dataset.valor);
   const guia = s.dataset.acao, banco = s.dataset.banco || "";
-  const base = { guia: guia, banco: banco, historico: historico, valor: valor,
-    tipoCartao: s.dataset.tipoCartao || "",
-    origem: s.dataset.origem || (guia === "CARTÃO DE CRÉDITO" ? "Cartão" : "Conta"),
-    tipoExtrato: s.dataset.tipoExtrato || "",
-    situacaoOriginal: s.dataset.situacao || "",
-    linhaPlanilha: parseInt(s.dataset.linha, 10) || null,
-    idEstavel: s.dataset.idEstavel || "",
-    dataOriginal: s.dataset.data || "", obsOriginal: decodeURIComponent(s.dataset.obs || "") };
+  const base = baseTransacaoDataset(s.dataset, guia);
   const acao = s.value;
   s.value = "";
   if (acao === "situacao-realizado" || acao === "situacao-previsto") {
@@ -2649,7 +2673,10 @@ document.addEventListener("change", function (ev) {
     guardarComFeedback(s, { executar: function () {
       // v.138: marcar paga/recebida não inventa data — a data do
       // lançamento fica como está (inclusive sem data).
-      enfileirar(Object.assign({ tipo: "situacao-transacao", novaSituacao: nova }, base));
+      const novaDataAcao = nova === "Realizado" ? dataBR(hojeISO()) : "";
+      enfileirar(Object.assign({ tipo: "situacao-transacao",
+        novaSituacao: nova, novaData: novaDataAcao }, base));
+      aplicarLocalTransacao(base, { situacao: nova, data: novaDataAcao });
       desenharFinancas();
     } });
     return;
@@ -2661,6 +2688,8 @@ document.addEventListener("change", function (ev) {
     if (!confirm("Excluir " + historico + " (" + reais(valor) + ")?\n\nA linha sai da planilha de verdade.")) return;
     guardarComFeedback(s, { executar: function () {
       enfileirar(Object.assign({ tipo: "excluir-transacao" }, base));
+      aplicarLocalTransacao(base, { excluir: true });
+      desenharFinancas();
     } });
   } else if (acao === "editar") {
     const novoHist = prompt("Descrição:", historico); if (novoHist === null) return;
@@ -2710,15 +2739,6 @@ document.addEventListener("change", function (ev) {
   }
 });
 document.addEventListener("click", function (ev) {
-  const fb = ev.target.closest("[data-filtro]");
-  if (fb) {
-    document.querySelectorAll("[data-filtro]").forEach(function (b) {
-      b.classList.remove("filtro-ativo"); b.removeAttribute("aria-pressed");
-    });
-    fb.classList.add("filtro-ativo"); fb.setAttribute("aria-pressed", "true");
-    window.__filtroExtrato = fb.dataset.filtro; desenharFinancas();
-    return;
-  }
   const bBanco = ev.target.closest("[data-conflito-banco]");
   if (bBanco) {
     const partes = String(bBanco.dataset.conflitoBanco || "").split("|");
@@ -2874,138 +2894,97 @@ document.addEventListener("click", function (ev) {
     return;
   }
 });
-/* v.137 — Novo lançamento com banco (Itaú/Jota/Inter): onde =
-   extrato, cartão ou cheque especial. Pagamento de fatura sai do
-   banco escolhido, uma vez só, e libera limite. Transferência sai
-   de um banco e entra no outro, mesmo valor. */
+/* v.145 Novo lançamento limpo: um Tipo em lista suspensa só.
+   Banco só quando a origem é conta; sem "Onde lançar" e sem
+   "Banco de destino". Pix entre minhas contas abre formulário
+   próprio enxuto (transferência em lista + valor). */
 function atualizarCamposLancamento() {
   desenharBancosOpcoes();
-  const tipo = (document.getElementById("lanc-tipo") || {}).value || "entrada";
-  const onde = (document.getElementById("lanc-onde") || {}).value || "extrato";
+  const tipo = (document.getElementById("lanc-tipo") || {}).value || "saida";
+  const form = document.getElementById("form-lancamento");
+  const formPix = document.getElementById("form-pix");
+  if (form) form.hidden = tipo === "pix";
+  if (formPix) formPix.hidden = tipo !== "pix";
   const situacao = document.getElementById("campo-situacao");
-  if (situacao) situacao.hidden = tipo === "pagamento-fatura" || tipo === "estorno" ||
-    tipo === "transferencia";
+  if (situacao) situacao.hidden =
+    tipo === "pagamento-fatura" || tipo === "estorno";
   const campoBanco = document.getElementById("campo-banco");
-  // Banco só na Conta: compra/estorno do cartão e uso do cheque não
-  // têm banco (campo some, nada presumido). Pagar fatura/cheque sai
-  // de um banco: o campo aparece e é obrigatório.
-  if (campoBanco) campoBanco.hidden = tipo === "estorno" ||
-    (onde === "cheque" && tipo !== "entrada") ||
-    (onde === "cartao" && tipo !== "pagamento-fatura");
-  const campoDestino = document.getElementById("campo-destino");
-  if (campoDestino) campoDestino.hidden = tipo !== "transferencia";
-  const ajuda = document.getElementById("lanc-ajuda");
-  if (ajuda) {
-    ajuda.textContent =
-      tipo === "transferencia"
-        ? "Transferência: sai do banco escolhido e entra no banco de destino, mesmo valor. O total não muda."
-        : tipo === "pagamento-fatura"
-        ? "Pagamento de fatura: diminui a fatura, libera limite no cartão e sai do banco escolhido uma vez só."
-        : tipo === "estorno"
-          ? "Estorno no cartão: diminui a dívida e libera limite, sem sair dinheiro do extrato."
-          : onde === "cartao"
-            ? "No cartão: Saída = compra (aumenta a dívida). Para pagar a fatura ou estornar, escolha o tipo acima."
-            : onde === "cheque"
-              ? "Cheque especial (origem Cheque especial no EXTRATO): Saída = usar o cheque (aumenta o devido, sem banco); Entrada = pagar o cheque — diminui o devido e sai do banco escolhido uma vez só. Previsto não mexe no devido nem no saldo até realizar; RESUMO e PLANEJ. refletem sozinhos."
-              : tipo === "saida"
-                ? "Saída: dinheiro que sai. Se ainda não pagou, escolha “Ainda não” na situação — não mexe no saldo de hoje."
-                : "Entrada: dinheiro que entra. Se ainda não entrou, escolha “Ainda não” — não mexe no saldo de hoje.";
-  }
+  // Banco só na conta: entrada/saída, pagar fatura e pagar cheque.
+  if (campoBanco) campoBanco.hidden =
+    ["entrada", "saida", "pagamento-fatura", "cheque-pagar"].indexOf(tipo) < 0;
+  const campoData = document.getElementById("campo-data");
+  const sit = (document.getElementById("lanc-situacao") || {}).value;
+  // Ainda não ocorreu: data em branco (campo some). Já aconteceu:
+  // data escolhida ou hoje.
+  if (campoData) campoData.hidden =
+    situacao && !situacao.hidden && sit === "Previsto";
 }
 function atualizarCampoDestino() { atualizarCamposLancamento(); }
 function desenharBancosOpcoes() {
-  ["lanc-banco", "lanc-destino"].forEach(function (id) {
+  ["lanc-banco"].forEach(function (id) {
     const sel = document.getElementById(id);
     if (!sel || !sel.options) return;
     const atual = sel.value;
-    const temPlaceholder = Array.prototype.some.call(sel.options,
-      function (op) { return op.value === ""; });
-    if (!temPlaceholder) {
-      const ph = document.createElement("option");
-      ph.value = ""; ph.textContent = "Escolha o banco";
-      if (sel.firstChild) sel.insertBefore(ph, sel.firstChild);
-      else sel.appendChild(ph);
-    }
-    BANCOS.forEach(function (b) {
-      const existe = Array.prototype.some.call(sel.options,
-        function (op) { return op.value === b; });
-      if (!existe) {
-        const op = document.createElement("option");
-        op.value = b; op.textContent = "🏦 " + b; sel.appendChild(op);
-      }
-    });
-    // Sem opção "sem banco" e sem presumir: volta ao que ele escolheu
-    // ou ao placeholder "Escolha o banco".
     sel.value = bancoValido(atual) || "";
   });
 }
 (document.getElementById("lanc-tipo") || document.createElement("form"))
   .addEventListener("change", atualizarCamposLancamento);
-(document.getElementById("lanc-onde") || document.createElement("form"))
-  .addEventListener("change", atualizarCamposLancamento);
-(document.getElementById("lanc-banco") || document.createElement("form"))
+(document.getElementById("lanc-situacao") || document.createElement("form"))
   .addEventListener("change", atualizarCamposLancamento);
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("lanc-tipo").value;
-  const onde = (document.getElementById("lanc-onde") || {}).value || "extrato";
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
   const historico = document.getElementById("lanc-historico").value.trim() ||
     (tipo === "pagamento-fatura" ? "Pagamento fatura" : "(sem descrição)");
-  const situacaoLanc = (document.getElementById("lanc-situacao") || {}).value || "Realizado";
+  const situacaoLanc = (tipo === "pagamento-fatura" || tipo === "estorno")
+    ? "Realizado"
+    : ((document.getElementById("lanc-situacao") || {}).value || "Realizado");
   const bancoLanc = bancoValido((document.getElementById("lanc-banco") || {}).value);
-  const destinoLanc = bancoValido((document.getElementById("lanc-destino") || {}).value);
-  const dataLanc = (document.getElementById("lanc-data") || {}).value || ""; // opcional
+  // Já aconteceu sem data = hoje; ainda não = data em branco.
+  const dataLanc = situacaoLanc === "Previsto" ? ""
+    : ((document.getElementById("lanc-data") || {}).value || hojeISO());
   guardarComFeedback(botaoDoFormulario(ev), {
     executar: function () {
       if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
       if (dataLanc && dataSuspeita(dataLanc) && !confirm("⚠ Confira a data: " + dataBR(dataLanc) +
           " (" + dataSuspeita(dataLanc) + "). Guardar assim mesmo?")) return false;
-      const precisaBanco = tipo === "transferencia" || tipo === "pagamento-fatura" ||
-        onde === "extrato" || (onde === "cheque" && tipo === "entrada");
-      if (precisaBanco && tipo !== "estorno" && !bancoLanc) {
+      const precisaBanco =
+        ["entrada", "saida", "pagamento-fatura", "cheque-pagar"].indexOf(tipo) >= 0;
+      if (precisaBanco && !bancoLanc) {
         alert("Escolha o banco: Itaú, Jota ou Inter."); return false;
       }
-      if (tipo === "transferencia" && (!destinoLanc || destinoLanc === bancoLanc)) {
-        alert("Transferência precisa de banco de destino diferente da origem.");
-        return false;
-      }
-      const ondeParecido = tipo === "pagamento-fatura" || tipo === "estorno" ? "cartao" : onde;
-      const parecido = tipo === "transferencia" ? null
-        : parecidoLancamento({ onde: ondeParecido, valor: valor, banco: bancoLanc,
-            descricao: historico, data: dataBR(dataLanc) });
+      const ondeParecido = tipo === "cartao-compra" || tipo === "estorno" ||
+        tipo === "pagamento-fatura" ? "cartao" : "extrato";
+      const parecido = parecidoLancamento({ onde: ondeParecido, valor: valor,
+        banco: bancoLanc, descricao: historico, data: dataBR(dataLanc) });
       if (!confirmarParecido(parecido, "este lançamento")) return false;
-      if (tipo === "transferencia") {
-        enfileirar({ tipo: "transferencia", data: dataLanc, historico: historico,
-          origem: bancoLanc, destino: destinoLanc, valor: valor });
-      } else if (tipo === "pagamento-fatura") {
+      if (tipo === "pagamento-fatura") {
         enfileirar({ tipo: "pagamento-fatura", data: dataLanc, banco: bancoLanc,
           historico: historico, valor: valor });
       } else if (tipo === "estorno") {
         enfileirar({ tipo: "cartao", data: dataLanc, historico: historico,
           valor: -valor, tipoCartao: "Estorno", situacao: "Realizado" });
-      } else if (onde === "cartao") {
-        if (tipo === "entrada") {
-          alert("Entrada no cartão pode ser pagamento de fatura ou estorno. " +
-            "Escolha “Pagamento de fatura” ou “Estorno” no tipo, para não contar errado.");
-          return false;
-        }
+      } else if (tipo === "cartao-compra") {
         enfileirar({ tipo: "cartao", data: dataLanc, historico: historico,
           valor: valor, tipoCartao: "Compra", situacao: situacaoLanc });
-      } else if (onde === "cheque") {
+      } else if (tipo === "cheque-usar" || tipo === "cheque-pagar") {
+        const usar = tipo === "cheque-usar";
         const itemCheque = enfileirar({ tipo: "cheque", data: dataLanc,
           historico: historico, valor: valor, banco: bancoLanc,
-          modo: tipo === "saida" ? "usar" : "pagar", situacao: situacaoLanc });
+          modo: usar ? "usar" : "pagar", situacao: situacaoLanc });
         if (!Array.isArray(estado.chequeHistoricoLocal)) estado.chequeHistoricoLocal = [];
         estado.chequeHistoricoLocal.push({ id: itemCheque.opId,
           data: dataBR(dataLanc), historico: historico,
-          valor: tipo === "saida" ? valor : -valor, confirmado: false,
+          valor: usar ? valor : -valor, confirmado: false,
           ordemData: dataLanc ? analisarData(dataLanc).getTime() : Date.now() });
       } else {
         estado.lancamentos.push({ id: novoId(), data: dataLanc, banco: bancoLanc,
           historico: historico, valor: tipo === "entrada" ? valor : -valor });
-        enfileirar({ tipo: "financa", data: dataLanc, banco: bancoLanc, historico: historico,
-          situacao: situacaoLanc, valor: tipo === "entrada" ? valor : -valor });
+        enfileirar({ tipo: "financa", data: dataLanc, banco: bancoLanc,
+          historico: historico, situacao: situacaoLanc,
+          valor: tipo === "entrada" ? valor : -valor });
       }
       desenharFinancas();
     },
@@ -3021,6 +3000,24 @@ function desenharBancosOpcoes() {
         setTimeout(function () { aviso.hidden = true; aviso.classList.remove("mostrar"); }, 1800);
       }
     }
+  });
+});
+/* Pix entre minhas contas: formulário próprio enxuto. Sai de um
+   banco e entra no outro, mesmo valor, hoje, já realizado. */
+(document.getElementById("form-pix") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const par = pixOrigemDestino((document.getElementById("pix-transferencia") || {}).value);
+  const valor = parseFloat(document.getElementById("pix-valor").value.replace(",", "."));
+  guardarComFeedback(botaoDoFormulario(ev), {
+    executar: function () {
+      if (!par) { alert("Escolha a transferência."); return false; }
+      if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
+      enfileirar({ tipo: "transferencia", data: hojeISO(),
+        historico: "Pix " + par.origem + " → " + par.destino,
+        origem: par.origem, destino: par.destino, valor: valor });
+      desenharFinancas();
+    },
+    limpar: function () { document.getElementById("pix-valor").value = ""; }
   });
 });
 (document.getElementById("form-alertas") || document.createElement("form")).addEventListener("submit", function (ev) {
@@ -4049,7 +4046,7 @@ async function soltarReivindicacao(guia, indice, reivindicada, item) {
    junto, para fatura e extrato nunca dessincronizarem. */
 function pernaLigada(item) {
   const m = String(item.obsOriginal || "")
-    .match(/\[app:([^\]]+)-(extrato-cheque|cartao|extrato|cheque)\]/);
+    .match(/\[app:([^\]]+)-(extrato-cheque|cartao|extrato|cheque|saida|entrada)\]/);
   if (!m) return null;
   const guia = guiaFinancas(item.guia);
   if (m[2] === "extrato" && guia === "EXTRATO") {
@@ -4072,6 +4069,16 @@ function pernaLigada(item) {
     return { guia: "EXTRATO", marcador: "[app:" + m[1] + "-extrato-cheque]",
       origem: "Conta", sinal: -1 };
   }
+  // v.145 Pix/transferência: excluir/editar/ticar uma perna mexe na
+  // outra junto (saída <-> entrada, mesmo valor).
+  if (m[2] === "saida" && guia === "EXTRATO") {
+    return { guia: "EXTRATO", marcador: "[app:" + m[1] + "-entrada]",
+      origem: "Conta", sinal: 1 };
+  }
+  if (m[2] === "entrada" && guia === "EXTRATO") {
+    return { guia: "EXTRATO", marcador: "[app:" + m[1] + "-saida]",
+      origem: "Conta", sinal: -1 };
+  }
   return null;
 }
 async function limparDuplicadosMesmoId(guia, linhas, item, manterIndice) {
@@ -4088,7 +4095,7 @@ async function limparDuplicadosMesmoId(guia, linhas, item, manterIndice) {
       ? copiaDuplicadaSegura(referencia, atual)
       : celulaTexto(atual[1]) === celulaTexto(item.historico) &&
         centavos(valorLinhaFin(guia, atual)) === centavos(item.valor) &&
-        ["Abertura", "Limite", "Fatura"].indexOf(celulaTexto(atual[9])) < 0;
+        ["Abertura", "Fatura"].indexOf(celulaTexto(atual[9])) < 0;
     if (!identica) {
       throw conflito("o identificador " + m[0] + " aparece numa outra " +
         "linha diferente (linha " + (i + 1) + "); ela foi preservada, " +
@@ -4104,9 +4111,12 @@ async function excluirLinhaFin(item, guia, linhas) {
   const cfg = cfgFin(guia);
   const loc = localizarTransacao(linhas, Object.assign({}, item, { guia: guia }));
   if (loc.indice < 0) return false;
-  if (!item.forcar && ["Abertura", "Limite", "Fatura"].indexOf(celulaTexto((linhas[loc.indice] || [])[9])) >= 0 &&
+  // v.145: excluir a linha Limite pela Ação é a ordem expressa dele:
+  // sai da planilha de verdade e não ressuscita. Abertura/Fatura
+  // continuam protegidas.
+  if (!item.forcar && ["Abertura", "Fatura"].indexOf(celulaTexto((linhas[loc.indice] || [])[9])) >= 0 &&
       ["Cartão", "Cheque especial"].indexOf(celulaTexto((linhas[loc.indice] || [])[8])) >= 0) {
-    throw conflito("esta é a linha de abertura/limite/fatura; ela não é " +
+    throw conflito("esta é a linha de abertura/fatura; ela não é " +
       "editada nem excluída sem a sua ordem expressa. Nada foi alterado.", {
       planilha: descreverLinha(linhas[loc.indice], guia),
       tentativa: tentativaDoItem(item) });
@@ -4310,7 +4320,9 @@ async function moverTransacao(item) {
     await gravarCartao({ opId: item.opId, data: dataMover,
       historico: item.historico, tipoCartao: "Compra", situacao: "Realizado" },
       Math.abs(item.valor), "destino");
-  } else if (item.destino === "extrato" && guia === "CARTÃO DE CRÉDITO" && item.valor > 0) {
+  } else if (item.destino === "extrato" &&
+      ((guia === "CARTÃO DE CRÉDITO" && item.valor > 0) ||
+       (guia === "EXTRATO" && item.origem === "Cartão" && item.valor < 0))) {
     await gravarExtrato({ opId: item.opId, data: dataMover,
       historico: item.historico, banco: item.bancoDestino || item.banco,
       situacao: "Realizado", origem: "Conta", tipoExtrato: "Compra" },
@@ -4390,19 +4402,58 @@ async function trocarSituacaoTransacao(item) {
   const linha = linhas[loc.indice] || [];
   const atualBruta = celulaTexto(linha[cfg.colSituacao]);
   const atual = normalizarSituacao(atualBruta);
-  if (atual === novaSituacao && atualBruta === novaSituacao) return;
-  if (!item.forcar) conferirLinhaAtual(linha, item, guia);
-  // Marcar paga/recebida: mesmo lançamento, só a situação muda.
-  // A data fica como está (inclusive sem data ou futura) e nenhum
-  // banco é inventado — linha antiga sem banco continua sinalizada.
-  const trocou = await trocarCelulaSe(guia, loc.indice, cfg.colSituacao,
-    atualBruta, novaSituacao);
-  if (!trocou) {
-    const agora = await relerLinha(guia, loc.indice);
-    if (situacaoLinhaFin(guia, agora) === novaSituacao) return;
-    throw conflito("a situação mudou no instante da gravação; nada foi sobrescrito.", {
-      planilha: descreverLinha(agora, guia), tentativa: tentativaDoItem(item)
-    });
+  const dataAtual = celulaTexto(linha[0]);
+  const querData = item.novaData !== undefined && item.novaData !== null;
+  const dataOk = !querData || datasIguaisTexto(dataAtual, item.novaData) ||
+    (!dataAtual && !item.novaData);
+  if (atual === novaSituacao && atualBruta === novaSituacao && dataOk) {
+    // já aplicado (retry): só garante a perna ligada abaixo
+  } else {
+    // Retry parcial (situação já trocada, data ainda não, ou o
+    // contrário) não é conflito consigo mesmo.
+    const parcial = (atual === novaSituacao) !== dataOk;
+    if (!item.forcar && !parcial) conferirLinhaAtual(linha, item, guia);
+    // v.145 caixa de seleção: mesma linha, sem duplicar. Ticar grava
+    // Realizado + data de hoje; desticar grava Previsto + data em
+    // branco. Banco/valor/descrição não são inventados nem mexidos.
+    if (atualBruta !== novaSituacao) {
+      const trocou = await trocarCelulaSe(guia, loc.indice, cfg.colSituacao,
+        atualBruta, novaSituacao);
+      if (!trocou) {
+        const agora = await relerLinha(guia, loc.indice);
+        if (situacaoLinhaFin(guia, agora) !== novaSituacao) {
+          throw conflito("a situação mudou no instante da gravação; nada foi sobrescrito.", {
+            planilha: descreverLinha(agora, guia), tentativa: tentativaDoItem(item)
+          });
+        }
+      }
+    }
+    if (querData && !dataOk) {
+      const trocouData = await trocarCelulaSe(guia, loc.indice, 0,
+        dataAtual, item.novaData);
+      if (!trocouData) {
+        const agora = await relerLinha(guia, loc.indice);
+        if (!datasIguaisTexto(celulaTexto(agora[0]), item.novaData) &&
+            (celulaTexto(agora[0]) || item.novaData)) {
+          throw conflito("a data mudou no instante da gravação; confira na planilha.", {
+            planilha: descreverLinha(agora, guia), tentativa: tentativaDoItem(item)
+          });
+        }
+      }
+    }
+  }
+  // Perna ligada (fatura, cheque, Pix) acompanha a mesma marcação.
+  if (!item._pernaLigada) {
+    const ligada = pernaLigada(item);
+    if (ligada) {
+      await trocarSituacaoTransacao(Object.assign({}, item, {
+        guia: ligada.guia, obsOriginal: ligada.marcador,
+        origem: ligada.origem,
+        valor: (ligada.sinal || -1) * Math.abs(item.valor),
+        situacaoOriginal: item.situacaoOriginal || "",
+        dataOriginal: item.dataOriginal || "",
+        tipoCartao: "", tipoExtrato: "", _pernaLigada: true }));
+    }
   }
 }
 async function editarContaPagar(item) {
@@ -4765,6 +4816,7 @@ async function sincronizar(origem) {
   const discreto = document.getElementById("sync-discreto");
   if (discreto) discreto.hidden = false;
   const botoes = [document.getElementById("btn-sincronizar-topo"),
+                  document.getElementById("btn-sincronizar-financas"),
                   document.getElementById("btn-sincronizar")].filter(Boolean);
   botoes.forEach(function (b) { marcarBotao(b, "andamento", "Sincronizando…"); });
   if (origem === "manual" || origem === "pos-acao") {
@@ -5455,8 +5507,10 @@ async function sincronizarDeVerdade() {
       conferir("Fatura (RESUMO C6 x C30)", novoResumo.fatura, novoCartao.fatura);
       conferir("Fatura do planejamento (PLANEJ. C12 x RESUMO C30)",
         novoPlanejamento.fatura, novoCartao.fatura);
-      conferir("Limite livre (RESUMO C8 x C31)",
-        novoResumo.limiteLivre, novoCartao.limiteDisponivel);
+      if (limiteCadastrado(novoCartao.limiteTotal)) {
+        conferir("Limite livre (RESUMO C8 x C31)",
+          novoResumo.limiteLivre, novoCartao.limiteDisponivel);
+      }
       conferir("Cheque usado (RESUMO C9 x C35)",
         novoResumo.chequeUsado, novoResumo.chequeUsadoResumo);
       conferir("Cheque usado (PLANEJ. C20 x RESUMO C35)",
@@ -5719,6 +5773,9 @@ async function sincronizarDeVerdade() {
   sincronizar("manual");
 });
 (document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", function () {
+  sincronizar("manual");
+});
+(document.getElementById("btn-sincronizar-financas") || document.createElement("form")).addEventListener("click", function () {
   sincronizar("manual");
 });
 /* v.128: atualização NUNCA recarrega a página no meio do uso (era a
