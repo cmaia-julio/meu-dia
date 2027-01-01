@@ -602,4 +602,3 @@ details.planilha-cartao>summary,details#fin-extrato-bloco>summary{cursor:pointer
 .fin-item-linha .fin-item-texto{flex:1;min-width:0}
 input.fin-check{width:34px;height:34px;flex:0 0 auto;accent-color:#0c756c}
 select.acao-fin{flex:0 0 auto;width:auto;min-width:104px;min-height:52px;font-size:17px;border-radius:12px}
-#btn-sincronizar-financas{margin-bottom:12px}

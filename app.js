@@ -55,6 +55,10 @@ function normalizarSituacao(s) {
   if (t === "realizado") return "Realizado";
   return String(s === undefined || s === null ? "" : s).trim();
 }
+/* v.146 (01/01/2027): um botão Sincronizar só, o do menu (o grande
+   de Finanças saiu); Data do Novo lançamento é opcional sem cobrança
+   e a caixa de seleção continua como está. Sincronização automática
+   intacta. */
 /* v.145 (01/01/2027, prints do Júlio): limite que não existe não
    aparece como dinheiro. Só há limite livre se há limite cadastrado
    (linha Limite no EXTRATO, somada no RESUMO); sem isso a tela diz
@@ -4816,7 +4820,6 @@ async function sincronizar(origem) {
   const discreto = document.getElementById("sync-discreto");
   if (discreto) discreto.hidden = false;
   const botoes = [document.getElementById("btn-sincronizar-topo"),
-                  document.getElementById("btn-sincronizar-financas"),
                   document.getElementById("btn-sincronizar")].filter(Boolean);
   botoes.forEach(function (b) { marcarBotao(b, "andamento", "Sincronizando…"); });
   if (origem === "manual" || origem === "pos-acao") {
@@ -5773,9 +5776,6 @@ async function sincronizarDeVerdade() {
   sincronizar("manual");
 });
 (document.getElementById("btn-sincronizar") || document.createElement("form")).addEventListener("click", function () {
-  sincronizar("manual");
-});
-(document.getElementById("btn-sincronizar-financas") || document.createElement("form")).addEventListener("click", function () {
   sincronizar("manual");
 });
 /* v.128: atualização NUNCA recarrega a página no meio do uso (era a

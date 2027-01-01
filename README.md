@@ -334,3 +334,20 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   rodadas, 100 passaram e 0 falharam. Nenhuma escrita na planilha
   real. Celular real segue sem validação — confirmação em uso é
   do Júlio (fechar e reabrir até mostrar v.145).
+
+## v.146 (01/01/2027) — Um Sincronizar só
+
+- Pedido do Júlio com print do Novo lançamento (Data circulada):
+  "Retira um botão Sincronizar" e "Ja tem a Caixa de seleção".
+- Saiu o botão grande ⟳ Sincronizar da tela de Finanças; fica só o
+  ⟳ Sincronizar do menu, visível em todas as telas. A sincronização
+  automática (abertura, internet voltou, a cada minuto, pós-ação)
+  continua intacta, e o botão de Guardar e sincronizar segue no fim.
+- Caixa de seleção sem mexer: vazia = não ocorreu, ticada = pago
+  com data, sincronizando na mesma linha da planilha.
+- Campo Data do Novo lançamento virou "Data (opcional)", sem
+  cobrança: em branco, já aconteceu entra hoje; ainda não fica sem
+  data até ticar a caixinha. Nenhum lançamento apagado.
+- Testes fictícios isolados: `testes-sync/testes-v146.js`, 7
+  passaram e 0 falharam. Nenhuma escrita na planilha real.
+  Confirmação no celular é do Júlio (fechar e reabrir até v.146).
