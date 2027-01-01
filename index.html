@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=154">
+<link rel="stylesheet" href="styles.css?v=155">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.154</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.155</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -288,6 +288,13 @@
     </div>
     <div class="cartao">
       <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — só não pagas</summary>
+      <div class="cartao fin-topo fin-extrato-topo" aria-label="Saldo de hoje, não pagas e sobra no extrato">
+        <div class="fin-topo-grade">
+          <div class="fin-topo-item"><span>Saldo hoje</span><strong id="fin-extrato-saldo">R$ 0,00</strong></div>
+          <div class="fin-topo-item"><span>Não pagas</span><strong id="fin-extrato-nao-pagas">R$ 0,00</strong><small id="fin-extrato-nao-pagas-qtd" class="ajuda"></small></div>
+          <div class="fin-topo-item"><span>Sobra</span><strong id="fin-extrato-sobra">R$ 0,00</strong></div>
+        </div>
+      </div>
       <p class="ajuda">Só o que ainda não foi dado baixa. Ticou, some daqui e continua na planilha e no resumo. Ticou errado? Toque em Desfazer no aviso que aparece por alguns segundos: ele volta para cá. Depois disso, volte a situação para Previsto na planilha: na sincronização ele reaparece aqui.</p>
       <ul id="fin-extrato" class="lista"></ul>
       </details>
@@ -440,11 +447,11 @@
 </main>
 
 <footer>
-  <p>v.154. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.155. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=154"></script>
+<script src="app.js?v=155"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

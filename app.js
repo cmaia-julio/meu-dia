@@ -22,8 +22,9 @@ const BANCOS_HISTORICO = ["Itaú", "Jota", "Inter", "Santander"];
    E fórmula saldo/dívida/usado F situação G ID APP H banco, só na
    Conta, I origem Conta/Cartão/Cheque especial J tipo; D6 = Não
    pagas). RESUMO e PLANEJ. são só leitura, tudo fórmula (RESUMO
-   C3 saldo C4 vai entrar C5 Não pagas C6 fatura C7 sobra C8 limite
-   livre C9 cheque usado C10 cheque disponível; bancos C13:C15;
+   v.155 resumo curto: C3 saldo inicial C4 saldo hoje C5 vai entrar
+   C6 Não pagas negativo C7 já realizado líquido C8 fatura deste mês
+   C9 sobra C10 limite livre C11 cheque usado; bancos C13:C15;
    cartão C25 limite C26 dívida C27 fatura C30 ainda pagar C31
    limite livre; cheque C34/C35/C36; PLANEJ. C12 fatura C20 cheque).
    A guia CARTÃO DE CRÉDITO que ainda existe é legado duplicado da
@@ -2648,7 +2649,7 @@ function desenharFinancas() {
         reais(chequeInfo.comPendentes.usado) + " · disponível " +
         reais(chequeInfo.comPendentes.disponivel)
       : "";
-  // "Não pagas" é o nome único (EXTRATO D6 / RESUMO C5): valor da
+  // "Não pagas" é o nome único (EXTRATO C6 / RESUMO C6 negativo): valor da
   // planilha + quantidade de contas. Sem "Vai sair" na tela.
   const naoPagasInfo = contasPendentesComFila();
   const naoPagasValor = typeof resumo.naoPagas === "number"
@@ -2661,6 +2662,16 @@ function desenharFinancas() {
         ? " · ⏳ com aguardando envio: " + reais(naoPagasInfo.comPendentes) +
           " (" + naoPagasInfo.nComPendentes + ")"
         : ""));
+  // v.155: mesmo cartão dentro do Extrato, mesmos números vivos
+  // (lançou, ticou ou desfez, muda na hora; nada congelado).
+  setTexto("fin-extrato-saldo", desatualizada ? "—" : reais(totalConf));
+  const elExtratoSaldo = document.getElementById("fin-extrato-saldo");
+  if (elExtratoSaldo) elExtratoSaldo.style.color = totalConf < 0 ? "#b91c1c" : "#0c756c";
+  setTexto("fin-extrato-nao-pagas", desatualizada ? "—" : reais(naoPagasValor));
+  setTexto("fin-extrato-nao-pagas-qtd", desatualizada ? ""
+    : naoPagasInfo.nConfirmadas + (naoPagasInfo.nConfirmadas === 1 ? " conta" : " contas"));
+  setTexto("fin-extrato-sobra", desatualizada ? "—" : reais(resumo.sobraCompromissos || 0));
+  pintarValorFinancas("fin-extrato-sobra", resumo.sobraCompromissos || 0, desatualizada);
   const reconciliacao = document.getElementById("fin-reconciliacao");
   if (reconciliacao) {
     const divergencias = desatualizada ? []
@@ -5905,8 +5916,9 @@ async function sincronizarDeVerdade() {
           "leitura boa, sem apagar nada.");
       }
       const rotulosResumoOk =
-        rotuloResumo(2).indexOf("SALDO") >= 0 &&
-        rotuloResumo(4).indexOf("NAO PAGAS") >= 0 &&
+        rotuloResumo(2).indexOf("SALDO INICIAL") >= 0 &&
+        rotuloResumo(3).indexOf("SALDO HOJE") >= 0 &&
+        rotuloResumo(5).indexOf("NAO PAGAS") >= 0 &&
         rotuloResumo(11).indexOf("BANCO") >= 0 &&
         celulaTexto((resumo[12] || [])[1]) === "Itaú" &&
         celulaTexto((resumo[13] || [])[1]) === "Jota" &&
@@ -5921,14 +5933,15 @@ async function sincronizarDeVerdade() {
         return valorPlanilha((linhas[linha] || [])[coluna]);
       };
       const novoResumo = {
-        saldoHoje: cel(resumo, 2, 2), vaiEntrar: cel(resumo, 3, 2),
-        naoPagas: cel(resumo, 4, 2), fatura: cel(resumo, 5, 2),
-        sobraCompromissos: cel(resumo, 6, 2), limiteLivre: cel(resumo, 7, 2),
-        chequeUsado: cel(resumo, 8, 2), chequeDisponivel: cel(resumo, 9, 2),
+        saldoHoje: cel(resumo, 3, 2), vaiEntrar: cel(resumo, 4, 2),
+        naoPagas: -cel(resumo, 5, 2), fatura: cel(resumo, 7, 2),
+        sobraCompromissos: cel(resumo, 8, 2), limiteLivre: cel(resumo, 9, 2),
+        jaRealizadoLiquido: cel(resumo, 6, 2),
+        chequeUsado: cel(resumo, 10, 2), chequeDisponivel: cel(resumo, 35, 2),
         chequeLimite: cel(resumo, 33, 2),
         chequeUsadoResumo: cel(resumo, 34, 2),
         chequeDisponivelResumo: cel(resumo, 35, 2),
-        saldoInicial: desenhoAtual === "reduzido" ? cel(extratoBruto, 2, 5) : cel(extrato, 2, 4),
+        saldoInicial: desenhoAtual === "reduzido" ? cel(resumo, 2, 2) : cel(extrato, 2, 4),
         entrouRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 2),
         saiuRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 3),
         naoPagasExtrato: desenhoAtual === "reduzido" ? -cel(extratoBruto, 5, 2) : cel(extrato, 5, 3),
@@ -6085,18 +6098,18 @@ async function sincronizarDeVerdade() {
           .reduce(function (a, l) { return a + l.valor; }, 0));
       conferir("Saldo hoje (RESUMO x total nos bancos)",
         novoResumo.saldoHoje, novoResumo.totalBancos);
-      conferir("Fatura (RESUMO C6 x C30)", novoResumo.fatura, novoCartao.fatura);
+      conferir("Fatura (RESUMO C8 x C30)", novoResumo.fatura, novoCartao.fatura);
       conferir("Fatura do planejamento (PLANEJ. C12 x RESUMO C30)",
         novoPlanejamento.fatura, novoCartao.fatura);
       if (limiteCadastrado(novoCartao.limiteTotal)) {
-        conferir("Limite livre (RESUMO C8 x C31)",
+        conferir("Limite livre (RESUMO C10 x C31)",
           novoResumo.limiteLivre, novoCartao.limiteDisponivel);
       }
-      conferir("Cheque usado (RESUMO C9 x C35)",
+      conferir("Cheque usado (RESUMO C11 x C35)",
         novoResumo.chequeUsado, novoResumo.chequeUsadoResumo);
       conferir("Cheque usado (PLANEJ. C20 x RESUMO C35)",
         novoPlanejamento.chequeForaConta, novoResumo.chequeUsadoResumo);
-      conferir("Cheque disponível (RESUMO C10 x C36)",
+      conferir("Cheque disponível (RESUMO x C36)",
         novoResumo.chequeDisponivel, novoResumo.chequeDisponivelResumo);
       // Reconciliação por origem: RESUMO detalhado x linhas do
       // EXTRATO (Realizado). Limite/Fatura fora da dívida; Previsto

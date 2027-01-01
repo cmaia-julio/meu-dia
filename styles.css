@@ -648,3 +648,6 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   .fin-topo-item span{font-size:13px}
   .fin-topo-item strong{font-size:clamp(15px,4.8vw,20px)}
 }
+
+/* v.155: mesmo cartão de bater o olho dentro do Extrato. */
+.fin-extrato-topo{position:static;margin:12px 0}
