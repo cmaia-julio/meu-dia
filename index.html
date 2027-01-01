@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=142">
+<link rel="stylesheet" href="styles.css?v=143">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.142</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.143</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -306,7 +306,7 @@
         <label>Data / vencimento (opcional)
           <input id="lanc-data" type="date">
         </label>
-        <p class="ajuda">Sem data também entra: conta nas somas e nos últimos lançamentos, sem cobrança.</p>
+        <p class="ajuda">Sem data também entra: conta nas somas e aparece no extrato, sem cobrança.</p>
         <label>Valor em reais
           <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90" required aria-label="Valor do lançamento em reais">
         </label>
@@ -317,9 +317,9 @@
       </form>
     </div>
     <div class="cartao">
-      <h3 style="background:#6d28d9;color:#fff;padding:10px;border-radius:10px">🕘 Últimos 4 lançamentos</h3>
-      <p class="ajuda">Conta, cartão e cheque juntos, com banco, origem e situação. Aguardando envio aparece no topo.</p>
-      <ul id="fin-ultimos-4" class="lista"></ul>
+      <!-- Bloco "Últimos 4 lançamentos" retirado em 01/01/2027 a pedido do Júlio.
+           Nenhum lançamento foi apagado: tudo continua no extrato abaixo,
+           e pendentes seguem em "Esperando internet". -->
       <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato e cartão</h3>
       <p class="ajuda">Conta não paga fica no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. É o mesmo lançamento, sem duplicar. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
       <div class="grade-filtros">
@@ -488,11 +488,11 @@
 </main>
 
 <footer>
-  <p>v.142. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.143. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=142"></script>
+<script src="app.js?v=143"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

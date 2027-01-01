@@ -28,8 +28,8 @@ guardados no seu aparelho. Quando você quiser e tiver internet, o botão
   guia antiga do cartão não é lida nem escrita. Data é opcional. Tela simples: saldo
   de hoje por banco, vai entrar, Não pagas (valor e quantidade), sobra
   depois dos compromissos, fatura ainda a pagar, limite livre, cheque
-  limite/usado/disponível e os últimos 4 lançamentos unificados
-  (conta/cartão/cheque). Número negativo aparece em vermelho.
+  limite/usado/disponível e o extrato completo (conta, cartão e
+  cheque, com filtros). Número negativo aparece em vermelho.
 - **Fila de espera** — tudo que você lança offline fica numa fila, esperando sincronizar.
 - **Backup** — botão “Exportar backup” guarda um arquivo; “Importar backup” traz de volta.
 
@@ -289,3 +289,18 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   branco, grava normalmente uma vez.
 - Testes: `testes-sync/testes-v139.js` cenário 16 nas 5 verificações
   (81 passaram, 0 falharam), incluindo pendente antigo em conflito.
+
+## v.143 (01/01/2027) — Bloco "Últimos 4 lançamentos" fora da tela
+
+- Pedido do Júlio (01/01/2027 00h42): "Me enganei quando pedi esse
+  bloco de 4 novos lançamentos. Pode tira-los".
+- Saiu só o bloco da tela de Finanças. Nenhum lançamento foi apagado
+  e a planilha não foi tocada: o extrato completo (conta, cartão e
+  cheque, com filtros), os pendentes em "Esperando internet" e a
+  sincronização seguem exatamente como na v.142.
+- Testes fictícios isolados: `testes-sync/testes-v143.js` (bloco
+  ausente, extrato completo e pendentes presentes, fila intacta) +
+  regressão das suítes recentes. Nenhuma escrita na planilha real.
+  Confirmação no celular segue pendente.
+- Backup da v.142 e plano de volta em
+  `~/workspace/app-offline-julio-backup-v142-01jan-antes-v143/`.

@@ -2125,10 +2125,11 @@ function chequeComPendentes() {
     comPendentes: { limite: limite, usado: usado,
       disponivel: limite - usado } };
 }
-/* v.138: últimos 4 lançamentos unificados (conta/cartão/cheque),
-   pendentes no topo. Cada linha mostra descrição, valor, banco
-   (ou "sem banco — conferir"), origem e situação. Sem data entra
-   igual: a ordem usa a posição na planilha, nunca inventa data. */
+/* v.138: últimos 4 lançamentos unificados (conta/cartão/cheque).
+   v.143 (01/01/2027): o bloco saiu da tela a pedido do Júlio; esta
+   função não é mais chamada na tela e fica só como registro da
+   ordenação (posição na planilha, sem inventar data). Extrato
+   completo, pendentes e sincronização não dependem dela. */
 function ultimosUnificados(quantos) {
   const pendentes = [];
   (estado.fila || []).slice().reverse().forEach(function (i) {
@@ -2475,23 +2476,9 @@ function desenharFinancas() {
   desenharDuplicados();
   // v.138: data opcional — o campo nasce vazio, sem preencher hoje.
   atualizarCamposLancamento();
-  const caixaUltimos = document.getElementById("fin-ultimos-4");
-  if (caixaUltimos) {
-    const ultimos = ultimosUnificados(4);
-    caixaUltimos.innerHTML = ultimos.length
-      ? ultimos.map(function (l) {
-          return '<li class="fin-item"><div class="fin-item-texto">' +
-            (l.pendente ? "⏳ aguardando envio · " : "") +
-            (l.data ? escHtml(l.data) + " · " : "") +
-            escHtml(l.historico || "") + ' · <strong class="fin-item-valor">' +
-            reais(l.valor || 0) + "</strong> · " +
-            escHtml(l.banco || (l.origem === "Conta"
-              ? "sem banco — conferir" : "sem banco na estrutura")) +
-            " · origem " + escHtml(l.origem) + " · " +
-            escHtml(l.situacao || "") + "</div></li>";
-        }).join("")
-      : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
-  }
+  // v.143: bloco "Últimos 4 lançamentos" fora da tela (01/01/2027,
+  // pedido do Júlio). Nada foi apagado: extrato completo abaixo e
+  // pendentes em "Esperando internet" seguem como estavam.
   const pend = document.getElementById("fin-pendentes");
   if (pend) {
     const pf = (estado.fila || []).filter(function (i) {
