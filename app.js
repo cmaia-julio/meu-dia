@@ -6438,11 +6438,12 @@ async function sincronizarDeVerdade() {
     // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
     (async function () { try {
       const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
-      /* v.167: lê tudo pelo nome do cabeçalho. "Resumo do que foi
-         pedido" fica entre Tipo de solicitação e Resposta; formatos
-         antigos (resumo no fim, ou sem resumo nenhum) continuam
-         lendo certo. Respondida aceita "Resposta parcial", que
-         continua na lista de não respondidas. */
+      /* v.168: lê tudo pelo nome do cabeçalho. "Resumo" (nome
+         curto pedido pelo Júlio; aceita também o nome antigo
+         "Resumo do que foi pedido") fica entre Tipo de solicitação
+         e Resposta; formatos antigos (resumo no fim, ou sem resumo
+         nenhum) continuam lendo certo. Respondida aceita "Resposta
+         parcial", que continua na lista de não respondidas. */
       const cabSol = ((r.values || [])[3] || []).map(function (c) {
         return String(c || "").trim().toLowerCase();
       });
@@ -6458,7 +6459,7 @@ async function sincronizarDeVerdade() {
       const iRespSol = colSol("respondida", 5);
       const iDataRespSol = colSol("data da resposta", 6);
       const iResumoPedidoSol = cabSol.findIndex(function (c) {
-        return c.indexOf("resumo do que foi pedido") === 0;
+        return c === "resumo" || c.indexOf("resumo do que foi pedido") === 0;
       });
       estado.solicitacoesPlanilha = (r.values || []).slice(4)
         .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
@@ -6606,7 +6607,7 @@ function desenharSolicitacoes() {
       p.append(b, document.createTextNode(valor));
       cartao.appendChild(p);
     }
-    linha("Resumo do que foi pedido", sol.resumoPedido);
+    linha("Resumo", sol.resumoPedido);
     linha("Quem atendeu", sol.quem);
     linha("Protocolo", sol.protocolo);
     linha("Resposta", sol.resposta);
