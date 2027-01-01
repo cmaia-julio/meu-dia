@@ -654,3 +654,28 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 
 /* v.156: subtarefa indentada no Hoje */
 .resumo-item.subtarefa-resumo { margin-left: 34px; font-size: .95em; }
+
+/* v.157: botão de Tarefas e botão de Eventos em listas suspensas na
+   tela inicial, no lugar do botão de Finanças. Botão grande, legível
+   no celular, sem rolagem lateral; fechado continua fechado. */
+.lista-suspensa-hoje{margin:12px 0;background:#fff;border:2px solid #6d28d9;
+  border-radius:16px;padding:0 14px 6px;max-width:100%;box-sizing:border-box}
+.lista-suspensa-hoje>summary.btn-lista-suspensa{display:flex;align-items:center;
+  justify-content:space-between;gap:12px;cursor:pointer;list-style:none;
+  min-height:64px;padding:14px 4px;font-size:23px;font-weight:850;
+  color:#2e1a6b;overflow-wrap:break-word;word-break:normal}
+.lista-suspensa-hoje>summary.btn-lista-suspensa::-webkit-details-marker{display:none}
+.lista-suspensa-hoje .seta-suspensa{flex:0 0 auto;font-size:26px;color:#6d28d9}
+.lista-suspensa-hoje[open] .seta-suspensa{transform:rotate(180deg)}
+.lista-suspensa-hoje .lista{margin:0 0 8px;padding-left:0}
+.lista-suspensa-hoje .resumo-item{display:flex;align-items:flex-start;gap:12px;
+  min-width:0;padding:10px 0}
+.lista-suspensa-hoje .resumo-item input[type="checkbox"]{width:34px;height:34px;
+  flex:0 0 auto;accent-color:#6d28d9;margin-top:2px}
+.lista-suspensa-hoje .resumo-item .texto{flex:1 1 auto;min-width:0;font-size:19px;
+  line-height:1.35;overflow-wrap:break-word;word-break:normal}
+.lista-suspensa-hoje .resumo-titulo{font-weight:850;color:#2e1a6b;padding:12px 0 4px}
+@media (max-width:420px){
+  .lista-suspensa-hoje>summary.btn-lista-suspensa{font-size:21px;min-height:60px}
+  .lista-suspensa-hoje .resumo-item .texto{font-size:18px}
+}

@@ -824,8 +824,8 @@ function abrirNovoLancamento() {
     try { campo.focus({ preventScroll: true }); } catch (e) { campo.focus(); }
   }
 }
-(document.getElementById("btn-lancar-inicio") || document.createElement("button"))
-  .addEventListener("click", abrirNovoLancamento);
+/* v.157: botão de Finanças saiu da tela inicial a pedido do Júlio;
+   Novo lançamento continua dentro de Finanças. */
 /* v.124: "Início" no final de cada área volta à tela inicial. */
 document.querySelectorAll("[data-inicio]").forEach(function (btn) {
   btn.addEventListener("click", function () { abrirTela("hoje"); window.scrollTo(0, 0); });
@@ -1078,26 +1078,9 @@ function caixaTique(rotulo, aoTicar) {
   return check;
 }
 function desenharCompromissos() {
-  const ul = document.getElementById("lista-compromissos");
-  const hoje = hojeISO();
-  const deHoje = estado.compromissos
-    .filter(c => c.data === hoje && !c.concluido)
-    .sort((a, b) => String(a.hora).localeCompare(String(b.hora)));
-  ul.innerHTML = "";
-  if (!deHoje.length) {
-    ul.innerHTML = '<li class="vazio">Nenhum compromisso com hora hoje. Sincronize para trazer do Google Agenda.</li>';
-  }
-  deHoje.forEach(function (c) {
-    const li = document.createElement("li");
-    li.className = "resumo-item";
-    const span = document.createElement("span");
-    span.className = "texto";
-    span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
-    li.append(caixaTique("Encerrar evento: " + c.texto, function (m) {
-      if (m) concluirEvento(c, true);
-    }), span);
-    ul.appendChild(li);
-  });
+  /* v.157: eventos de hoje na lista suspensa de Eventos; quem desenha
+     é desenharResumo (eventos + concluídos hoje com desfazer). */
+  desenharResumo();
 }
 function desenharProximos() {
   const ul = document.getElementById("lista-proximos");
@@ -6611,113 +6594,131 @@ const _fp=document.getElementById("form-parcelamento"); if(_fp) _fp.addEventList
 });
 
 function desenharResumo() {
-  const ul = document.getElementById("resumo-geral");
-  if (!ul) return;
+  /* v.157: botão de Tarefas e botão de Eventos, cada um em lista
+     suspensa na tela inicial (sem botão de Finanças aqui). Tarefas:
+     hoje + atrasadas, subtarefas indentadas, caixinha p/ encerrar,
+     concluídos hoje (tarefa/subtarefa) com desfazer. Eventos: hoje
+     com hora, caixinha p/ encerrar, concluídos hoje (evento) com
+     desfazer. Mão dupla Google e sincronização seguem as mesmas. */
+  const ulT = document.getElementById("lista-tarefas-hoje");
+  const ulE = document.getElementById("lista-compromissos");
+  if (!ulT && !ulE) return;
   const hoje = hojeISO();
   const deHoje = (estado.tarefas || []).filter(t => !t.feita && t.data === hoje && !t.exemplo);
   const atrasadas = (estado.tarefas || []).filter(t => !t.feita && t.data && t.data < hoje && !t.exemplo);
   const eventosHoje = (estado.compromissos || []).filter(c => c.data === hoje && !c.concluido)
     .sort((x, y) => String(x.hora).localeCompare(String(y.hora)));
-  const proxPost = (estado.postagens || []).find(p => String(p.status).indexOf("POSTADO") !== 0);
-  const ultimaLeitura = (estado.ondeParei || []).slice(-1)[0];
-  ul.innerHTML = "";
-  function tituloResumo(texto) {
+  const concluidos = (estado.concluidosHoje || []).filter(r => r.data === hoje);
+  const conclTarefas = concluidos.filter(r => r.tipo !== "evento");
+  const conclEventos = concluidos.filter(r => r.tipo === "evento");
+  const rotT = document.getElementById("rotulo-tarefas-hoje");
+  if (rotT) rotT.textContent = "✅ Tarefas de hoje: " + (deHoje.length + atrasadas.length) +
+    (atrasadas.length ? " (" + atrasadas.length + " atrasada" + (atrasadas.length > 1 ? "s" : "") + ")" : "");
+  const rotE = document.getElementById("rotulo-eventos-hoje");
+  if (rotE) rotE.textContent = "📅 Eventos de hoje: " + eventosHoje.length;
+  function titulo(ul, texto) {
     const li = document.createElement("li");
     li.className = "resumo-titulo";
     li.textContent = texto;
     ul.appendChild(li);
   }
-  function linhaTarefaResumo(t, atrasada) {
-    const li = document.createElement("li");
-    li.className = "resumo-item";
-    const span = document.createElement("span");
-    span.className = "texto" + (atrasada ? " vencida" : "");
-    span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
-    li.append(caixaTique("Encerrar tarefa: " + t.texto, function (m) {
-      if (m) concluirTarefa(t, true);
-    }), span);
-    ul.appendChild(li);
-    (t.subtarefas || []).filter(x => !x.feita).forEach(function (sub) {
-      const liSub = document.createElement("li");
-      liSub.className = "resumo-item subtarefa-resumo";
-      const spanSub = document.createElement("span");
-      spanSub.className = "texto";
-      spanSub.textContent = "↳ " + sub.texto;
-      liSub.append(caixaTique("Encerrar subtarefa: " + sub.texto, function (m) {
-        if (m) concluirSubtarefa(t, sub, true);
-      }), spanSub);
-      ul.appendChild(liSub);
-    });
-  }
-  tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
-  atrasadas.forEach(function (t) { linhaTarefaResumo(t, true); });
-  deHoje.forEach(function (t) { linhaTarefaResumo(t, false); });
-  if (!deHoje.length && !atrasadas.length) {
-    const li = document.createElement("li");
-    li.className = "vazio"; li.textContent = "Nenhuma tarefa para hoje.";
-    ul.appendChild(li);
-  }
-  tituloResumo("Eventos de hoje: " + eventosHoje.length);
-  eventosHoje.forEach(function (c) {
+  function linhaConcluido(ul, r) {
     const li = document.createElement("li");
     li.className = "resumo-item";
     const span = document.createElement("span");
     span.className = "texto";
-    span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
-    li.append(caixaTique("Encerrar evento: " + c.texto, function (m) {
-      if (m) concluirEvento(c, true);
-    }), span);
-    ul.appendChild(li);
-  });
-  if (!eventosHoje.length) {
-    const li = document.createElement("li");
-    li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
+    span.textContent = "✓ " + (r.hora ? r.hora + " — " : "") + r.texto +
+      (r.tipo === "evento" ? " (evento)" :
+       r.tipo === "subtarefa" ? " (subtarefa" + (r.maeTexto ? " de " + r.maeTexto : "") + ")" : " (tarefa)");
+    const desfazer = document.createElement("button");
+    desfazer.type = "button"; desfazer.className = "adiar";
+    desfazer.textContent = "Desfazer";
+    desfazer.setAttribute("aria-label", "Desfazer conclusão: " + r.texto);
+    desfazer.addEventListener("click", function () {
+      guardarComFeedback(desfazer, { executar: function () {
+        if (r.tipo === "evento") {
+          const c = (estado.compromissos || []).find(x =>
+            (r.googleId && x.googleId === r.googleId) || x.id === r.id) ||
+            { id: r.id, googleId: r.googleId, texto: r.texto, data: r.data, hora: r.hora };
+          concluirEvento(c, false);
+        } else if (r.tipo === "subtarefa") {
+          const mae = (estado.tarefas || []).find(x =>
+            (r.maeGoogleId && x.googleId === r.maeGoogleId) || x.id === r.maeId);
+          const sub = mae && (mae.subtarefas || []).find(x =>
+            (r.googleId && x.googleId === r.googleId) || x.id === r.id);
+          if (mae && sub) concluirSubtarefa(mae, sub, false);
+          else tirarRegistroConcluido("subtarefa", r);
+        } else {
+          const t = (estado.tarefas || []).find(x =>
+            (r.googleId && x.googleId === r.googleId) || x.id === r.id);
+          if (t) concluirTarefa(t, false);
+          else tirarRegistroConcluido("tarefa", r);
+        }
+        desenharResumo();
+      } });
+    });
+    li.append(span, desfazer);
     ul.appendChild(li);
   }
-  const concluidos = (estado.concluidosHoje || []).filter(r => r.data === hoje);
-  if (concluidos.length) {
-    tituloResumo("Concluídos hoje: " + concluidos.length + " (ticou sem querer? desfaz aqui)");
-    concluidos.forEach(function (r) {
+  if (ulT) {
+    ulT.innerHTML = "";
+    function linhaTarefa(t, atrasada) {
+      const li = document.createElement("li");
+      li.className = "resumo-item";
+      const span = document.createElement("span");
+      span.className = "texto" + (atrasada ? " vencida" : "");
+      span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
+      li.append(caixaTique("Encerrar tarefa: " + t.texto, function (m) {
+        if (m) concluirTarefa(t, true);
+      }), span);
+      ulT.appendChild(li);
+      (t.subtarefas || []).filter(x => !x.feita).forEach(function (sub) {
+        const liSub = document.createElement("li");
+        liSub.className = "resumo-item subtarefa-resumo";
+        const spanSub = document.createElement("span");
+        spanSub.className = "texto";
+        spanSub.textContent = "↳ " + sub.texto;
+        liSub.append(caixaTique("Encerrar subtarefa: " + sub.texto, function (m) {
+          if (m) concluirSubtarefa(t, sub, true);
+        }), spanSub);
+        ulT.appendChild(liSub);
+      });
+    }
+    atrasadas.forEach(function (t) { linhaTarefa(t, true); });
+    deHoje.forEach(function (t) { linhaTarefa(t, false); });
+    if (!deHoje.length && !atrasadas.length) {
+      const li = document.createElement("li");
+      li.className = "vazio"; li.textContent = "Nenhuma tarefa para hoje.";
+      ulT.appendChild(li);
+    }
+    if (conclTarefas.length) {
+      titulo(ulT, "Concluídos hoje: " + conclTarefas.length + " (ticou sem querer? desfaz aqui)");
+      conclTarefas.forEach(function (r) { linhaConcluido(ulT, r); });
+    }
+  }
+  if (ulE) {
+    ulE.innerHTML = "";
+    eventosHoje.forEach(function (c) {
       const li = document.createElement("li");
       li.className = "resumo-item";
       const span = document.createElement("span");
       span.className = "texto";
-      span.textContent = "✓ " + (r.hora ? r.hora + " — " : "") + r.texto +
-        (r.tipo === "evento" ? " (evento)" :
-         r.tipo === "subtarefa" ? " (subtarefa" + (r.maeTexto ? " de " + r.maeTexto : "") + ")" : " (tarefa)");
-      const desfazer = document.createElement("button");
-      desfazer.type = "button"; desfazer.className = "adiar";
-      desfazer.textContent = "Desfazer";
-      desfazer.setAttribute("aria-label", "Desfazer conclusão: " + r.texto);
-      desfazer.addEventListener("click", function () {
-        guardarComFeedback(desfazer, { executar: function () {
-          if (r.tipo === "evento") {
-            const c = (estado.compromissos || []).find(x =>
-              (r.googleId && x.googleId === r.googleId) || x.id === r.id) ||
-              { id: r.id, googleId: r.googleId, texto: r.texto, data: r.data, hora: r.hora };
-            concluirEvento(c, false);
-          } else if (r.tipo === "subtarefa") {
-            const mae = (estado.tarefas || []).find(x =>
-              (r.maeGoogleId && x.googleId === r.maeGoogleId) || x.id === r.maeId);
-            const sub = mae && (mae.subtarefas || []).find(x =>
-              (r.googleId && x.googleId === r.googleId) || x.id === r.id);
-            if (mae && sub) concluirSubtarefa(mae, sub, false);
-            else tirarRegistroConcluido("subtarefa", r);
-          } else {
-            const t = (estado.tarefas || []).find(x =>
-              (r.googleId && x.googleId === r.googleId) || x.id === r.id);
-            if (t) concluirTarefa(t, false);
-            else tirarRegistroConcluido("tarefa", r);
-          }
-          desenharResumo();
-        } });
-      });
-      li.append(span, desfazer);
-      ul.appendChild(li);
+      span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
+      li.append(caixaTique("Encerrar evento: " + c.texto, function (m) {
+        if (m) concluirEvento(c, true);
+      }), span);
+      ulE.appendChild(li);
     });
+    if (!eventosHoje.length) {
+      const li = document.createElement("li");
+      li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
+      ulE.appendChild(li);
+    }
+    if (conclEventos.length) {
+      titulo(ulE, "Concluídos hoje: " + conclEventos.length + " (ticou sem querer? desfaz aqui)");
+      conclEventos.forEach(function (r) { linhaConcluido(ulE, r); });
+    }
   }
-  const linhas = [estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"];
-  linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
 }
 
 /* ---------- Planilhas dentro do app (v.116, somente leitura) ----------
