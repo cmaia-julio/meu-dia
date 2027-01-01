@@ -33,8 +33,10 @@ const BANCOS_HISTORICO = ["Itaú", "Jota", "Inter", "Santander"];
    fatura são linhas tipo Limite/Fatura no EXTRATO. Cheque: uso é
    saída D tipo Uso, pagamento entrada C tipo Pagamento, limite
    linha tipo Limite. Previsto não mexe em saldo/dívida/usado. */
-const FIN_LAYOUT = "extrato-unico-2026-12-31";
-const FIN_LAYOUT_ANTERIOR = "final-4guias-2026-12-31"; // v.138
+const FIN_LAYOUT = "extrato-reduzido-2027-01-01";
+const FIN_LAYOUT_REDUZIDO = FIN_LAYOUT;
+const FIN_LAYOUT_ANTERIOR = "extrato-unico-2026-12-31"; // v.149
+const FIN_LAYOUT_ANTERIOR0 = "final-4guias-2026-12-31"; // v.138
 const FIN_LAYOUT_ANTERIOR2 = "nova-bancos-2026-12-31"; // v.137
 const FIN_LAYOUT_ANTERIOR3 = "nova-2026-12-31"; // v.136, sem banco
 const FIN_GUIAS = {
@@ -3573,10 +3575,19 @@ async function trocarCelulaSeEm(idPlanilha, guia, indice, coluna, de, para) {
   const rep = r && r.replies && r.replies[0] && r.replies[0].findReplace;
   return (rep && rep.occurrencesChanged) || 0;
 }
-function trocarCelulaSe(guia, indice, coluna, de, para) {
-  // Finanças: cartão/cheque são origem no EXTRATO; a troca
-  // condicional nunca aponta para a guia legada nem para o RESUMO.
+async function trocarCelulaSe(guia, indice, coluna, de, para) {
   const g = guiaFinancas(guia) === "CARTÃO DE CRÉDITO" ? "EXTRATO" : guia;
+  if (g === "EXTRATO" && await desenhoExtratoAtual() === "reduzido") {
+    const mapa = {0:0,1:1,2:2,3:2,5:4,6:6,7:3,8:7,9:8};
+    if (coluna === 2 || coluna === 3) {
+      const atual = await lerPlanilha(FONTES.financas,
+        faixaGuia("EXTRATO", "C" + (indice + 1) + ":C" + (indice + 1)));
+      de = ((atual.values || [])[0] || [])[0] || "";
+      para = (coluna === 3 && String(para).trim() &&
+        String(para).trim().charAt(0) !== "-" ? "-" : "") + para;
+    }
+    coluna = mapa[coluna] === undefined ? coluna : mapa[coluna];
+  }
   return trocarCelulaSeEm(FONTES.financas, g, indice, coluna, de, para);
 }
 function conflito(msg, detalhe) {
@@ -3712,16 +3723,71 @@ function indicesComMarcador(linhas, inicio, colObs, marcador, incluirInativas) {
   });
   return achados;
 }
+
+/* v.150: EXTRATO reduzido aprovado pelo Júlio — A Data B Descrição
+   C Valor com sinal D Banco/Origem E Situação F Saldo projetado
+   G ID APP H Origem I Tipo J Observações (G:J escondidas).
+   Internamente o app segue com a linha legada de 10 posições;
+   a tradução acontece só na fronteira com a planilha e aceita o
+   desenho anterior durante a troca, sem duplicar nem apagar. */
+let _finDesenhoAtual = "";
+function desenhoExtrato(linhas) {
+  const cab = ((linhas || [])[7] || []).map(function (c) {
+    return celulaTexto(c).toUpperCase(); });
+  if (cab[2] === "VALOR" && cab[4] === "SITUAÇÃO") return "reduzido";
+  if (cab[2] === "ENTRADA" && cab[3] === "SAÍDA") return "anterior";
+  return "";
+}
+function linhaReduzidaParaLegada(l) {
+  l = l || [];
+  const valor = valorPlanilha(l[2]);
+  const origem = celulaTexto(l[7]) || "Conta";
+  return [l[0] || "", l[1] || "", valor > 0 ? valor : "",
+    valor < 0 ? -valor : "", l[5] || "", l[4] || "", l[6] || "",
+    origem === "Conta" ? bancoValido(l[3]) : "", origem, l[8] || ""];
+}
+function linhasExtratoParaLegadas(linhas) {
+  const desenho = desenhoExtrato(linhas);
+  if (desenho) _finDesenhoAtual = desenho;
+  if (desenho !== "reduzido") return linhas || [];
+  return (linhas || []).map(function (l, i) {
+    return i < 8 ? l : linhaReduzidaParaLegada(l); });
+}
+async function desenhoExtratoAtual() {
+  const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A8:J8"));
+  const desenho = desenhoExtrato([[],[],[],[],[],[],[],(r.values || [])[0] || []]);
+  if (desenho) _finDesenhoAtual = desenho;
+  return _finDesenhoAtual || "anterior";
+}
+function linhaLegadaParaReduzida(valores, obs) {
+  const entrada = Math.abs(valorPlanilha(valores[2]));
+  const saida = Math.abs(valorPlanilha(valores[3]));
+  const origem = valores[8] || "Conta";
+  return [valores[0] || "", valores[1] || "",
+    entrada > 0 ? entrada : saida > 0 ? -saida : "",
+    origem === "Conta" ? bancoValido(valores[7]) : origem,
+    normalizarSituacao(valores[5]) || "Realizado", "",
+    valores[6] || "", origem, valores[9] || "", obs || ""];
+}
 async function lerGuiaFin(guia) {
   // v.139: cartão e cheque moram no EXTRATO; a guia legada do
   // cartão nunca é lida para escrever (dupla contagem).
   const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J"));
-  return r.values || [];
+  return linhasExtratoParaLegadas(r.values || []);
 }
 async function gravarLinhaFin(guia, indice, valores) {
   const linha = indice + 1;
-  // A:D e F:J do EXTRATO — nunca escreve na coluna E (fórmula) nem
-  // em RESUMO/PLANEJ./guia legada do cartão.
+  if (await desenhoExtratoAtual() === "reduzido") {
+    const atual = await lerPlanilha(FONTES.financas,
+      faixaGuia("EXTRATO", "J" + linha + ":J" + linha));
+    const obs = ((atual.values || [])[0] || [])[0] || "";
+    const nova = linhaLegadaParaReduzida(valores, obs);
+    await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "A" + linha + ":E" + linha),
+      nova.slice(0, 5));
+    await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "G" + linha + ":J" + linha),
+      nova.slice(6, 10));
+    return;
+  }
   await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "A" + linha + ":D" + linha),
     valores.slice(0, 4));
   await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "F" + linha + ":J" + linha),
@@ -3730,6 +3796,13 @@ async function gravarLinhaFin(guia, indice, valores) {
 }
 async function limparLinhaFin(guia, indice) {
   const linha = indice + 1;
+  if (await desenhoExtratoAtual() === "reduzido") {
+    await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "A" + linha + ":E" + linha),
+      ["", "", "", "", ""]);
+    await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "G" + linha + ":J" + linha),
+      ["", "", "", ""]);
+    return;
+  }
   await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "A" + linha + ":D" + linha),
     ["", "", "", ""]);
   await gravarLinha(FONTES.financas, faixaGuia("EXTRATO", "F" + linha + ":J" + linha),
@@ -4275,7 +4348,12 @@ async function relerLinha(guia, indice, cartao, opts) {
   const ate = (opts && opts.ateColuna) || cfgFin(guia).ateColuna;
   const relida = await lerPlanilha(FONTES.financas,
     faixaGuia(guia, "A" + (indice + 1) + ":" + ate + (indice + 1)));
-  return ((relida.values || [])[0]) || [];
+  const bruta = ((relida.values || [])[0]) || [];
+  if (guia === "EXTRATO" && indice >= 8 &&
+      await desenhoExtratoAtual() === "reduzido") {
+    return linhaReduzidaParaLegada(bruta);
+  }
+  return bruta;
 }
 function tentativaDoItem(item) {
   if (item.tipo === "conta-pagar-editar") return "editar a conta para “" + item.novaDescricao + "” · " + reais(Math.abs(item.novoValor || 0));
@@ -4835,7 +4913,7 @@ async function conferirPlanilhaEmBranco(item) {
   if (item.forcar || item.financasEmBrancoAoCriar) return;
   if (_emBrancoCache === null) {
     const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J"));
-    const linhas = r.values || [];
+    const linhas = linhasExtratoParaLegadas(r.values || []);
     const temLancamento = linhas.slice(8).some(function (l) {
       return !linhaVaziaFin("EXTRATO", l);
     });
@@ -5598,7 +5676,9 @@ async function sincronizarDeVerdade() {
         lerPlanilha(FONTES.financas, faixaGuia("PLANEJ.", "A:D"))
       ]);
       const resumo = leituras[0].values || [];
-      const extrato = leituras[1].values || [];
+      const extratoBruto = leituras[1].values || [];
+      const desenhoAtual = desenhoExtrato(extratoBruto);
+      const extrato = linhasExtratoParaLegadas(extratoBruto);
       const planej = leituras[2].values || [];
       const tudoVazio = [resumo, extrato, planej].every(function (linhas) {
         return !linhas.some(function (l) {
@@ -5654,9 +5734,11 @@ async function sincronizarDeVerdade() {
          ancora as colunas). Rótulo do RESUMO diferente do contrato
          não congela mais os números na última leitura boa: lê pela
          posição do contrato e avisa para conferir. */
-      const layoutOk =
-        cabExtrato[1] === "HISTÓRICO" && cabExtrato[2] === "ENTRADA" &&
-        cabExtrato[3] === "SAÍDA" && cabExtrato[5] === "SITUAÇÃO";
+      const layoutOk = desenhoAtual === "reduzido"
+        ? cabExtrato[1] === "DESCRIÇÃO" && cabExtrato[2] === "VALOR" &&
+          cabExtrato[4] === "SITUAÇÃO" && cabExtrato[5] === "SALDO PROJETADO"
+        : cabExtrato[1] === "HISTÓRICO" && cabExtrato[2] === "ENTRADA" &&
+          cabExtrato[3] === "SAÍDA" && cabExtrato[5] === "SITUAÇÃO";
       if (!layoutOk) {
         throw new Error("a planilha de finanças não veio na estrutura " +
           "esperada (tudo no EXTRATO); mantive os números da última " +
@@ -5686,9 +5768,10 @@ async function sincronizarDeVerdade() {
         chequeLimite: cel(resumo, 33, 2),
         chequeUsadoResumo: cel(resumo, 34, 2),
         chequeDisponivelResumo: cel(resumo, 35, 2),
-        saldoInicial: cel(extrato, 2, 4), entrouRealizado: cel(extrato, 6, 2),
-        saiuRealizado: cel(extrato, 6, 3),
-        naoPagasExtrato: cel(extrato, 5, 3),
+        saldoInicial: desenhoAtual === "reduzido" ? cel(extratoBruto, 2, 5) : cel(extrato, 2, 4),
+        entrouRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 2),
+        saiuRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 3),
+        naoPagasExtrato: desenhoAtual === "reduzido" ? -cel(extratoBruto, 5, 2) : cel(extrato, 5, 3),
         bancos: BANCOS.map(function (b, i) {
           return { nome: b, saldoHoje: cel(resumo, 12 + i, 2),
             saldoInicial: cel(resumo, 12 + i, 3) };
@@ -5824,7 +5907,18 @@ async function sincronizarDeVerdade() {
       conferir("Não pagas (RESUMO x lista de contas)", novoResumo.naoPagas,
         contaPrevisto.filter(function (l) { return l.valor < 0; })
           .reduce(function (a, l) { return a + Math.abs(l.valor); }, 0));
-      conferir("Não pagas (RESUMO x EXTRATO D6)", novoResumo.naoPagas,
+      if (desenhoAtual === "reduzido") {
+        const realizadosConta = novoExtrato.filter(function (l) {
+          return l.situacao === "Realizado" &&
+            (!l.origem || l.origem === "Conta"); });
+        novoResumo.entrouRealizado = realizadosConta
+          .filter(function (l) { return l.valor > 0; })
+          .reduce(function (a, l) { return a + l.valor; }, 0);
+        novoResumo.saiuRealizado = -realizadosConta
+          .filter(function (l) { return l.valor < 0; })
+          .reduce(function (a, l) { return a + l.valor; }, 0);
+      }
+      conferir("Não pagas (RESUMO x EXTRATO)", novoResumo.naoPagas,
         novoResumo.naoPagasExtrato);
       conferir("Vai entrar (RESUMO x entradas previstas)", novoResumo.vaiEntrar,
         contaPrevisto.filter(function (l) { return l.valor > 0; })
@@ -5888,6 +5982,7 @@ async function sincronizarDeVerdade() {
       // (preservados rotulados em legadoFinancas).
       if ((estado.financasLayout !== FIN_LAYOUT &&
            estado.financasLayout !== FIN_LAYOUT_ANTERIOR &&
+           estado.financasLayout !== FIN_LAYOUT_ANTERIOR0 &&
            estado.financasLayout !== FIN_LAYOUT_ANTERIOR2 &&
            estado.financasLayout !== FIN_LAYOUT_ANTERIOR3) ||
           estado.financasPlanilhaId !== FONTES.financas) {
