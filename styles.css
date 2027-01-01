@@ -597,7 +597,7 @@ select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58
 .lista-postados-destaque .item-postado{border:3px solid #16a34a;background:#f0fdf4}
 details.planilha-cartao>summary,details#fin-extrato-bloco>summary{cursor:pointer;min-height:52px}
 
-/* v.147 Movimentação recente legível no celular: descrição em
+/* v.147/v.148 Extrato legível no celular: descrição em
    linha larga (caixa ao lado, sem Ação espremendo o texto),
    detalhe e valor na linha de baixo, Ação embaixo em largura
    toda. Sem quebra palavra por palavra, sem rolagem lateral. */

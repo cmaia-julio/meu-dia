@@ -55,11 +55,18 @@ function normalizarSituacao(s) {
   if (t === "realizado") return "Realizado";
   return String(s === undefined || s === null ? "" : s).trim();
 }
-/* v.147 (01/01/2027): campo Situação saiu do Novo lançamento (a
-   caixa de seleção na transação diz se ocorreu); Extrato virou
-   Movimentação recente, no máximo 4, em cartão largo legível no
-   celular, Ação embaixo em largura toda. Um Sincronizar só, o do
-   menu; Data opcional; sincronização automática intacta. */
+/* v.148 (01/01/2027, escolha do Júlio: "Extrato só com não
+   pagas, ticou some"): o nome volta a ser Extrato e a lista mostra
+   só o que ainda não foi dado baixa (situação Previsto/não
+   ocorrido, caixa vazia), sem teto de 4 e sem corte por data —
+   mesmo lançado no dia, sem baixa ele fica. Ticou: baixa na mesma
+   linha da planilha (Realizado + data do pagamento) e some da
+   lista; o lançamento continua na planilha e no resumo, nada é
+   apagado. Tique errado se desfaz na planilha, voltando a situação
+   para Previsto: na sincronização ele reaparece aqui. Layout
+   legível da v.147 mantido (cartão largo, valor grande, Ação
+   embaixo em largura toda), Situação fora do formulário, Data
+   opcional, um Sincronizar só, o do menu. */
 /* v.145 (01/01/2027, prints do Júlio): limite que não existe não
    aparece como dinheiro. Só há limite livre se há limite cadastrado
    (linha Limite no EXTRATO, somada no RESUMO); sem isso a tela diz
@@ -2305,12 +2312,26 @@ function saldosComPendentes() {
   });
   return { total: saldoComPendentes(), porBanco: porBanco, semBanco: semBanco };
 }
+function situacaoExtrato(l) {
+  return normalizarSituacao(l && l.situacao) ||
+    (l && l.rotulo === "previsto" ? "Previsto" : "Realizado");
+}
+/* v.148: Extrato só com não pagas/não ocorridas. Fora: Realizado
+   (já dado baixa) e linhas-parâmetro Limite/Fatura. Sem teto de
+   quantidade e sem corte por data. Ordem da planilha, mais
+   recente em cima. Situação estranha (caixa vazia) fica visível
+   para ele conferir/ticar, nunca some em silêncio. */
+function extratoSoNaoPagas(lista) {
+  return (lista || []).filter(function (l) {
+    return ["Limite", "Fatura"].indexOf(l.tipoExtrato) < 0 &&
+      situacaoExtrato(l) !== "Realizado";
+  }).reverse();
+}
 function linhaExtratoHtml(l, guia) {
   guia = guiaFinancas(guia);
-  const sit = normalizarSituacao(l.situacao) ||
-    (l.rotulo === "previsto" ? "Previsto" : "Realizado");
+  const sit = situacaoExtrato(l);
   const ocorreu = sit === "Realizado";
-  // v.147: cartão largo no celular — descrição em linha larga,
+  // v.147/v.148: cartão largo no celular — descrição em linha larga,
   // detalhe (pago/recebido ou ainda não + data + banco/origem) e
   // valor na linha de baixo, Ação embaixo em largura toda. Nada
   // espreme o texto palavra por palavra.
@@ -2594,21 +2615,21 @@ function desenharFinancas() {
         }).join("") + "</ul>"
       : "";
   }
-  // v.147: Movimentação recente — no máximo as 4 mais recentes,
-  // sem filtros e sem sublistas. Conta, cartão, cheque,
-  // transferências e IOF na mesma lista, na ordem da planilha
-  // (mais recente em cima). Linha Limite/Fatura é parâmetro, não
-  // transação: fica fora. Nada foi apagado da planilha.
+  // v.148: Extrato só com não pagas/não ocorridas, caixa vazia,
+  // sem teto e sem corte por data (mesmo lançado no dia, sem
+  // baixa fica). Conta, cartão e cheque na mesma lista, na ordem
+  // da planilha (mais recente em cima). Ticou, some daqui; o
+  // lançamento continua na planilha e no resumo.
   const caixaExtrato = document.getElementById("fin-extrato");
   if (caixaExtrato) {
-    const lista = (estado.extratoCompleto || [])
-      .filter(function (l) {
-        return ["Limite", "Fatura"].indexOf(l.tipoExtrato) < 0;
-      })
-      .slice(-4).reverse();
+    const lista = extratoSoNaoPagas(estado.extratoCompleto);
     caixaExtrato.innerHTML = lista.length
       ? lista.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
-      : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
+      : (!(estado.extratoCompleto || []).length &&
+          !estado.financasUltimaLeituraBoaEm)
+        ? '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>'
+        : '<li class="vazio">Nada esperando baixa. Ticou, some daqui — ' +
+          'continua na planilha e no resumo.</li>';
   }
 }
 function jaNaFila(tipo, chave) {
@@ -2655,9 +2676,13 @@ function aplicarLocalTransacao(base, mudanca) {
   });
 }
 document.addEventListener("change", function (ev) {
-  // v.145 caixa de seleção: ticar = ocorreu/pago hoje; desticar =
-  // não ocorreu, data em branco. Sincroniza situação (+ data) na
-  // mesma linha da planilha, sem duplicar.
+  // v.145/v.148 caixa de seleção: ticar = baixa hoje (Realizado +
+  // data do pagamento) na mesma linha da planilha, sem duplicar, e
+  // o item some do Extrato na hora (aplicarLocal + filtro de não
+  // pagas), sem apagar lançamento nenhum. Desfazer tique errado é
+  // na planilha: situação de volta para Previsto reaparece aqui na
+  // sincronização. (Desticar no código segue valendo se um item
+  // realizado um dia voltar a ser mostrado.)
   const chk = ev.target.closest("[data-check-transacao]");
   if (chk) {
     const baseChk = baseTransacaoDataset(chk.dataset, chk.dataset.checkTransacao);
@@ -6059,11 +6084,11 @@ function montarPlanilhasHtml(e) {
     return '<div class="linhas-cartoes">' +
       linhas.map(function (l) { return cartaoLinha(cabecalhos, l); }).join("") + "</div>";
   };
-  /* v.144/v.147: planilhas enxutas pra celular. Sem Finanças, sem
+  /* v.144/v.148: planilhas enxutas pra celular. Sem Finanças, sem
      Postagens, sem ONDE PAREI aqui. Só Diário (10 dias),
-     Solicitações (30 dias, não respondidas) e Movimentação
-     recente (4 mais recentes). Tudo nasce fechado; aberto/fechado
-     guardado no aparelho (data-chave). */
+     Solicitações (30 dias, não respondidas) e Extrato só com não
+     pagas (mesmo filtro das Finanças). Tudo nasce fechado;
+     aberto/fechado guardado no aparelho (data-chave). */
   const guardados = detalhesAbertos();
   const planilha = function (chave, nome, conteudo) {
     return '<details class="planilha-cartao" data-chave="' + esc(chave) + '"' +
@@ -6100,13 +6125,14 @@ function montarPlanilhasHtml(e) {
       sols.map(function (x) {
         return [x.protocolo || "", x.data || "", x.quem || "", x.resumo || ""];
       })));
-  const extratoBase = (e.extratoCompleto && e.extratoCompleto.length)
-    ? e.extratoCompleto.slice().reverse()
-    : (e.ultimosExtrato || []);
+  const extratoLista = extratoSoNaoPagas(
+    (e.extratoCompleto && e.extratoCompleto.length)
+      ? e.extratoCompleto
+      : (e.ultimosExtrato || []).slice().reverse());
   const extrato = planilha("planilhas-extrato",
-    "Movimentação recente — 4 mais recentes",
+    "Extrato — só não pagas",
     tabela(["Data", "Histórico", "Banco/origem", "Valor"],
-      extratoBase.slice(0, 4).map(function (l) {
+      extratoLista.map(function (l) {
         return [l.data || "", l.historico || "",
           l.banco || l.origem || "Conta", reais(l.valor || 0)];
       })));

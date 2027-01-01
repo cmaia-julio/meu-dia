@@ -380,3 +380,32 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
   v139 (80/81) e v142 (52/54), falhas só de versão antiga.
   Nenhuma escrita na planilha real, nenhum backup novo.
   Confirmação no celular é do Júlio (fechar e reabrir até v.147).
+
+## v.148 (01/01/2027) — Extrato só com não pagas, ticou some
+
+- Escolha do Júlio em 01/01/2027: "Extrato só com não pagas,
+  ticou some". O nome volta a ser Extrato ("🧾 Extrato — só não
+  pagas") nas Finanças e nas Planilhas, no lugar de Movimentação
+  recente.
+- A lista mostra só o que ainda não foi dado baixa (situação
+  Previsto/não ocorrido, caixa vazia): sem teto de 4 e sem corte
+  por data — mesmo lançado no dia, sem baixa ele fica; vencido e
+  sem data também ficam. Entrada prevista e compra/cheque ainda
+  não ocorridos entram; linhas-parâmetro Limite/Fatura ficam
+  fora. Realizado não aparece.
+- Ticou: dá baixa na mesma linha da planilha (situação Realizado
+  com a data do pagamento), o item some da lista na hora e o
+  lançamento continua na planilha e no resumo — nada é apagado.
+  Tique errado se desfaz na planilha, voltando a situação para
+  Previsto: na sincronização ele reaparece no Extrato. A ajuda
+  dentro do bloco diz isso em uma frase.
+- Layout legível da v.147 mantido: cartão largo, descrição sem
+  quebrar palavra por palavra, valor grande, Ação embaixo em
+  largura toda, fechado continua fechado (mesma chave), um
+  ⟳ Sincronizar só (o do menu), Situação fora do formulário e
+  Data opcional. Planilha de finanças e guias EXTRATO/RESUMO/
+  PLANEJ. sem mudança; nenhum lançamento real tocado.
+- Testes fictícios isolados: `testes-sync/testes-v148.js`, 22
+  passaram e 0 falharam. Nenhuma escrita na planilha real, nenhum
+  backup de teste criado. Confirmação no celular é do Júlio
+  (fechar e reabrir até v.148).
