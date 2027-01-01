@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=143">
+<link rel="stylesheet" href="styles.css?v=144">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.143</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.144</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -42,45 +42,14 @@
   <!-- HOJE -->
   <section id="tela-hoje" class="tela ativa">
     <h2>Hoje — sua agenda</h2>
-    <div class="atalhos">
-      <button data-atalho="diario">💊 Remédio de hoje</button>
-      <button data-atalho="postagens">🎴 Postagens</button>
-      <button data-atalho="trilha">📚 Estudar</button>
-    </div>
-    <div class="cartao destaque"><h3>Tudo num lugar só</h3><ul id="resumo-geral" class="lista simples"></ul></div>
-    <div class="cartao">
-      <h3>Próximos dias</h3>
-      <p class="ajuda">Compromissos do Google Agenda e tarefas do Google Tarefas dos próximos 30 dias, em ordem de data.</p>
-      <ul id="lista-proximos" class="lista simples"></ul>
-    </div>
+    <div class="cartao destaque"><h3>Tarefas e agenda de hoje</h3><ul id="resumo-geral" class="lista simples"></ul></div>
     <div class="cartao destaque">
       <h3>Eventos de hoje (com hora, do Google Agenda)</h3>
       <ul id="lista-compromissos" class="lista simples"></ul>
-      <form id="form-compromisso">
-        <label>Evento com hora
-          <input id="novo-compromisso" type="text" placeholder="Ex.: consulta, aula, reunião" autocomplete="off">
-        </label>
-        <div class="linha-campos">
-          <label>Data <input id="compromisso-data" type="date"></label>
-          <label>Hora <input id="compromisso-hora" type="time"></label>
-        </div>
-        <button type="submit" class="grande">Adicionar evento</button>
-      </form>
-      <p class="ajuda">Evento com hora vai para o Google Agenda. Tarefa sem hora vai para o Google Tarefas.</p>
+      <p class="ajuda">Só leitura: vem do Google Agenda para cá. Para mudar, mude no Google Agenda.</p>
     </div>
-    <h3>Adicionar tarefa</h3>
-    <p class="ajuda">As tarefas de hoje ficam lá em cima, no Tudo num lugar só. Aqui é só para adicionar uma nova.</p>
-    <form id="form-tarefa">
-      <label>Tarefa principal
-        <input id="nova-tarefa" type="text" placeholder="Ex.: Atividades de hoje" autocomplete="off">
-      </label>
-      <label>Data
-        <input id="nova-tarefa-data" type="date">
-      </label>
-      <button type="submit" class="grande">Adicionar tarefa</button>
-    </form>
     <div id="lista-tarefas" hidden></div>
-    <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fontes quando sincronizar: Google Agenda (eventos com hora) e Google Tarefas, lista “Minhas tarefas” (tarefas sem hora), hoje e próximos 30 dias.</p>
+    <p class="fonte"><a class="link-fonte" href="https://calendar.google.com" target="_blank" rel="noopener">Abrir Google Agenda</a> · <a class="link-fonte" href="https://tasks.google.com" target="_blank" rel="noopener">Abrir Google Tarefas</a><br>Fonte, só leitura: Google Agenda e Google Tarefas, lista “Minhas tarefas” — só agenda e tarefas de hoje. Mão única: de lá para cá.</p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
@@ -169,8 +138,6 @@
     <h3 class="secao-postagens secao-programados">📌 EM PLANEJAMENTO <span id="qtd-programados" class="selo-contagem"></span></h3>
     <p class="ajuda">Temas em planejamento (status PROGRAMADO na planilha), com data e hora quando marcados, esperando o dia de postar.</p>
     <ul id="lista-programados" class="lista"></ul>
-    <h3>Postados</h3>
-    <ul id="lista-postados" class="lista"></ul>
     <h3>Caixa de entrada</h3>
     <p class="ajuda">Ideias sem data, guardadas na planilha. Sem compromisso: só entra na programação quando você decidir.</p>
     <form id="form-caixa">
@@ -180,6 +147,8 @@
       <button type="submit" class="grande">Guardar na caixa de entrada</button>
     </form>
     <ul id="lista-caixa-entrada" class="lista"></ul>
+    <h3 class="secao-postados-destaque">✅ POSTADOS</h3>
+    <ul id="lista-postados" class="lista lista-postados-destaque"></ul>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q/edit" target="_blank" rel="noopener">Abrir planilha POSTAGENS</a> · <a class="link-fonte" href="https://www.instagram.com/cmaia.letras/" target="_blank" rel="noopener">Abrir @cmaia.letras</a><br>Fonte quando sincronizar: planilha POSTAGENS (só leitura aqui; quem manda é a planilha).</p>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
@@ -320,7 +289,7 @@
       <!-- Bloco "Últimos 4 lançamentos" retirado em 01/01/2027 a pedido do Júlio.
            Nenhum lançamento foi apagado: tudo continua no extrato abaixo,
            e pendentes seguem em "Esperando internet". -->
-      <h3 style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato e cartão</h3>
+      <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — 10 últimos lançamentos</summary>
       <p class="ajuda">Conta não paga fica no extrato: toque em 📌 Não pagas, depois Ação ▾ → Marcar como paga. É o mesmo lançamento, sem duplicar. Conta nova: em Novo lançamento, Saída com situação “Ainda não”.</p>
       <div class="grade-filtros">
         <button data-filtro="tudo" class="btn-filtro">Tudo</button>
@@ -334,11 +303,12 @@
       </div>
       <h3 id="fin-titulo-extrato" style="background:#0c756c;color:#fff;padding:10px;border-radius:10px">🧾 Extrato</h3>
       <ul id="fin-extrato" class="lista"></ul>
-      <h3 id="fin-titulo-cartao" style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
-      <ul id="fin-extrato-cartao" class="lista"></ul>
-      <div id="fin-extratos-bancos"></div>
-      <h3 id="fin-titulo-cheque" style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
-      <ul id="fin-extrato-cheque" class="lista"></ul>
+      <h3 id="fin-titulo-cartao" hidden style="background:#1d4ed8;color:#fff;padding:10px;border-radius:10px">💳 Extrato cartão de crédito</h3>
+      <ul id="fin-extrato-cartao" class="lista" hidden></ul>
+      <div id="fin-extratos-bancos" hidden></div>
+      <h3 id="fin-titulo-cheque" hidden style="background:#0f766e;color:#fff;padding:10px;border-radius:10px">🏦 Cheque especial</h3>
+      <ul id="fin-extrato-cheque" class="lista" hidden></ul>
+      </details>
     </div>
     <!-- Planejamento financeiro retirado da tela em 31/12/2026 a pedido do Júlio (guia PLANEJ. da planilha intacta) -->
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI/edit" target="_blank" rel="noopener">Abrir PLANILHA FINANCEIRA - JULIO CESAR</a><br>Você cuida de tudo por aqui; a planilha guarda uma cópia e serve de recuperação. Sincroniza automaticamente, mão dupla.</p>
@@ -447,6 +417,7 @@
   <!-- PLANILHAS (somente leitura, do que a sincronização já traz) -->
   <section id="tela-planilhas" class="tela">
     <h2>Planilhas</h2>
+    <p class="ajuda">Só o essencial no celular. Toque para abrir; o que você fechar continua fechado.</p>
     <div id="planilhas-conteudo"></div>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
@@ -488,11 +459,11 @@
 </main>
 
 <footer>
-  <p>v.143. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.144. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=143"></script>
+<script src="app.js?v=144"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

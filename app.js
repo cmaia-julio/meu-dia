@@ -76,6 +76,35 @@ function guiaDaData(iso) {
   return (mes >= 1 && mes <= 12) ? MESES_GUIA[mes - 1] : guiaDoMes();
 }
 const CHAVE = "meu-dia-julio-v2"; // 28/12/2026: finanças zeradas a pedido do Júlio
+/* v.144 (01/01/2027): o que ele fechou continua fechado ao sincronizar
+   e reiniciar. Estado aberto/fechado guardado neste aparelho, por
+   chave estável (data-chave), fora do estado sincronizado. */
+const CHAVE_DETALHES = "meu-dia-detalhes-abertos-v1";
+function detalhesAbertos() {
+  try { return JSON.parse(localStorage.getItem(CHAVE_DETALHES)) || {}; }
+  catch (e) { return {}; }
+}
+function guardarDetalhe(chave, aberto) {
+  const d = detalhesAbertos(); d[chave] = !!aberto;
+  try { localStorage.setItem(CHAVE_DETALHES, JSON.stringify(d)); } catch (e) {}
+}
+function aplicarDetalhesGuardados(raiz) {
+  const guardados = detalhesAbertos();
+  (raiz || document).querySelectorAll("details[data-chave]").forEach(function (det) {
+    const chave = det.getAttribute("data-chave");
+    if (chave in guardados) det.open = !!guardados[chave];
+    if (!det.__guardarLigado) {
+      det.__guardarLigado = true;
+      det.addEventListener("toggle", function () { guardarDetalhe(chave, det.open); });
+    }
+  });
+}
+document.addEventListener("toggle", function (ev) {
+  const det = ev.target;
+  if (det && det.getAttribute && det.getAttribute("data-chave")) {
+    guardarDetalhe(det.getAttribute("data-chave"), !!det.open);
+  }
+}, true);
 
 const MATERIAS = {
   0: "Descanso",
@@ -715,6 +744,7 @@ function abrirTela(nome) {
   document.querySelectorAll(".tela").forEach(t => t.classList.remove("ativa"));
   btn.classList.add("ativo");
   tela.classList.add("ativa");
+  if (typeof desenharTudo === "function") desenharTudo({ forcar: true });
   try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
 }
 document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
@@ -895,11 +925,9 @@ function desenharCompromissos() {
   }
   deHoje.forEach(function (c) {
     const li = document.createElement("li");
-    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto + (c.googleId ? "" : " (esperando sincronizar)") + " ";
-    li.appendChild(botaoAdiarCompromisso(c));
+    li.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
     ul.appendChild(li);
   });
-  desenharProximos();
 }
 function desenharProximos() {
   const ul = document.getElementById("lista-proximos");
@@ -984,7 +1012,7 @@ function cartaoTarefa(t) {
       desenharTarefas(); desenharPrazos();
     } });
   });
-  linha.append(check, span, botaoAdiarTarefa(t), apagar);
+  linha.append(span); // v.144: só leitura
   cartao.appendChild(linha);
 
   const ul = document.createElement("ul");
@@ -1006,33 +1034,11 @@ function cartaoTarefa(t) {
     });
     const txt = document.createElement("span");
     txt.className = "texto"; txt.textContent = sub.texto;
-    li.append(c, txt);
+    li.append(txt);
     ul.appendChild(li);
   });
   cartao.appendChild(ul);
 
-  const form = document.createElement("form");
-  form.className = "form-subtarefa";
-  const campo = document.createElement("input");
-  campo.type = "text"; campo.placeholder = "Nova subtarefa (ex.: lavar roupa)"; campo.autocomplete = "off";
-  const btn = document.createElement("button");
-  btn.type = "submit"; btn.textContent = "Adicionar subtarefa";
-  form.append(campo, btn);
-  form.addEventListener("submit", function (ev) {
-    ev.preventDefault();
-    const texto = campo.value.trim();
-    guardarComFeedback(btn, {
-      executar: function () {
-        if (!texto) return false;
-        const sub = { id: novoId(), texto: texto, feita: false };
-        t.subtarefas.push(sub);
-        desenharTarefas(); desenharPrazos();
-        enfileirar({ tipo: "subtarefa-nova", tarefaId: t.id, subId: sub.id, texto: texto });
-      },
-      limpar: function () { campo.value = ""; }
-    });
-  });
-  cartao.appendChild(form);
   return cartao;
 }
 function desenharTarefas() {
@@ -2559,6 +2565,7 @@ function desenharFinancas() {
         : (estado.extratoCompleto || []).slice(-8).reverse();
       lista = base.filter(mostraExtrato);
     }
+    lista = lista.slice(0, 10); // v.144: só 10 últimos
     caixaExtrato.innerHTML = lista.length
       ? lista.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
       : '<li class="vazio">' + (f === "nao-pagas"
@@ -2570,7 +2577,7 @@ function desenharFinancas() {
   }
   const ek = document.getElementById("fin-extrato-cartao");
   if (ek) {
-    const lista = (estado.ultimosCartao || []).slice(0, 4).filter(function (l) {
+    const lista = (estado.ultimosCartao || []).slice(0, 10).filter(function (l) {
       if (f === "tudo" || f === "cartao") return true;
       if (f === "entrada") return l.valor < 0; // pagamento/estorno diminui a dívida
       if (f === "saida") return l.valor > 0;   // compra
@@ -2586,7 +2593,7 @@ function desenharFinancas() {
   const caixaCheque = document.getElementById("fin-extrato-cheque");
   if (caixaCheque) {
     const ch = estado.chequeNovo || {};
-    const historico = (estado.ultimosCheque || []).slice(0, 4);
+    const historico = (estado.ultimosCheque || []).slice(0, 10);
     caixaCheque.innerHTML =
       '<li class="fin-item"><div class="fin-item-texto">Limite ' +
       reais(ch.limite || 0) + " · usado (deve) " + reais(ch.usado || 0) +
@@ -2710,10 +2717,6 @@ document.addEventListener("click", function (ev) {
     });
     fb.classList.add("filtro-ativo"); fb.setAttribute("aria-pressed", "true");
     window.__filtroExtrato = fb.dataset.filtro; desenharFinancas();
-    const alvo = fb.dataset.filtro === "cartao" ? "fin-titulo-cartao"
-      : fb.dataset.filtro.indexOf("banco:") === 0 ? "fin-extrato-" + fb.dataset.filtro.slice(6)
-      : "fin-titulo-extrato";
-    const el = document.getElementById(alvo); if (el) el.scrollIntoView({ behavior: "smooth" });
     return;
   }
   const bBanco = ev.target.closest("[data-conflito-banco]");
@@ -4821,6 +4824,11 @@ async function sincronizarDeVerdade() {
     _emBrancoCache = null;
     const restantes = estado.fila.slice();
     for (const item of estado.fila.slice()) {
+      /* v.144: agenda e tarefas mão única, de lá para cá. Pedido antigo
+         na fila não escreve mais no Google Agenda/Tarefas; fica
+         guardado no aparelho, sem apagar evento nem tarefa. */
+      if (["tarefa-nova","subtarefa-nova","tarefa-feita","subtarefa-feita",
+           "tarefa-adiar","compromisso-novo","compromisso-adiar"].indexOf(item.tipo) >= 0) continue;
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
       try {
@@ -5150,7 +5158,7 @@ async function sincronizarDeVerdade() {
     (async function () { try {
       const hoje = hojeISO();
       const inicio = new Date(hoje + "T00:00:00");
-      const fim = new Date(inicio.getTime() + 31 * 24 * 60 * 60 * 1000);
+      const fim = new Date(inicio.getTime() + 24 * 60 * 60 * 1000); // v.144: só hoje
       const url = "https://www.googleapis.com/calendar/v3/calendars/primary/events" +
         "?timeMin=" + encodeURIComponent(inicio.toISOString()) +
         "&timeMax=" + encodeURIComponent(fim.toISOString()) +
@@ -5752,11 +5760,25 @@ function desenharSolicitacoes() {
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa || !estado.solicitacoesPlanilha) return;
   caixa.innerHTML = "";
-  if (estado.solicitacoesPlanilha.length === 0) {
-    caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação na planilha ainda.</p>';
+  /* v.144: só últimos 30 dias, não respondidas (dado preservado). */
+  const limiteSol = new Date(hojeISO() + "T00:00:00");
+  limiteSol.setDate(limiteSol.getDate() - 29);
+  const limiteSolISO = limiteSol.getFullYear() + "-" +
+    String(limiteSol.getMonth() + 1).padStart(2, "0") + "-" +
+    String(limiteSol.getDate()).padStart(2, "0");
+  const solsTela = estado.solicitacoesPlanilha.filter(function (sol) {
+    const d = analisarData(String(sol.data || ""));
+    if (!d) return false;
+    const iso = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+      "-" + String(d.getDate()).padStart(2, "0");
+    return iso >= limiteSolISO && iso <= hojeISO() &&
+      !String(sol.respondida || "").trim().toLowerCase().startsWith("s");
+  });
+  if (solsTela.length === 0) {
+    caixa.innerHTML = '<p class="ajuda">Nenhuma solicitação não respondida nos últimos 30 dias.</p>';
     return;
   }
-  estado.solicitacoesPlanilha.forEach(function (sol) {
+  solsTela.forEach(function (sol) {
     const cartao = document.createElement("div");
     cartao.className = "solicitacao";
     const cabeca = document.createElement("div");
@@ -5913,21 +5935,10 @@ function desenharResumo() {
   function linhaTarefaResumo(t, atrasada) {
     const li = document.createElement("li");
     li.className = "resumo-item";
-    const check = document.createElement("input");
-    check.type = "checkbox"; check.checked = false;
-    check.setAttribute("aria-label", "Marcar como feita: " + t.texto);
-    check.addEventListener("change", function () {
-      guardarComFeedback(check, { executar: function () {
-        const anterior = !!t.feita;
-        t.feita = true; desenharTudo();
-        enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: true,
-          anterior: anterior, googleId: t.googleId || null });
-      } });
-    });
     const span = document.createElement("span");
     span.className = "texto" + (atrasada ? " vencida" : "");
     span.textContent = dataBR(t.data) + " — " + t.texto + (atrasada ? " (atrasada)" : "");
-    li.append(check, span, botaoAdiarTarefa(t));
+    li.append(span);
     ul.appendChild(li);
   }
   tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
@@ -5945,7 +5956,7 @@ function desenharResumo() {
     const span = document.createElement("span");
     span.className = "texto";
     span.textContent = dataBR(c.data) + " · " + c.hora + " — " + c.texto;
-    li.append(span, botaoAdiarCompromisso(c));
+    li.append(span);
     ul.appendChild(li);
   });
   if (!eventosHoje.length) {
@@ -5953,11 +5964,7 @@ function desenharResumo() {
     li.className = "vazio"; li.textContent = "Nenhum evento com hora hoje.";
     ul.appendChild(li);
   }
-  const linhas = [
-    proxPost ? "Próxima postagem: " + (proxPost.dataTexto||"sem data") + (proxPost.hora?" às "+proxPost.hora:"") + " — " + proxPost.titulo : "Nenhuma postagem programada",
-    ultimaLeitura ? "Onde parei: " + ultimaLeitura.data + " — " + (ultimaLeitura.referencia || ultimaLeitura.historico) : "Onde parei: sincronize para ver",
-    estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"
-  ];
+  const linhas = [estado.ultimaSync ? "Última sincronização: " + new Date(estado.ultimaSync).toLocaleString("pt-BR") : "Ainda não sincronizou neste aparelho"];
   linhas.forEach(function (t) { const li=document.createElement("li"); li.textContent=t; ul.appendChild(li); });
 }
 
@@ -5969,220 +5976,86 @@ function desenharResumo() {
 function montarPlanilhasHtml(e) {
   e = e || {};
   const esc = escHtml;
-  /* v.123: cada linha vira um cartão com cada informação identificada
-     pelo nome da coluna — descrição, data, banco e valor completos,
-     sem corte e sem arrastar para os lados, em qualquer largura. */
-  const cartaoLinha = function (cabecalhos, linha, total) {
+  const cartaoLinha = function (cabecalhos, linha) {
     const campos = linha.map(function (c, i) {
       const rotulo = cabecalhos[i] || "";
       const valor = String(c == null ? "" : c);
       if (!valor && !rotulo) return "";
       return '<div class="campo-cartao"><span class="campo-rotulo">' +
         esc(rotulo || "Valor") + '</span><span class="campo-valor">' +
-        (total ? "<strong>" + esc(valor) + "</strong>" : esc(valor)) +
-        "</span></div>";
+        esc(valor) + "</span></div>";
     }).join("");
-    return '<div class="linha-cartao' + (total ? " linha-total" : "") + '">' + campos + "</div>";
+    return '<div class="linha-cartao">' + campos + "</div>";
   };
-  const tabela = function (cabecalhos, linhas, rodape) {
+  const tabela = function (cabecalhos, linhas) {
     if (!linhas.length) return '<p class="ajuda">Nada aqui ainda. Sincronize para trazer.</p>';
     return '<div class="linhas-cartoes">' +
-      linhas.map(function (l) { return cartaoLinha(cabecalhos, l, false); }).join("") +
-      (rodape ? cartaoLinha(cabecalhos, rodape, true) : "") + "</div>";
+      linhas.map(function (l) { return cartaoLinha(cabecalhos, l); }).join("") + "</div>";
   };
-  const aba = function (nome, conteudo) {
-    return '<div class="aba-planilha"><h4>' + esc(nome) + "</h4>" + conteudo + "</div>";
+  /* v.144: planilhas enxutas pra celular. Sem Finanças, sem Postagens,
+     sem ONDE PAREI aqui. Só Diário (10 dias), Solicitações (30 dias,
+     não respondidas) e Extrato (10 últimos). Tudo nasce fechado;
+     aberto/fechado guardado no aparelho (data-chave). */
+  const guardados = detalhesAbertos();
+  const planilha = function (chave, nome, conteudo) {
+    return '<details class="planilha-cartao" data-chave="' + esc(chave) + '"' +
+      (guardados[chave] ? " open" : "") +
+      '><summary>📊 ' + esc(nome) + "</summary>" + conteudo + "</details>";
   };
-  const planilha = function (nome, abas, aberta) {
-    return '<details class="planilha-cartao"' + (aberta ? " open" : "") +
-      '><summary>📊 ' + esc(nome) + "</summary>" + abas.join("") + "</details>";
-  };
-  const soma = function (lista, f) {
-    return (lista || []).reduce(function (a, x) { return a + (f ? f(x) : x); }, 0);
-  };
-
-  // PLANILHA FINANCEIRA - JULIO CESAR (Itaú/Jota/Inter)
-  const resumoFin = e.resumoFinancas || {};
-  const extratoLinhas = (e.ultimosExtrato || (e.extratoCompleto || []).slice(-8).reverse())
-    .map(function (l) {
-      return [l.data || "", l.historico || "",
-        l.banco || "sem banco — conferir",
-        l.valor >= 0 ? "Entrada" : "Saída", reais(l.valor || 0),
-        normalizarSituacao(l.situacao) || "", l.origem || "Conta"];
-    });
-  const cartao = e.cartaoNovo || {};
-  const ultimosCartaoTela = (e.ultimosCartao || []).slice(0, 4);
-  const contas = e.contasPagar || [];
-  const pendentes = contas.filter(function (c) {
-    return String(c.status || "Pendente").trim() === "Pendente";
-  });
-  const chequeFin = e.chequeNovo || {};
-  const legado = e.legadoFinancas || {};
-  const linhasLegado = [];
-  Object.keys(legado.extratoBancos || {}).forEach(function (b) {
-    (legado.extratoBancos[b] || []).forEach(function (l) {
-      linhasLegado.push([l.data || "", b, l.historico || "", reais(l.valor || 0)]);
-    });
-  });
-  const financas = planilha("PLANILHA FINANCEIRA - JULIO CESAR", [
-    aba("RESUMO", tabela(["", "Valor"], [
-      ["Saldo de hoje", reais(resumoFin.saldoHoje || 0)],
-      ["Vai entrar (previsto)", reais(resumoFin.vaiEntrar || 0)],
-      ["Não pagas", reais(typeof resumoFin.naoPagas === "number"
-        ? resumoFin.naoPagas
-        : soma(pendentes, function (c) { return Math.abs(c.valor || 0); })) +
-        " (" + pendentes.length + (pendentes.length === 1 ? " conta" : " contas") + ")"],
-      ["Fatura ainda a pagar", reais(resumoFin.fatura || 0)],
-      ["Sobra depois dos compromissos", reais(resumoFin.sobraCompromissos || 0)],
-      ["Limite livre do cartão", reais(resumoFin.limiteLivre || 0)],
-      ["Cheque especial usado (deve)", reais(resumoFin.chequeUsado || 0)],
-      ["Cheque especial disponível", reais(resumoFin.chequeDisponivel || 0)],
-      ...((resumoFin.bancos || []).map(function (b) {
-        return [b.nome + " — saldo hoje", reais(b.saldoHoje || 0) +
-          " (inicial " + reais(b.saldoInicial || 0) + ")"];
-      })),
-      ...(Math.abs(resumoFin.semBanco || 0) > 0.004
-        ? [["Sem banco — conferir", reais(resumoFin.semBanco || 0)]] : [])
-    ])),
-    aba("EXTRATO (mais recentes)", tabela(
-      ["Data", "Histórico", "Banco", "Tipo", "Valor", "Situação", "Origem"],
-      extratoLinhas)),
-    aba("EXTRATO — não pagas (Previsto)", tabela(
-      ["Vencimento", "Descrição", "Banco", "Valor", "Status"],
-      contas.map(function (c) {
-        return [c.vencimento || "", c.descricao || "",
-          c.banco || "sem banco — conferir",
-          reais(Math.abs(c.valor || 0)), c.status || "Pendente"];
-      }),
-      ["Não pagas — total", "", "", reais(soma(pendentes,
-        function (c) { return Math.abs(c.valor || 0); })),
-       pendentes.length + " conta(s)"])),
-    aba("Cartão de crédito — origem Cartão no EXTRATO (4 mais recentes)", tabela(["", "Valor"], [
-      ["Limite total", reais(cartao.limiteTotal || 0)],
-      ["Limite livre", reais(cartao.limiteDisponivel || 0)],
-      ["Dívida total", reais(cartao.divida || 0)],
-      ["Fatura ainda a pagar", reais(cartao.fatura || 0)],
-      ["Vencimento da fatura", cartao.vencimento || ""]
-    ]) + tabela(["Data", "Histórico", "Tipo", "Valor", "Situação"],
-      ultimosCartaoTela.map(function (l) {
-        return [l.data || "", l.historico || "", l.tipoCartao || l.rotulo || "",
-          reais(l.valor || 0), l.situacao || ""];
-      }))),
-    aba("Cheque especial — origem Cheque especial no EXTRATO", tabela(["", "Valor"], [
-      ["Limite (RESUMO C34)", reais(chequeFin.limite || 0)],
-      ["Usado, deve (RESUMO C35)", reais(chequeFin.usado || 0)],
-      ["Disponível (RESUMO C36)", reais(typeof chequeFin.disponivel === "number"
-        ? chequeFin.disponivel
-        : (chequeFin.limite || 0) - (chequeFin.usado || 0))]
-    ])),
-    ...((resumoFin.origens && resumoFin.origens.length)
-      ? [aba("RESUMO — de onde veio, por origem", tabela(["", "Valor"],
-          resumoFin.origens.map(function (o) {
-            return [o.rotulo, reais(o.valor || 0) +
-              (o.nota ? " (" + o.nota + ")" : "")];
-          })))]
-      : []),
-    ...(linhasLegado.length ? [aba(
-      "Histórico da planilha anterior (só neste aparelho)",
-      tabela(["Data", "Banco (histórico antigo)", "Histórico", "Valor"],
-        linhasLegado))] : [])
-  ], true);
-
-  // POSTAGENS
-  const postagens = e.postagens || [];
-  const porStatus = {};
-  postagens.forEach(function (p) {
-    const st = String(p.status || "(sem status)").trim().toUpperCase();
-    porStatus[st] = (porStatus[st] || 0) + 1;
-  });
-  /* v.128: EM CONSTRUÇÃO e EM PLANEJAMENTO no topo, com todas as
-     informações de cada tema (disciplina, data, status da planilha e
-     hora) — nenhum tema fica fora de alguma seção. */
-  const linhaPost = function (p) {
-    return [p.disciplina || "", p.titulo || "", p.dataTexto || "",
-      p.status || "", p.hora || ""];
-  };
-  const emConstrucao = postagens.filter(function (p) {
-    return String(p.status || "").toUpperCase().indexOf("CONSTRU") === 0;
-  });
-  const postadosPlan = postagens.filter(function (p) {
-    return String(p.status || "").toUpperCase().indexOf("POSTADO") === 0;
-  });
-  const emPlanejamento = postagens.filter(function (p) {
-    return emConstrucao.indexOf(p) < 0 && postadosPlan.indexOf(p) < 0;
-  });
-  const cabPost = ["Disciplina", "Tema", "Data", "Status", "Hora"];
-  const post = planilha("POSTAGENS", [
-    aba("EM CONSTRUÇÃO", tabela(cabPost, emConstrucao.map(linhaPost),
-      ["Total em construção", emConstrucao.length + " tema(s)", "", "", ""])),
-    aba("EM PLANEJAMENTO", tabela(cabPost, emPlanejamento.map(linhaPost),
-      ["Total em planejamento", emPlanejamento.length + " tema(s)",
-       Object.keys(porStatus).map(function (st) {
-         return st + ": " + porStatus[st]; }).join(" · "), "", ""])),
-    aba("POSTADOS", tabela(cabPost, postadosPlan.map(linhaPost),
-      ["Total postados", postadosPlan.length + " tema(s)", "", "", ""])),
-    aba("CAIXA ENTRADA", tabela(["Tema"],
-      (e.caixaEntrada || []).map(function (t) { return [t]; }),
-      ["Total", (e.caixaEntrada || []).length + " ideia(s)"]))
-  ]);
-
-  // Diário de sintomas (doses de hoje já trazidas)
   const hoje = hojeISO();
-  const dosesHoje = (e.doses || {})[hoje] || {};
-  const diario = planilha("Diário de sintomas", [
-    aba("Diário de Sintomas (recentes)", tabela(["Data", "Hora", "Sintoma / observação"],
-      (e.sintomas || []).slice(-10).reverse().map(function (s) {
-        return [dataBR(s.data), s.hora || "", s.texto || ""];
-      }),
-      ["Total neste aparelho", (e.sintomas || []).length + " anotação(ões)", ""])),
-    aba("Registro de Medicação (hoje)", tabela(["Remédio", "Hora programada", "Hora tomada"],
-      Object.keys(dosesHoje).sort().map(function (chave) {
-        const partes = chave.split("|");
-        const med = (e.medicacoes || []).find(function (m) { return m.id === partes[0]; });
-        return [med ? med.nome : partes[0], partes[1] || "", dosesHoje[chave]];
-      }),
-      ["Total hoje", Object.keys(dosesHoje).length + " dose(s) registrada(s)", ""]))
-  ]);
-
-  // ONDE PAREI
-  const onde = planilha("ONDE PAREI", [
-    aba("ONDE PAREI", tabela(["Data", "Leitura", "Referência", "Minutos"],
-      (e.ondeParei || []).slice().reverse().map(function (r) {
-        return [r.data || "", r.historico || "", r.referencia || "", r.minutos || ""];
-      }),
-      ["Total", (e.ondeParei || []).length + " registro(s)", "",
-       soma(e.ondeParei, function (r) { return Number(r.minutos) || 0; }) + " min"]))
-  ]);
-
-  // MINHAS SOLICITAÇÕES
-  const sols = e.solicitacoesPlanilha || [];
-  const respondidas = sols.filter(function (x) {
-    return String(x.respondida || "").toLowerCase().startsWith("s");
-  }).length;
-  const solicitacoes = planilha("MINHAS SOLICITAÇÕES", [
-    aba("Solicitações", tabela(["Protocolo", "Data", "Quem", "Resumo", "Respondida"],
+  const limiteDias = function (dias) {
+    const d = new Date(hoje + "T00:00:00");
+    d.setDate(d.getDate() - (dias - 1));
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+      "-" + String(d.getDate()).padStart(2, "0");
+  };
+  const dataISOde = function (v) {
+    const d = analisarData(String(v || ""));
+    if (!d) return "";
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+      "-" + String(d.getDate()).padStart(2, "0");
+  };
+  const diarioLinhas = (e.sintomas || [])
+    .filter(function (s) { const iso = dataISOde(s.data); return iso && iso >= limiteDias(10) && iso <= hoje; })
+    .slice().sort(function (a, b) { return String(b.data).localeCompare(String(a.data)); })
+    .map(function (s) { return [dataBR(s.data), s.hora || "", s.texto || ""]; });
+  const diario = planilha("planilhas-diario", "Diário de sintomas — últimos 10 dias",
+    tabela(["Data", "Hora", "Sintoma / observação"], diarioLinhas));
+  const sols = (e.solicitacoesPlanilha || []).filter(function (x) {
+    const iso = dataISOde(x.data);
+    const respondida = String(x.respondida || "").trim().toLowerCase().startsWith("s");
+    return !respondida && iso && iso >= limiteDias(30) && iso <= hoje;
+  });
+  const solicitacoes = planilha("planilhas-solicitacoes",
+    "Minhas solicitações — últimos 30 dias, não respondidas",
+    tabela(["Protocolo", "Data", "Quem", "Resumo"],
       sols.map(function (x) {
-        return [x.protocolo || "", x.data || "", x.quem || "", x.resumo || "",
-          x.respondida || ""];
-      }),
-      ["Total", sols.length + " solicitação(ões)", respondidas + " respondida(s)", "", ""]))
-  ]);
-
-  const cabeca = '<p class="ajuda">Somente leitura: o que a sincronização já trouxe ' +
-    'para este aparelho. Nada aqui altera as planilhas.' +
+        return [x.protocolo || "", x.data || "", x.quem || "", x.resumo || ""];
+      })));
+  const extratoBase = (e.extratoCompleto && e.extratoCompleto.length)
+    ? e.extratoCompleto.slice().reverse()
+    : (e.ultimosExtrato || []);
+  const extrato = planilha("planilhas-extrato", "Extrato — 10 últimos lançamentos",
+    tabela(["Data", "Histórico", "Banco", "Valor", "Situação", "Origem"],
+      extratoBase.slice(0, 10).map(function (l) {
+        return [l.data || "", l.historico || "", l.banco || "",
+          reais(l.valor || 0), normalizarSituacao(l.situacao) || "",
+          l.origem || "Conta"];
+      })));
+  const cabeca = '<p class="ajuda">Somente leitura, só o essencial. ' +
+    'Nada aqui altera as planilhas.' +
     (e.ultimaSync
       ? " Última sincronização: " + new Date(e.ultimaSync).toLocaleString("pt-BR",
           { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) + "."
-      : " Ainda não sincronizou neste aparelho — sincronize para trazer os dados.") +
-    ((e.fila || []).length
-      ? " Há " + e.fila.length + " item(ns) esperando envio, ainda não confirmados nas planilhas."
-      : "") + "</p>";
-  return cabeca + financas + post + diario + onde + solicitacoes;
+      : " Ainda não sincronizou neste aparelho.") + "</p>";
+  return cabeca + diario + solicitacoes + extrato;
 }
 function desenharPlanilhas() {
   const caixa = document.getElementById("planilhas-conteudo");
   if (!caixa) return;
-  caixa.innerHTML = montarPlanilhasHtml(estado);
+  const html = montarPlanilhasHtml(estado);
+  if (caixa.__ultimoHtml !== html) { caixa.innerHTML = html; caixa.__ultimoHtml = html; }
+  aplicarDetalhesGuardados(caixa);
 }
 
 /* v.124/v.128: redesenhar sem piscar e sem tirar ele da página.
@@ -6248,10 +6121,26 @@ function desenharTudo(opcoes) {
   const focoValor = focoChave && ativo && "value" in ativo ? ativo.value : null;
   let selIni = null, selFim = null;
   try { selIni = ativo.selectionStart; selFim = ativo.selectionEnd; } catch (e) {}
-  [desenharResumo,desenharCabecalho,desenharCompromissos,desenharTarefas,desenharPrazos,
-   desenharTrilha,desenharPostagens,desenharDiario,desenharFinancas,desenharNotas,
-   desenharSolicitacoes,desenharOrcamentos,desenharOndeParei,desenharPedagogico,desenharPlanilhas,desenharFila]
-   .forEach(function(f){ try { f(); } catch(e) {} });
+  /* v.144: sem piscar — sincronizar redesenha só a tela aberta
+     (e cabeçalho/fila). As outras telas desenham ao abrir, sem
+     voltar pra outra área nem perder rolagem/foco/texto. */
+  const porTela = {
+    "tela-hoje": [desenharResumo, desenharCompromissos, desenharTarefas],
+    "tela-prazos": [desenharPrazos],
+    "tela-trilha": [desenharTrilha, desenharOndeParei],
+    "tela-postagens": [desenharPostagens],
+    "tela-diario": [desenharDiario],
+    "tela-financas": [desenharFinancas],
+    "tela-notas": [desenharNotas],
+    "tela-solicitacoes": [desenharSolicitacoes],
+    "tela-orcamentos": [desenharOrcamentos],
+    "tela-pedagogico": [desenharPedagogico],
+    "tela-planilhas": [desenharPlanilhas]
+  };
+  const desenharAgora = [desenharCabecalho, desenharFila]
+    .concat(porTela[telaAtivaId] || [desenharResumo, desenharCompromissos]);
+  desenharAgora.forEach(function(f){ try { f(); } catch(e) {} });
+  aplicarDetalhesGuardados(document);
   _assinaturaDesenho = _assinaturaEstado();
   /* Tela ativa nunca muda num redesenho/sincronização. */
   try {
@@ -6269,7 +6158,10 @@ function desenharTudo(opcoes) {
     Array.prototype.slice.call(document.querySelectorAll("details") || [])
       .forEach(function (det, i) {
         const sum = det.querySelector ? det.querySelector("summary") : null;
-        if (abertosAntes[i + ":" + (sum ? sum.textContent : "")]) det.open = true;
+        const chaveDet = det.getAttribute ? det.getAttribute("data-chave") : "";
+        const guardadosDet = detalhesAbertos();
+        if (chaveDet && chaveDet in guardadosDet) det.open = !!guardadosDet[chaveDet];
+        else if (abertosAntes[i + ":" + (sum ? sum.textContent : "")]) det.open = true;
       });
   } catch (e) {}
   /* Texto digitado e foco voltam para o mesmo campo. */
@@ -6436,8 +6328,7 @@ function desenharNotas() {
     }
   });
 });
-document.getElementById("nova-tarefa-data").value = hojeISO();
-document.getElementById("compromisso-data").value = hojeISO();
+/* v.144: sem formulários de agenda/tarefas (só leitura) */
 desenharTudo();
 
 /* ---------- funcionar offline (service worker) ---------- */
