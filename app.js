@@ -6438,11 +6438,11 @@ async function sincronizarDeVerdade() {
     // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
     (async function () { try {
       const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
-      /* v.166: lê pelo nome do cabeçalho. "Resumo do que foi pedido"
-         fica na última coluna (I); formatos antigos (com Resumo no
-         meio, ou sem resumo nenhum) continuam lendo certo.
-         Respondida aceita "Resposta parcial", que continua na
-         lista de não respondidas. */
+      /* v.167: lê tudo pelo nome do cabeçalho. "Resumo do que foi
+         pedido" fica entre Tipo de solicitação e Resposta; formatos
+         antigos (resumo no fim, ou sem resumo nenhum) continuam
+         lendo certo. Respondida aceita "Resposta parcial", que
+         continua na lista de não respondidas. */
       const cabSol = ((r.values || [])[3] || []).map(function (c) {
         return String(c || "").trim().toLowerCase();
       });
@@ -6450,6 +6450,11 @@ async function sincronizarDeVerdade() {
         const i = cabSol.indexOf(nome);
         return i === -1 ? padrao : i;
       }
+      const iProtocoloSol = colSol("protocolo", 0);
+      const iDataSol = colSol("data", 1);
+      const iQuemSol = colSol("quem atendeu", 2);
+      const iTipoSol = colSol("tipo de solicitação", 3);
+      const iRespostaSol = colSol("resposta", 4);
       const iRespSol = colSol("respondida", 5);
       const iDataRespSol = colSol("data da resposta", 6);
       const iResumoPedidoSol = cabSol.findIndex(function (c) {
@@ -6458,8 +6463,9 @@ async function sincronizarDeVerdade() {
       estado.solicitacoesPlanilha = (r.values || []).slice(4)
         .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
         .map(function (linha) {
-          return { protocolo: linha[0] || "", data: linha[1] || "", quem: linha[2] || "",
-            tipo: linha[3] || "", resposta: linha[4] || "",
+          return { protocolo: linha[iProtocoloSol] || "", data: linha[iDataSol] || "",
+            quem: linha[iQuemSol] || "", tipo: linha[iTipoSol] || "",
+            resposta: linha[iRespostaSol] || "",
             respondida: linha[iRespSol] || "",
             dataResposta: linha[iDataRespSol] || "",
             resumoPedido: iResumoPedidoSol === -1 ? "" : (linha[iResumoPedidoSol] || "") };
