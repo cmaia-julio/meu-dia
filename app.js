@@ -1026,14 +1026,16 @@ function botaoAdiarCompromisso(c) {
    do tique), some da lista do dia aqui e no painel, e o histórico
    continua no Google Agenda. Desfazer tira a marca. Sem internet, o
    tique fica na fila e vai na sincronização; última anotação vence. */
-function registrarConcluidoHoje(tipo, item) {
+function registrarConcluidoHoje(tipo, item, mae) {
   const hoje = hojeISO();
   estado.concluidosHoje = (estado.concluidosHoje || []).filter(function (r) {
     return r.data === hoje && !(r.tipo === tipo &&
       ((r.googleId && item.googleId && r.googleId === item.googleId) || r.id === item.id));
   });
   estado.concluidosHoje.push({ tipo: tipo, id: item.id, googleId: item.googleId || null,
-    texto: item.texto, data: hoje, hora: item.hora || "", em: new Date().toISOString() });
+    texto: item.texto, data: hoje, hora: item.hora || "", em: new Date().toISOString(),
+    maeId: mae ? mae.id : null, maeGoogleId: mae ? (mae.googleId || null) : null,
+    maeTexto: mae ? mae.texto : "" });
 }
 function tirarRegistroConcluido(tipo, item) {
   estado.concluidosHoje = (estado.concluidosHoje || []).filter(function (r) {
@@ -1048,6 +1050,15 @@ function concluirTarefa(t, marcada) {
   desenharTarefas(); desenharPrazos(); desenharResumo();
   enfileirar({ tipo: "tarefa-feita", tarefaId: t.id, texto: t.texto, feita: t.feita,
     anterior: anterior, googleId: t.googleId || null });
+}
+function concluirSubtarefa(t, sub, marcada) {
+  const anterior = !!sub.feita;
+  sub.feita = marcada;
+  if (marcada) registrarConcluidoHoje("subtarefa", sub, t);
+  else tirarRegistroConcluido("subtarefa", sub);
+  desenharTarefas(); desenharPrazos(); desenharResumo();
+  enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto,
+    feita: sub.feita, anterior: anterior, googleId: sub.googleId || null });
 }
 function concluirEvento(c, marcado) {
   c.concluido = marcado;
@@ -1171,19 +1182,15 @@ function cartaoTarefa(t) {
 
   const ul = document.createElement("ul");
   ul.className = "lista subtarefas";
-  ordenarFeitasPorBaixo(t.subtarefas || []).forEach(function (sub) {
+  (t.subtarefas || []).filter(x => !x.feita).forEach(function (sub) {
     const li = document.createElement("li");
-    if (sub.feita) li.className = "feita";
     const c = document.createElement("input");
     c.type = "checkbox"; c.checked = !!sub.feita;
     c.setAttribute("aria-label", "Marcar subtarefa como feita: " + sub.texto);
     c.addEventListener("change", function () {
       const marcada = c.checked;
       guardarComFeedback(c, { executar: function () {
-        const anterior = !!sub.feita;
-        sub.feita = marcada; desenharTarefas(); desenharPrazos();
-        enfileirar({ tipo: "subtarefa-feita", tarefaId: t.id, subId: sub.id, texto: sub.texto,
-          feita: sub.feita, anterior: anterior, googleId: sub.googleId || null });
+        concluirSubtarefa(t, sub, marcada);
       } });
     });
     const txt = document.createElement("span");
@@ -1198,10 +1205,9 @@ function cartaoTarefa(t) {
 function desenharTarefas() {
   const caixa = document.getElementById("lista-tarefas");
   const hoje = hojeISO();
-  const deHoje = ordenarFeitasPorBaixo(
-    estado.tarefas.filter(t => !t.data || t.data <= hoje)
-      .sort((a, b) => String(a.data).localeCompare(String(b.data)))
-  );
+  const deHoje = estado.tarefas
+    .filter(t => !t.feita && (!t.data || t.data <= hoje))
+    .sort((a, b) => String(a.data).localeCompare(String(b.data)));
   caixa.innerHTML = "";
   if (!deHoje.length) {
     caixa.innerHTML = '<p class="vazio">Nenhuma tarefa para hoje. Escreva a primeira aqui em cima, ou veja os Prazos.</p>';
@@ -5797,8 +5803,10 @@ async function sincronizarDeVerdade() {
       const r = await chamarGoogle("https://tasks.googleapis.com/tasks/v1/lists/" + listaId + "/tasks?showCompleted=true&maxResults=100");
       const itens = r.items || [];
       const pendentesTarefa = {};
+      const pendentesSub = {};
       (estado.fila || []).forEach(function (i) {
         if (i.tipo === "tarefa-feita" && i.googleId) pendentesTarefa[i.googleId] = !!i.feita;
+        if (i.tipo === "subtarefa-feita" && i.googleId) pendentesSub[i.googleId] = !!i.feita;
       });
       if (itens.length) {
         const maes = itens.filter(t => !t.parent);
@@ -5812,7 +5820,9 @@ async function sincronizarDeVerdade() {
             subtarefas: itens.filter(x => x.parent === t.id).map(function (x) {
               const subAnterior = anterior && (anterior.subtarefas || []).find(y => y.googleId === x.id);
               return { id: subAnterior ? subAnterior.id : novoId(), googleId: x.id,
-                       texto: x.title, feita: x.status === "completed" };
+                       texto: x.title,
+                       feita: x.id in pendentesSub ? pendentesSub[x.id]
+                         : x.status === "completed" };
             })
           };
         });
@@ -5831,6 +5841,19 @@ async function sincronizarDeVerdade() {
           } else if (!t.feita) {
             tirarRegistroConcluido("tarefa", t);
           }
+          (t.subtarefas || []).forEach(function (sub) {
+            if (sub.googleId in pendentesSub) return;
+            const itemSub = itens.find(x => x.id === sub.googleId);
+            const subHoje = sub.feita && itemSub && itemSub.completed &&
+              String(itemSub.completed).slice(0, 10) === hojeISO();
+            if (subHoje) {
+              if (!(estado.concluidosHoje || []).some(r => r.tipo === "subtarefa" && r.googleId === sub.googleId)) {
+                registrarConcluidoHoje("subtarefa", sub, t);
+              }
+            } else if (!sub.feita) {
+              tirarRegistroConcluido("subtarefa", sub);
+            }
+          });
         });
       }
     } catch (e) { falhas.push(e.message); } })()
@@ -6614,6 +6637,17 @@ function desenharResumo() {
       if (m) concluirTarefa(t, true);
     }), span);
     ul.appendChild(li);
+    (t.subtarefas || []).filter(x => !x.feita).forEach(function (sub) {
+      const liSub = document.createElement("li");
+      liSub.className = "resumo-item subtarefa-resumo";
+      const spanSub = document.createElement("span");
+      spanSub.className = "texto";
+      spanSub.textContent = "↳ " + sub.texto;
+      liSub.append(caixaTique("Encerrar subtarefa: " + sub.texto, function (m) {
+        if (m) concluirSubtarefa(t, sub, true);
+      }), spanSub);
+      ul.appendChild(liSub);
+    });
   }
   tituloResumo("Tarefas de hoje: " + deHoje.length + (atrasadas.length ? " · atrasadas: " + atrasadas.length : ""));
   atrasadas.forEach(function (t) { linhaTarefaResumo(t, true); });
@@ -6649,7 +6683,8 @@ function desenharResumo() {
       const span = document.createElement("span");
       span.className = "texto";
       span.textContent = "✓ " + (r.hora ? r.hora + " — " : "") + r.texto +
-        (r.tipo === "evento" ? " (evento)" : " (tarefa)");
+        (r.tipo === "evento" ? " (evento)" :
+         r.tipo === "subtarefa" ? " (subtarefa" + (r.maeTexto ? " de " + r.maeTexto : "") + ")" : " (tarefa)");
       const desfazer = document.createElement("button");
       desfazer.type = "button"; desfazer.className = "adiar";
       desfazer.textContent = "Desfazer";
@@ -6661,6 +6696,13 @@ function desenharResumo() {
               (r.googleId && x.googleId === r.googleId) || x.id === r.id) ||
               { id: r.id, googleId: r.googleId, texto: r.texto, data: r.data, hora: r.hora };
             concluirEvento(c, false);
+          } else if (r.tipo === "subtarefa") {
+            const mae = (estado.tarefas || []).find(x =>
+              (r.maeGoogleId && x.googleId === r.maeGoogleId) || x.id === r.maeId);
+            const sub = mae && (mae.subtarefas || []).find(x =>
+              (r.googleId && x.googleId === r.googleId) || x.id === r.id);
+            if (mae && sub) concluirSubtarefa(mae, sub, false);
+            else tirarRegistroConcluido("subtarefa", r);
           } else {
             const t = (estado.tarefas || []).find(x =>
               (r.googleId && x.googleId === r.googleId) || x.id === r.id);

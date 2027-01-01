@@ -651,3 +651,6 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 
 /* v.155: mesmo cartão de bater o olho dentro do Extrato. */
 .fin-extrato-topo{position:static;margin:12px 0}
+
+/* v.156: subtarefa indentada no Hoje */
+.resumo-item.subtarefa-resumo { margin-left: 34px; font-size: .95em; }
