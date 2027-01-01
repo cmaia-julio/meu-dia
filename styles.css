@@ -779,3 +779,29 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 #tela-financas details.novo-lancamento-retratil select,
 #tela-financas details.novo-lancamento-retratil button {
   box-sizing: border-box; max-width: 100%; min-width: 0; }
+
+/* v.163: Saldo/Não pagas/Sobra e Cheque especial retráteis, fechados
+   por padrão (privacidade). Nome em pé, só a setinha gira. */
+#tela-financas details.saldo-retratil { max-width: 100%; box-sizing: border-box; min-width: 0; }
+#tela-financas summary.saldo-retratil-botao { display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; cursor: pointer; list-style: none;
+  box-sizing: border-box; max-width: 100%; min-height: 52px; font-weight: 800;
+  color: #2e1a6b; font-size: 18px; line-height: 1.25; }
+#tela-financas summary.saldo-retratil-botao::-webkit-details-marker { display: none; }
+#tela-financas .saldo-retratil-rotulo { transform: none; min-width: 0;
+  overflow-wrap: break-word; word-break: normal; }
+#tela-financas .saldo-retratil-seta { flex: 0 0 auto; }
+#tela-financas details.saldo-retratil[open] .saldo-retratil-seta { transform: rotate(180deg); }
+#tela-financas details.saldo-retratil[open] .saldo-retratil-rotulo { transform: none; }
+#tela-financas details.saldo-retratil .fin-topo-grade { margin-top: 10px; }
+#tela-financas details.cheque-retratil { margin-top: 20px; max-width: 100%;
+  box-sizing: border-box; min-width: 0; }
+#tela-financas summary.cheque-retratil-botao { display: flex; align-items: center;
+  justify-content: space-between; gap: 8px; cursor: pointer; list-style: none;
+  margin: 0 0 10px; box-sizing: border-box; max-width: 100%; min-height: 52px; }
+#tela-financas summary.cheque-retratil-botao::-webkit-details-marker { display: none; }
+#tela-financas .cheque-retratil-rotulo { transform: none; min-width: 0;
+  overflow-wrap: break-word; word-break: normal; }
+#tela-financas .cheque-retratil-seta { flex: 0 0 auto; }
+#tela-financas details.cheque-retratil[open] .cheque-retratil-seta { transform: rotate(180deg); }
+#tela-financas details.cheque-retratil[open] .cheque-retratil-rotulo { transform: none; }

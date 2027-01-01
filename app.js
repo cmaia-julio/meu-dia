@@ -6138,6 +6138,21 @@ async function sincronizarDeVerdade() {
       const rotuloPlanej = function (linha) {
         return celulaTexto((planej[linha] || [])[1]);
       };
+      /* v.163: fatura/cheque do PLANEJ. pelo nome, não pela linha
+         fixa. Linha nova em gastos (corte capilar, passagem) muda a
+         posição; ler C12/C20 fixo gerava aviso falso Para conferir. */
+      const linhaPlanejPorNome = function (teste, padrao) {
+        for (let i = 0; i < planej.length; i++) {
+          if (teste(semAcento(rotuloPlanej(i)))) return i;
+        }
+        return padrao;
+      };
+      const linhaFaturaPlanej = linhaPlanejPorNome(function (r) {
+        return r.indexOf("FATURA") >= 0 && r.indexOf("TETO") < 0;
+      }, 11);
+      const linhaChequePlanej = linhaPlanejPorNome(function (r) {
+        return r.indexOf("CHEQUE ESPECIAL") >= 0 && r.indexOf("USADO") >= 0;
+      }, 19);
       const novoPlanejamento = {
         titulo: rotuloPlanej(0),
         entra: cel(planej, 2, 2), extra: cel(planej, 3, 2),
@@ -6145,11 +6160,11 @@ async function sincronizarDeVerdade() {
         totalEntra: cel(planej, 5, 2),
         itens: [7, 8, 9, 10].filter(function (i) { return rotuloPlanej(i); })
           .map(function (i) { return { rotulo: rotuloPlanej(i), valor: cel(planej, i, 2) }; }),
-        fatura: cel(planej, 11, 2), totalSai: cel(planej, 12, 2),
+        fatura: cel(planej, linhaFaturaPlanej, 2), totalSai: cel(planej, 12, 2),
         sobra: cel(planej, 13, 2), tetoFatura: cel(planej, 14, 2),
         sobraComExtra: cel(planej, 15, 2),
         cartaoForaConta: cel(planej, 18, 2),
-        chequeForaConta: cel(planej, 19, 2)
+        chequeForaConta: cel(planej, linhaChequePlanej, 2)
       };
       // Reconciliação: RESUMO x lançamentos/guias de origem. Divergiu,
       // avisa na tela com os dois números — nunca corrige sozinho.
@@ -6190,7 +6205,7 @@ async function sincronizarDeVerdade() {
       conferir("Saldo hoje (RESUMO x total nos bancos)",
         novoResumo.saldoHoje, novoResumo.totalBancos);
       conferir("Fatura (RESUMO C8 x C30)", novoResumo.fatura, novoCartao.fatura);
-      conferir("Fatura do planejamento (PLANEJ. C12 x RESUMO C30)",
+      conferir("Fatura do planejamento x fatura do mês",
         novoPlanejamento.fatura, novoCartao.fatura);
       if (limiteCadastrado(novoCartao.limiteTotal)) {
         conferir("Limite livre (RESUMO C10 x C31)",
@@ -6198,7 +6213,7 @@ async function sincronizarDeVerdade() {
       }
       conferir("Cheque usado (RESUMO C11 x C35)",
         novoResumo.chequeUsado, novoResumo.chequeUsadoResumo);
-      conferir("Cheque usado (PLANEJ. C20 x RESUMO C35)",
+      conferir("Cheque usado do planejamento x cheque usado",
         novoPlanejamento.chequeForaConta, novoResumo.chequeUsadoResumo);
       conferir("Cheque disponível (RESUMO x C36)",
         novoResumo.chequeDisponivel, novoResumo.chequeDisponivelResumo);
