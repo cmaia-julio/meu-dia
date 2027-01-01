@@ -351,3 +351,32 @@ de volta em ~/workspace/app-offline-julio-backup-v117-30dez/.
 - Testes fictícios isolados: `testes-sync/testes-v146.js`, 7
   passaram e 0 falharam. Nenhuma escrita na planilha real.
   Confirmação no celular é do Júlio (fechar e reabrir até v.146).
+
+## v.147 (01/01/2027) — Sem Situação, Movimentação recente
+
+- Pedido do Júlio com print do Extrato quebrado palavra por
+  palavra em coluna estreita: "Situação: retira; Visualização do
+  extrato ta horrível! Transforma extrato em movimentação recente
+  (no máximo as quatro mais recentes); o desnecessário enxuga".
+- Campo Situação saiu do Novo lançamento. Quem diz se ocorreu é a
+  caixa de seleção na transação. Lançamento novo nasce coerente
+  com a Data opcional: sem data, hoje ou passada entra já ocorrido
+  (caixa ticada); data futura entra ainda não (caixa vazia, data
+  guardada como previsão). Pagamento de fatura e estorno já
+  aconteceram. Ticar/desticar, edição, Pix, cartão/cheque,
+  pendentes e sincronização seguem como estavam.
+- Extrato virou "Movimentação recente — 4 mais recentes" nas
+  Finanças e nas Planilhas: no máximo 4, fechado continua fechado
+  (mesma chave guardada). Cada transação é um cartão largo:
+  caixa ao lado da descrição em linha larga, detalhe (Pago/
+  Recebido ou Ainda não + data + banco/origem) e valor na linha
+  de baixo, Ação embaixo em largura toda. Sem texto espremido
+  palavra por palavra e sem rolagem lateral no celular.
+- Enxuto: saiu a caixa oculta de limite do cheque e a área vazia
+  de históricas; ajuda da Data ficou curta. Um ⟳ Sincronizar só,
+  o do menu. Nenhum lançamento apagado, planilha não tocada.
+- Testes fictícios isolados: `testes-sync/testes-v147.js`, 20
+  passaram e 0 falharam; regressão do núcleo de sincronização
+  v139 (80/81) e v142 (52/54), falhas só de versão antiga.
+  Nenhuma escrita na planilha real, nenhum backup novo.
+  Confirmação no celular é do Júlio (fechar e reabrir até v.147).

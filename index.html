@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=146">
+<link rel="stylesheet" href="styles.css?v=147">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.146</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.147</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -199,7 +199,7 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
-  <!-- FINANÇAS (v.146: um Sincronizar só, o do menu; Data opcional) -->
+  <!-- FINANÇAS (v.147: sem Situação, Movimentação recente de 4) -->
   <section id="tela-financas" class="tela">
     <h2>Finanças</h2>
     <div class="cartao">
@@ -223,12 +223,10 @@
       <div class="grade-resumo">
         <div class="caixa-resumo"><span>Usado (deve)</span><strong id="fin-cheque-usado">R$ 0,00</strong></div>
         <div class="caixa-resumo"><span>Disponível</span><strong id="fin-cheque-disponivel">limite não cadastrado</strong><small id="fin-cheque-pendente" class="ajuda" role="status"></small></div>
-        <div class="caixa-resumo" hidden><span>Limite</span><strong id="fin-cheque-limite">R$ 0,00</strong></div>
       </div>
       <div id="fin-reconciliacao"></div>
       <p id="fin-ultima-sync" class="ajuda"></p>
       <p id="fin-erro-sync" class="ajuda" role="status"></p>
-      <div id="fin-historicas"></div>
     </div>
     <div class="cartao">
       <div id="fin-duplicados"></div><div id="fin-pendentes"></div>
@@ -254,15 +252,9 @@
             <option value="Inter">🏦 Inter</option>
           </select>
         </label>
-        <label id="campo-situacao">Situação
-          <select id="lanc-situacao">
-            <option value="Realizado">Já aconteceu</option>
-            <option value="Previsto">Ainda não</option>
-          </select>
-        </label>
         <label id="campo-data">Data (opcional)
           <input id="lanc-data" type="date">
-          <small class="ajuda">Pode deixar em branco: já aconteceu entra hoje. Ainda não fica sem data até ticar a caixinha.</small>
+          <small class="ajuda">Pode deixar em branco: entra hoje, já ticado. Data futura entra ainda não, caixa vazia.</small>
         </label>
         <label>Valor em reais
           <input id="lanc-valor" type="number" step="0.01" min="0" inputmode="decimal" placeholder="Ex.: 25,90" required aria-label="Valor do lançamento em reais">
@@ -290,7 +282,7 @@
       </form>
     </div>
     <div class="cartao">
-      <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🧾 Extrato — 10 últimos lançamentos</summary>
+      <details id="fin-extrato-bloco" data-chave="financas-extrato"><summary style="background:#0c756c;color:#fff;padding:14px;border-radius:10px;font-weight:800;font-size:19px">🕐 Movimentação recente — 4 mais recentes</summary>
       <ul id="fin-extrato" class="lista"></ul>
       </details>
     </div>
@@ -442,11 +434,11 @@
 </main>
 
 <footer>
-  <p>v.146. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.147. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=146"></script>
+<script src="app.js?v=147"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

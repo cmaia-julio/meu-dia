@@ -597,8 +597,27 @@ select.acao-fin, .fin-item-acoes button, .fin-item-acoes select { min-height: 58
 .lista-postados-destaque .item-postado{border:3px solid #16a34a;background:#f0fdf4}
 details.planilha-cartao>summary,details#fin-extrato-bloco>summary{cursor:pointer;min-height:52px}
 
-/* v.145 Finanças limpa: caixa de seleção e Ação na própria transação */
-.fin-item-linha{display:flex;align-items:center;gap:10px}
-.fin-item-linha .fin-item-texto{flex:1;min-width:0}
-input.fin-check{width:34px;height:34px;flex:0 0 auto;accent-color:#0c756c}
-select.acao-fin{flex:0 0 auto;width:auto;min-width:104px;min-height:52px;font-size:17px;border-radius:12px}
+/* v.147 Movimentação recente legível no celular: descrição em
+   linha larga (caixa ao lado, sem Ação espremendo o texto),
+   detalhe e valor na linha de baixo, Ação embaixo em largura
+   toda. Sem quebra palavra por palavra, sem rolagem lateral. */
+.lista li.fin-item{display:block;padding:14px;min-width:0;max-width:100%}
+.mov-topo{display:flex;align-items:flex-start;gap:12px;min-width:0}
+input.fin-check{width:34px;height:34px;flex:0 0 auto;accent-color:#0c756c;margin-top:2px}
+.mov-desc{flex:1 1 auto;min-width:0;font-size:19px;font-weight:700;
+  line-height:1.35;overflow-wrap:break-word;word-break:normal}
+.mov-linha2{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;
+  margin:8px 0 0 46px;min-width:0}
+.mov-detalhe{flex:1 1 160px;min-width:0;font-size:16px;color:#4b5563;
+  line-height:1.4;overflow-wrap:break-word;word-break:normal}
+.mov-valor{margin-left:auto;font-size:20px;font-weight:800;white-space:nowrap}
+.mov-valor.negativo{color:#b91c1c}
+.mov-valor.positivo{color:#0c756c}
+select.acao-fin.mov-acao{display:block;width:100%;max-width:100%;
+  margin:12px 0 0;min-height:52px;font-size:18px;border-radius:12px}
+select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
+#fin-extrato-bloco>summary{overflow-wrap:break-word;word-break:normal}
+@media (max-width:420px){
+  .mov-linha2{margin-left:0}
+  .mov-desc{font-size:19px}
+}

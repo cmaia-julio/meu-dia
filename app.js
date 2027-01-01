@@ -55,10 +55,11 @@ function normalizarSituacao(s) {
   if (t === "realizado") return "Realizado";
   return String(s === undefined || s === null ? "" : s).trim();
 }
-/* v.146 (01/01/2027): um botão Sincronizar só, o do menu (o grande
-   de Finanças saiu); Data do Novo lançamento é opcional sem cobrança
-   e a caixa de seleção continua como está. Sincronização automática
-   intacta. */
+/* v.147 (01/01/2027): campo Situação saiu do Novo lançamento (a
+   caixa de seleção na transação diz se ocorreu); Extrato virou
+   Movimentação recente, no máximo 4, em cartão largo legível no
+   celular, Ação embaixo em largura toda. Um Sincronizar só, o do
+   menu; Data opcional; sincronização automática intacta. */
 /* v.145 (01/01/2027, prints do Júlio): limite que não existe não
    aparece como dinheiro. Só há limite livre se há limite cadastrado
    (linha Limite no EXTRATO, somada no RESUMO); sem isso a tela diz
@@ -2309,13 +2310,15 @@ function linhaExtratoHtml(l, guia) {
   const sit = normalizarSituacao(l.situacao) ||
     (l.rotulo === "previsto" ? "Previsto" : "Realizado");
   const ocorreu = sit === "Realizado";
-  // v.145: caixa vazia = não ocorreu, data em branco. Ticada =
-  // ocorreu: "✓ descrição - Pago em DD/MM/AAAA" (entrada: Recebido).
-  const titulo = ocorreu
-    ? "✓ " + escHtml(l.historico || "") + " - " +
-      (l.valor < 0 ? "Pago" : "Recebido") +
+  // v.147: cartão largo no celular — descrição em linha larga,
+  // detalhe (pago/recebido ou ainda não + data + banco/origem) e
+  // valor na linha de baixo, Ação embaixo em largura toda. Nada
+  // espreme o texto palavra por palavra.
+  const detalhe = ocorreu
+    ? (l.valor < 0 ? "Pago" : "Recebido") +
       (l.data ? " em " + escHtml(l.data) + avisoDataHtml(l.data) : "")
-    : escHtml(l.historico || "");
+    : "Ainda não" + (l.data
+        ? " · previsto para " + escHtml(l.data) + avisoDataHtml(l.data) : "");
   let mover = "";
   if (guia === "EXTRATO" && (!l.origem || l.origem === "Conta") &&
       l.valor < 0 && ocorreu) {
@@ -2326,8 +2329,8 @@ function linhaExtratoHtml(l, guia) {
     mover = '<option value="mover-extrato">Mover p/ conta</option>';
   }
   const bancoTxt = (!l.origem || l.origem === "Conta")
-    ? " · " + escHtml(bancoValido(l.banco) || l.banco || "sem banco — conferir")
-    : " · " + escHtml(l.origem);
+    ? escHtml(bancoValido(l.banco) || l.banco || "sem banco — conferir")
+    : escHtml(l.origem);
   const moverBanco = guia === "EXTRATO" && (!l.origem || l.origem === "Conta")
     ? BANCOS.filter(function (b) { return b !== bancoValido(l.banco); })
         .map(function (b) {
@@ -2344,19 +2347,24 @@ function linhaExtratoHtml(l, guia) {
     '" data-linha="' + escHtml(l.linhaPlanilha || "") +
     '" data-id-estavel="' + escHtml(l.idEstavel || "") +
     '" data-situacao="' + escHtml(sit) + '"';
-  return '<li class="fin-item"><div class="fin-item-linha">' +
+  return '<li class="fin-item mov-item">' +
+    '<div class="mov-topo">' +
     '<input type="checkbox" class="fin-check" data-check-transacao="' + guia + '"' +
     dados + (ocorreu ? " checked" : "") +
     ' aria-label="Marcar como ' + (l.valor < 0 ? "paga" : "recebida") + ': ' +
     escHtml(l.historico || "") + '">' +
-    '<div class="fin-item-texto">' + titulo + bancoTxt +
-    ' · <strong class="fin-item-valor">' + reais(l.valor) + "</strong></div>" +
-    '<select class="acao-fin" data-acao="' + guia + '"' + dados +
+    '<div class="mov-desc">' + (ocorreu ? "✓ " : "") +
+    escHtml(l.historico || "") + "</div></div>" +
+    '<div class="mov-linha2"><span class="mov-detalhe">' + detalhe +
+    " · " + bancoTxt + '</span>' +
+    '<strong class="mov-valor' + (l.valor < 0 ? " negativo" : " positivo") +
+    '">' + reais(l.valor) + "</strong></div>" +
+    '<select class="acao-fin mov-acao" data-acao="' + guia + '"' + dados +
     ' aria-label="Ação: ' + escHtml(l.historico || "") + '">' +
     '<option value="">Ação ▾</option>' +
     '<option value="excluir">Excluir</option>' +
     '<option value="editar">Editar</option>' + mover + moverBanco +
-    "</select></div></li>";
+    "</select></li>";
 }
 /* v.140: Planejamento financeiro fora da tela a pedido do Júlio
    (31/12). estado.planejamentoNovo continua lido da guia PLANEJ.
@@ -2530,8 +2538,6 @@ function desenharFinancas() {
       ? "⚠ Erro de sincronização ativo — toque em ⟳ Sincronizar."
       : "⚠ Erro de sincronização: " + estado.ultimoErroSync +
         " O que não foi continua guardado neste aparelho.";
-  const hist = document.getElementById("fin-historicas");
-  if (hist) hist.innerHTML = ""; // planilha nova não tem linha Excluído/Substituído
   desenharDuplicados();
   // v.138: data opcional — o campo nasce vazio, sem preencher hoje.
   atualizarCamposLancamento();
@@ -2588,17 +2594,18 @@ function desenharFinancas() {
         }).join("") + "</ul>"
       : "";
   }
-  // v.145: extrato único, 10 últimos, sem filtros e sem sublistas.
-  // Conta, cartão, cheque, transferências e IOF na mesma lista, na
-  // ordem da planilha (mais recente em cima). Linha Limite/Fatura é
-  // parâmetro, não transação: fica fora da lista.
+  // v.147: Movimentação recente — no máximo as 4 mais recentes,
+  // sem filtros e sem sublistas. Conta, cartão, cheque,
+  // transferências e IOF na mesma lista, na ordem da planilha
+  // (mais recente em cima). Linha Limite/Fatura é parâmetro, não
+  // transação: fica fora. Nada foi apagado da planilha.
   const caixaExtrato = document.getElementById("fin-extrato");
   if (caixaExtrato) {
     const lista = (estado.extratoCompleto || [])
       .filter(function (l) {
         return ["Limite", "Fatura"].indexOf(l.tipoExtrato) < 0;
       })
-      .slice(-10).reverse();
+      .slice(-4).reverse();
     caixaExtrato.innerHTML = lista.length
       ? lista.map(function (l) { return linhaExtratoHtml(l, "EXTRATO"); }).join("")
       : '<li class="vazio">Nada aqui ainda. Sincronize para trazer da planilha.</li>';
@@ -2909,19 +2916,13 @@ function atualizarCamposLancamento() {
   const formPix = document.getElementById("form-pix");
   if (form) form.hidden = tipo === "pix";
   if (formPix) formPix.hidden = tipo !== "pix";
-  const situacao = document.getElementById("campo-situacao");
-  if (situacao) situacao.hidden =
-    tipo === "pagamento-fatura" || tipo === "estorno";
   const campoBanco = document.getElementById("campo-banco");
   // Banco só na conta: entrada/saída, pagar fatura e pagar cheque.
   if (campoBanco) campoBanco.hidden =
     ["entrada", "saida", "pagamento-fatura", "cheque-pagar"].indexOf(tipo) < 0;
-  const campoData = document.getElementById("campo-data");
-  const sit = (document.getElementById("lanc-situacao") || {}).value;
-  // Ainda não ocorreu: data em branco (campo some). Já aconteceu:
-  // data escolhida ou hoje.
-  if (campoData) campoData.hidden =
-    situacao && !situacao.hidden && sit === "Previsto";
+  // v.147: sem campo Situação. Data sempre visível e opcional:
+  // em branco entra hoje já ticado; data futura entra ainda não,
+  // caixa vazia. Quem diz se ocorreu é a caixa na transação.
 }
 function atualizarCampoDestino() { atualizarCamposLancamento(); }
 function desenharBancosOpcoes() {
@@ -2934,21 +2935,30 @@ function desenharBancosOpcoes() {
 }
 (document.getElementById("lanc-tipo") || document.createElement("form"))
   .addEventListener("change", atualizarCamposLancamento);
-(document.getElementById("lanc-situacao") || document.createElement("form"))
-  .addEventListener("change", atualizarCamposLancamento);
+/* v.147: lançamento novo sem Situação escolhida nasce coerente
+   com a Data opcional e com a caixa de seleção: sem data, hoje ou
+   passada = já ocorreu (caixa ticada, Realizado); data futura =
+   ainda não ocorreu (caixa vazia, Previsto, data guardada como
+   previsão). Pagamento de fatura e estorno já aconteceram. */
+function nascimentoLancamento(tipo, dataEscolhida) {
+  const data = String(dataEscolhida || "").trim();
+  if (tipo === "pagamento-fatura" || tipo === "estorno") {
+    return { situacao: "Realizado", data: data || hojeISO() };
+  }
+  if (data && data > hojeISO()) return { situacao: "Previsto", data: data };
+  return { situacao: "Realizado", data: data || hojeISO() };
+}
 (document.getElementById("form-lancamento") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const tipo = document.getElementById("lanc-tipo").value;
   const valor = parseFloat(document.getElementById("lanc-valor").value.replace(",", "."));
   const historico = document.getElementById("lanc-historico").value.trim() ||
     (tipo === "pagamento-fatura" ? "Pagamento fatura" : "(sem descrição)");
-  const situacaoLanc = (tipo === "pagamento-fatura" || tipo === "estorno")
-    ? "Realizado"
-    : ((document.getElementById("lanc-situacao") || {}).value || "Realizado");
+  const nascimento = nascimentoLancamento(tipo,
+    (document.getElementById("lanc-data") || {}).value);
+  const situacaoLanc = nascimento.situacao;
   const bancoLanc = bancoValido((document.getElementById("lanc-banco") || {}).value);
-  // Já aconteceu sem data = hoje; ainda não = data em branco.
-  const dataLanc = situacaoLanc === "Previsto" ? ""
-    : ((document.getElementById("lanc-data") || {}).value || hojeISO());
+  const dataLanc = nascimento.data;
   guardarComFeedback(botaoDoFormulario(ev), {
     executar: function () {
       if (!valor || valor <= 0) { alert("Escreva um valor maior que zero."); return false; }
@@ -6049,10 +6059,11 @@ function montarPlanilhasHtml(e) {
     return '<div class="linhas-cartoes">' +
       linhas.map(function (l) { return cartaoLinha(cabecalhos, l); }).join("") + "</div>";
   };
-  /* v.144: planilhas enxutas pra celular. Sem Finanças, sem Postagens,
-     sem ONDE PAREI aqui. Só Diário (10 dias), Solicitações (30 dias,
-     não respondidas) e Extrato (10 últimos). Tudo nasce fechado;
-     aberto/fechado guardado no aparelho (data-chave). */
+  /* v.144/v.147: planilhas enxutas pra celular. Sem Finanças, sem
+     Postagens, sem ONDE PAREI aqui. Só Diário (10 dias),
+     Solicitações (30 dias, não respondidas) e Movimentação
+     recente (4 mais recentes). Tudo nasce fechado; aberto/fechado
+     guardado no aparelho (data-chave). */
   const guardados = detalhesAbertos();
   const planilha = function (chave, nome, conteudo) {
     return '<details class="planilha-cartao" data-chave="' + esc(chave) + '"' +
@@ -6092,12 +6103,12 @@ function montarPlanilhasHtml(e) {
   const extratoBase = (e.extratoCompleto && e.extratoCompleto.length)
     ? e.extratoCompleto.slice().reverse()
     : (e.ultimosExtrato || []);
-  const extrato = planilha("planilhas-extrato", "Extrato — 10 últimos lançamentos",
-    tabela(["Data", "Histórico", "Banco", "Valor", "Situação", "Origem"],
-      extratoBase.slice(0, 10).map(function (l) {
-        return [l.data || "", l.historico || "", l.banco || "",
-          reais(l.valor || 0), normalizarSituacao(l.situacao) || "",
-          l.origem || "Conta"];
+  const extrato = planilha("planilhas-extrato",
+    "Movimentação recente — 4 mais recentes",
+    tabela(["Data", "Histórico", "Banco/origem", "Valor"],
+      extratoBase.slice(0, 4).map(function (l) {
+        return [l.data || "", l.historico || "",
+          l.banco || l.origem || "Conta", reais(l.valor || 0)];
       })));
   const cabeca = '<p class="ajuda">Somente leitura, só o essencial. ' +
     'Nada aqui altera as planilhas.' +
