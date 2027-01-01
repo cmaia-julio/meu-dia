@@ -5457,7 +5457,8 @@ async function sincronizarDeVerdade() {
          escrever no Google Agenda/Tarefas; fica guardado no aparelho,
          sem apagar evento nem tarefa. */
       if (["tarefa-nova","subtarefa-nova",
-           "tarefa-adiar","compromisso-novo","compromisso-adiar"].indexOf(item.tipo) >= 0) continue;
+           "tarefa-adiar","compromisso-novo","compromisso-adiar",
+           "solicitacao"].indexOf(item.tipo) >= 0) continue; // v.166: solicitação só consulta, nunca escreve
       // Conflito esperando a decisão do Júlio: preserva e não tenta sozinho.
       if (item.conflito && !item.forcar) continue;
       try {
@@ -5532,10 +5533,7 @@ async function sincronizarDeVerdade() {
         } else if (item.tipo === "apagar-nota") {
           await apagarNota(item);
         } else if (item.tipo === "solicitacao") {
-          const solValores = [item.protocolo, dataBR(item.data), item.quem, item.tipoSol, item.resposta || "", "Não", ""];
-          await acrescentarSemDuplicar(item, FONTES.solicitacoes, "Solicitações!B:H",
-            solValores, "Solicitações!B:H",
-            function (l) { return celulasIguais(l, solValores, 0); });
+          /* v.166: só consulta — não escreve na planilha. */
         } else if (item.tipo === "orcamento") {
           const orcValores = [dataBR(item.data), item.oque, item.onde, item.valor, item.status, item.obs];
           await acrescentarSemDuplicar(item, FONTES.orcamentos, "Orçamentos!A:F",
@@ -6440,21 +6438,31 @@ async function sincronizarDeVerdade() {
     // Minhas solicitações: guia Solicitações da planilha MINHAS SOLICITAÇÕES
     (async function () { try {
       const r = await lerPlanilha(FONTES.solicitacoes, "Solicitações!B:I");
-      /* v.165: coluna Resumo retirada (01/01/2027). Lê pelo cabeçalho:
-         formato antigo B:I com Resumo e novo B:H sem Resumo, para a
-         troca não quebrar a leitura. Respondida aceita "Resposta
-         parcial", que continua na lista de não respondidas. */
+      /* v.166: lê pelo nome do cabeçalho. "Resumo do que foi pedido"
+         fica na última coluna (I); formatos antigos (com Resumo no
+         meio, ou sem resumo nenhum) continuam lendo certo.
+         Respondida aceita "Resposta parcial", que continua na
+         lista de não respondidas. */
       const cabSol = ((r.values || [])[3] || []).map(function (c) {
         return String(c || "").trim().toLowerCase();
       });
-      const temResumoSol = cabSol.indexOf("resumo") !== -1;
+      function colSol(nome, padrao) {
+        const i = cabSol.indexOf(nome);
+        return i === -1 ? padrao : i;
+      }
+      const iRespSol = colSol("respondida", 5);
+      const iDataRespSol = colSol("data da resposta", 6);
+      const iResumoPedidoSol = cabSol.findIndex(function (c) {
+        return c.indexOf("resumo do que foi pedido") === 0;
+      });
       estado.solicitacoesPlanilha = (r.values || []).slice(4)
         .filter(function (linha) { return linha.some(function (c) { return String(c || "").trim(); }); })
         .map(function (linha) {
           return { protocolo: linha[0] || "", data: linha[1] || "", quem: linha[2] || "",
             tipo: linha[3] || "", resposta: linha[4] || "",
-            respondida: (temResumoSol ? linha[6] : linha[5]) || "",
-            dataResposta: (temResumoSol ? linha[7] : linha[6]) || "" };
+            respondida: linha[iRespSol] || "",
+            dataResposta: linha[iDataRespSol] || "",
+            resumoPedido: iResumoPedidoSol === -1 ? "" : (linha[iResumoPedidoSol] || "") };
         });
     } catch (e) { falhas.push(e.message); } })()
 ,
@@ -6592,6 +6600,7 @@ function desenharSolicitacoes() {
       p.append(b, document.createTextNode(valor));
       cartao.appendChild(p);
     }
+    linha("Resumo do que foi pedido", sol.resumoPedido);
     linha("Quem atendeu", sol.quem);
     linha("Protocolo", sol.protocolo);
     linha("Resposta", sol.resposta);
@@ -6599,23 +6608,7 @@ function desenharSolicitacoes() {
     caixa.appendChild(cartao);
   });
 }
-(document.getElementById("form-solicitacao") || document.createElement("form")).addEventListener("submit", function (ev) {
-  ev.preventDefault();
-  const protocolo = document.getElementById("sol-protocolo").value.trim();
-  const quem = document.getElementById("sol-quem").value.trim();
-  const tipoSol = document.getElementById("sol-tipo").value;
-  guardarComFeedback(botaoDoFormulario(ev), {
-    sucesso: "✓ Solicitação salva neste aparelho. ⏳ Ainda não sincronizada com a planilha MINHAS SOLICITAÇÕES — vai na próxima sincronização.",
-    executar: function () {
-      enfileirar({ tipo: "solicitacao", data: hojeISO(),
-        protocolo: protocolo, quem: quem, tipoSol: tipoSol });
-      desenharFila();
-    },
-    limpar: function () {
-      document.getElementById("sol-protocolo").value = "";
-      document.getElementById("sol-quem").value = "";
-    } });
-});
+/* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
 function desenharOrcamentos() {
   const caixa = document.getElementById("tabela-orcamentos");
   if (!caixa || !estado.orcamentosPlanilha) return;

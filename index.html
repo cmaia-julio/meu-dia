@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=165">
+<link rel="stylesheet" href="styles.css?v=166">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.165</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.166</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -349,30 +349,9 @@
   <section id="tela-solicitacoes" class="tela">
     <h2>Minhas solicitações</h2>
     <p class="fonte"><a class="link-fonte" href="https://docs.google.com/spreadsheets/d/1uyRsGDgTRzZ_eN-uL7WULjedMrd4X1MDgpcgqSEf3Js/edit" target="_blank" rel="noopener">Abrir MINHAS SOLICITAÇÕES</a></p>
-    <p class="ajuda">Sincroniza com a planilha MINHAS SOLICITAÇÕES, guia Solicitações. A planilha continua sendo a principal.</p>
+    <p class="ajuda">Só consulta: sincroniza com a planilha MINHAS SOLICITAÇÕES, guia Solicitações. Lançar e editar é na planilha.</p>
     <div class="cartao">
       <div id="tabela-solicitacoes"><p class="ajuda">Sincronize para ver suas solicitações aqui.</p></div>
-    </div>
-    <div class="cartao">
-      <h3>Nova solicitação</h3>
-      <form id="form-solicitacao">
-        <label>Protocolo
-          <input id="sol-protocolo" type="text" placeholder="Ex.: 202642500" autocomplete="off">
-        </label>
-        <label>Quem atendeu
-          <input id="sol-quem" type="text" placeholder="Ex.: OUVIDORIA PCR" autocomplete="off">
-        </label>
-        <label>Tipo de solicitação
-          <select id="sol-tipo">
-            <option>Dúvida</option>
-            <option>Reclamação</option>
-            <option>Sugestão</option>
-            <option>Pedido</option>
-            <option>Outro</option>
-          </select>
-        </label>
-        <button type="submit" class="grande">Guardar solicitação</button>
-      </form>
     </div>
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
@@ -459,11 +438,11 @@
 </main>
 
 <footer>
-  <p>v.165. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.166. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=165"></script>
+<script src="app.js?v=166"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
