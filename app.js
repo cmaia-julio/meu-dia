@@ -3636,7 +3636,28 @@ async function trocarCelulaSeEm(idPlanilha, guia, indice, coluna, de, para) {
     } }] })
   });
   const rep = r && r.replies && r.replies[0] && r.replies[0].findReplace;
-  return (rep && rep.occurrencesChanged) || 0;
+  const trocadas = (rep && rep.occurrencesChanged) || 0;
+  if (trocadas || !vazio || !String(para || "").trim()) return trocadas;
+  /* 01/01/2027 (teste isolado saldo projetado): célula vazia sem
+     validação/formato não existe para o findReplace do Google —
+     a reserva do ID de um lançamento novo nunca acontecia e o
+     item ficava pendente. Conferência direta: relê a célula, só
+     grava se continua vazia e relê conferindo o marcador. Quem
+     chamou ainda confere a linha inteira e limpa duplicado do
+     mesmo ID, então outro aparelho no mesmo instante vira
+     conflito preservado, nunca sobrescrita silenciosa. */
+  let letra = "", n = coluna;
+  do { letra = String.fromCharCode(65 + (n % 26)) + letra;
+       n = Math.floor(n / 26) - 1; } while (n >= 0);
+  const faixa = faixaGuia(guia, letra + (indice + 1) + ":" +
+    letra + (indice + 1));
+  const antes = await lerPlanilha(idPlanilha, faixa);
+  const atual = ((antes.values || [])[0] || [])[0] || "";
+  if (String(atual).trim()) return 0;
+  await gravarCelula(idPlanilha, faixa, String(para));
+  const depois = await lerPlanilha(idPlanilha, faixa);
+  const gravado = ((depois.values || [])[0] || [])[0] || "";
+  return String(gravado).trim() === String(para).trim() ? 1 : 0;
 }
 async function trocarCelulaSe(guia, indice, coluna, de, para) {
   const g = guiaFinancas(guia) === "CARTÃO DE CRÉDITO" ? "EXTRATO" : guia;
@@ -4053,7 +4074,13 @@ async function novaLinhaFin(guia, valores, marcador) {
     // conteúdo de outra pessoa, solta a reserva e tenta outra linha.
     const reservada = linhaNormalizada(await relerLinha(guia, alvo), cfg.nColunas);
     const soReserva = reservada.every(function (c, i) {
-      return i === cfg.colId ? c.indexOf(marcador) >= 0 : !c || i === 4; // E é fórmula
+      // E é fórmula; no desenho reduzido a tradução põe origem
+      // "Conta" numa linha vazia (padrão), isso não é conteúdo de
+      // outra pessoa — sem esta exceção a reserva era solta e o
+      // lançamento novo nunca gravava (teste isolado 01/01/2027).
+      return i === cfg.colId ? c.indexOf(marcador) >= 0
+        : !c || i === 4 || (i === 8 && c === "Conta" &&
+            _finDesenhoAtual === "reduzido");
     });
     if (!soReserva) {
       try {
