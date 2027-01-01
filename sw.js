@@ -1,11 +1,11 @@
 "use strict";
 /* Guarda os arquivos do app no aparelho para abrir sem internet.
    Não guarda dados do Google: sincronização só com internet.
-   v.154/v.164: a versão nova se instala e assume sozinha (skipWaiting +
+   v.154/v.165: a versão nova se instala e assume sozinha (skipWaiting +
    clients.claim); ela entra na próxima abertura do app, sem
    recarregar a página no meio do uso e sem tocar nos dados do
    aparelho (dados e pendentes do aparelho nunca são apagados aqui). */
-const CACHE = "meu-dia-julio-v164";
+const CACHE = "meu-dia-julio-v165";
 const ARQUIVOS = [
   "./",
   "./index.html",
