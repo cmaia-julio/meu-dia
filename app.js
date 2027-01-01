@@ -2578,6 +2578,52 @@ function pintarValorFinancas(id, valor, desatualizada) {
   if (e.classList && e.classList.toggle) e.classList.toggle("negativo", negativo);
   e.style.color = negativo ? "#b91c1c" : "";
 }
+/* v.158 (01/01/2027): embaixo de cada banco, lista suspensa
+   retraída com as 4 últimas movimentações daquele banco, só
+   leitura do extrato (nada duplica, nada lança). Motivo do Júlio:
+   Itaú tinha R$ 1,99 e foi para R$ 1,68; ele teve que ir à
+   planilha para lembrar de onde saiu. Quatro, e não seis, para
+   caber legível no celular. Fechado continua fechado. */
+const MOVIMENTACOES_POR_BANCO = 4;
+function dataMovimentacaoBanco(data) {
+  const m = String(data || "").match(/(\d{1,2})\/(\d{1,2})(?:\/(\d{2,4}))?/);
+  if (!m) return -1;
+  let ano = m[3] ? parseInt(m[3], 10) : new Date().getFullYear();
+  if (ano < 100) ano += 2000;
+  return ano * 10000 + parseInt(m[2], 10) * 100 + parseInt(m[1], 10);
+}
+function movimentacoesDoBanco(banco) {
+  return (estado.extratoCompleto || [])
+    .map(function (l, idx) { return { l: l, idx: idx }; })
+    .filter(function (x) {
+      return (!x.l.origem || x.l.origem === "Conta") &&
+        bancoValido(x.l.banco) === banco &&
+        ["Limite", "Fatura"].indexOf(x.l.tipoExtrato) < 0;
+    })
+    .sort(function (a, b) {
+      const d = dataMovimentacaoBanco(b.l.data) - dataMovimentacaoBanco(a.l.data);
+      return d !== 0 ? d : b.idx - a.idx;
+    })
+    .slice(0, MOVIMENTACOES_POR_BANCO)
+    .map(function (x) { return x.l; });
+}
+function movimentacoesBancoHtml(banco) {
+  const chave = "financas-banco-" + banco.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const movs = movimentacoesDoBanco(banco);
+  const itens = movs.length ? movs.map(function (l) {
+    const sit = situacaoExtrato(l);
+    return '<li class="mov-banco-item">' +
+      '<span class="mov-banco-desc">' + escHtml(l.historico || "") + "</span>" +
+      '<span class="mov-banco-detalhe">' +
+        escHtml(l.data || "sem data") + " · " + escHtml(sit) + "</span>" +
+      '<strong class="mov-banco-valor' + (l.valor < 0 ? " negativo" : " positivo") + '">' +
+        (l.valor > 0 ? "+" : "") + reais(l.valor) + "</strong></li>";
+  }).join("") : '<li class="mov-banco-item mov-banco-vazia">Nenhuma movimentação ainda.</li>';
+  return '<details class="mov-banco" data-chave="' + chave + '">' +
+    '<summary class="mov-banco-botao">Movimentações <span aria-hidden="true">▾</span></summary>' +
+    '<ul class="mov-banco-lista">' + itens + "</ul></details>";
+}
 function desenharFinancas() {
   const el = document.getElementById("fin-saldo"); if (!el) return;
   const desatualizada = !!estado.financasDesatualizada;
@@ -2606,6 +2652,7 @@ function desenharFinancas() {
         (desatualizada ? "—" : reais(conf)) + "</strong>" +
         (!desatualizada && pend !== conf
           ? '<small class="ajuda">⏳ aguardando envio: ' + reais(pend) + "</small>" : "") +
+        movimentacoesBancoHtml(b) +
         "</div>";
     }).join("") + ((!desatualizada &&
         (Math.abs((resumoSemBanco()) ) > 0.004 ||
@@ -2616,6 +2663,7 @@ function desenharFinancas() {
         reais(resumoSemBanco()) + "</strong>" +
         '<small class="ajuda">lançamento sem banco não entra em Itaú/Jota/Inter</small></div>'
       : "");
+    aplicarDetalhesGuardados(gradeBancos);
   }
   const resumo = estado.resumoFinancas || {};
   const setTexto = function (id, texto) {

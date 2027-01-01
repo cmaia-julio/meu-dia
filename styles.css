@@ -679,3 +679,27 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   .lista-suspensa-hoje>summary.btn-lista-suspensa{font-size:21px;min-height:60px}
   .lista-suspensa-hoje .resumo-item .texto{font-size:18px}
 }
+
+/* v.158: movimentações de cada banco em lista suspensa retraída,
+   embaixo do saldo. Só leitura; espaço essencial no celular. */
+.mov-banco{margin-top:10px;max-width:100%;box-sizing:border-box}
+.mov-banco-botao{display:flex;align-items:center;justify-content:space-between;
+  gap:8px;cursor:pointer;list-style:none;min-height:52px;padding:10px 12px;
+  border:2px solid #6d28d9;border-radius:12px;background:#fff;color:#2e1a6b;
+  font-size:17px;font-weight:800;overflow-wrap:break-word;word-break:normal}
+.mov-banco-botao::-webkit-details-marker{display:none}
+.mov-banco[open] .mov-banco-botao span{transform:rotate(180deg)}
+.mov-banco-lista{list-style:none;margin:8px 0 0;padding:0}
+.mov-banco-item{display:block;padding:10px 2px;border-top:1px solid #f9a8d4;
+  min-width:0;overflow-wrap:break-word;word-break:normal}
+.mov-banco-desc{display:block;font-size:17px;font-weight:700;color:#2e1a6b;
+  line-height:1.35}
+.mov-banco-detalhe{display:block;font-size:15px;color:#6b2140;margin-top:2px}
+.mov-banco-valor{display:block;font-size:19px;margin-top:2px;white-space:normal}
+.mov-banco-valor.negativo{color:#b91c1c}
+.mov-banco-valor.positivo{color:#0c756c}
+.mov-banco-vazia{font-size:16px;color:#6b2140}
+@media (max-width:420px){
+  .mov-banco-botao{font-size:16px;padding:10px}
+  .mov-banco-desc{font-size:16px}
+}
