@@ -2607,10 +2607,21 @@ function movimentacoesDoBanco(banco) {
     .slice(0, MOVIMENTACOES_POR_BANCO)
     .map(function (x) { return x.l; });
 }
-function movimentacoesBancoHtml(banco) {
-  const chave = "financas-banco-" + banco.toLowerCase()
-    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
-  const movs = movimentacoesDoBanco(banco);
+function movimentacoesDoCartao() {
+  return (estado.extratoCompleto || [])
+    .map(function (l, idx) { return { l: l, idx: idx }; })
+    .filter(function (x) {
+      return x.l.origem === "Cartão" &&
+        ["Limite", "Fatura"].indexOf(x.l.tipoExtrato) < 0;
+    })
+    .sort(function (a, b) {
+      const d = dataMovimentacaoBanco(b.l.data) - dataMovimentacaoBanco(a.l.data);
+      return d !== 0 ? d : b.idx - a.idx;
+    })
+    .slice(0, MOVIMENTACOES_POR_BANCO)
+    .map(function (x) { return x.l; });
+}
+function movimentacoesListaHtml(movs, chave, rotulo) {
   const itens = movs.length ? movs.map(function (l) {
     const sit = situacaoExtrato(l);
     return '<li class="mov-banco-item">' +
@@ -2621,8 +2632,19 @@ function movimentacoesBancoHtml(banco) {
         (l.valor > 0 ? "+" : "") + reais(l.valor) + "</strong></li>";
   }).join("") : '<li class="mov-banco-item mov-banco-vazia">Nenhuma movimentação ainda.</li>';
   return '<details class="mov-banco" data-chave="' + chave + '">' +
-    '<summary class="mov-banco-botao">Movimentações <span aria-hidden="true">▾</span></summary>' +
+    '<summary class="mov-banco-botao"><span class="mov-banco-rotulo">' +
+    escHtml(rotulo || "Movimentações") + '</span>' +
+    '<span class="mov-banco-seta" aria-hidden="true">▾</span></summary>' +
     '<ul class="mov-banco-lista">' + itens + "</ul></details>";
+}
+function movimentacoesBancoHtml(banco) {
+  const chave = "financas-banco-" + banco.toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  return movimentacoesListaHtml(movimentacoesDoBanco(banco), chave, "Movimentações");
+}
+function movimentacoesCartaoHtml() {
+  return movimentacoesListaHtml(movimentacoesDoCartao(),
+    "financas-cartao-movimentacoes", "Movimentações do cartão");
 }
 function desenharFinancas() {
   const el = document.getElementById("fin-saldo"); if (!el) return;
@@ -2784,6 +2806,11 @@ function desenharFinancas() {
       : "";
   }
   setPend("fin-fatura-pendente", cartInfo.comPendentes.fatura, cartInfo.nPendentes > 0);
+  const caixaMovCartao = document.getElementById("fin-cartao-movimentacoes");
+  if (caixaMovCartao) {
+    caixaMovCartao.innerHTML = movimentacoesCartaoHtml();
+    aplicarDetalhesGuardados(caixaMovCartao);
+  }
   const avisoPend = document.getElementById("fin-aviso-pendente");
   if (avisoPend) {
     const nPend = (estado.fila || []).filter(function (i) {
