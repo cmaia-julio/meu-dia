@@ -3885,7 +3885,7 @@ async function atualizarProfissionais() {
   try {
     await pedirToken();
     const q = encodeURIComponent("'" + PASTA_PROFISSIONAL_ID + "' in parents and trashed=false");
-    const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink)");
+    const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink,modifiedTime)");
     const lista = (dados.files || []).filter(function (f) { return f.webViewLink; })
       .map(function (f) { return { nome: f.name, link: f.webViewLink }; });
     try { localStorage.setItem("meu-dia-profissionais", JSON.stringify(lista)); } catch (e) {}
@@ -3971,7 +3971,9 @@ function agruparPlanosAula(lista) {
     if (!c) return;
     const grupo = grupos.find(function (g) { return g.chave === c.anoChave; });
     if (grupo) grupo.planos.push({ nome: doc.nome, link: doc.link,
-                                   disciplina: c.disciplina });
+      id: doc.id || "", modificado: doc.modificado || "",
+      tema: doc.tema || "", objetivo: doc.objetivo || "",
+      disciplina: c.disciplina });
   });
   grupos.forEach(function (g) {
     g.planos.sort(function (a, b) {
@@ -3979,6 +3981,19 @@ function agruparPlanosAula(lista) {
     });
   });
   return grupos;
+}
+function extrairResumoPlano(paragrafos) {
+  let tema = "", objetivo = "";
+  (paragrafos || []).forEach(function (t) {
+    const texto = String(t || "").trim();
+    if (!tema && /^tema\s*:/i.test(texto)) {
+      tema = texto.replace(/^tema\s*:\s*/i, "").trim();
+    }
+    if (!objetivo && /^objetivo\s*:/i.test(texto)) {
+      objetivo = texto.replace(/^objetivo\s*:\s*/i, "").trim();
+    }
+  });
+  return { tema: tema, objetivo: objetivo };
 }
 /* PLANOS-PURAS-FIM */
 function planosAulaGuardados() {
@@ -3991,28 +4006,28 @@ function planosAulaGuardados() {
      primeira leitura da pasta substitui, sem duplicar. */
   const base = "https://docs.google.com/document/d/";
   const fim = "/edit?usp=drivesdk";
-  const ini = function (nome, id) { return { nome: nome, link: base + id + fim }; };
+  const ini = function (nome, id, tema, objetivo) { return { nome: nome, id: id, link: base + id + fim, tema: tema || "", objetivo: objetivo || "" }; };
   return { indice: ini("ÍNDICE PLANOS DE AULA",
       "1DP52GNBGV9vIn8SntwV5TlusbVMNLhrkXM0tQ_FVcE8"), planos: [
-    ini("5º ano do ensino fundamental — Formação de leitores", "1ApZ621JKvECTn6S5eDIIAQeRHT0KSVDYeOHnrA1dA3s"),
-    ini("5º ano do ensino fundamental — Gramática", "1AO-dXES5PCKQJS1WaxhC_tCPGCrHDVcUorcekqV6ohw"),
-    ini("6º ano do ensino fundamental — Formação de leitores", "1Os5xSauv6JDOhZ-PFvouiaij5rJPOxoFPcQvuHZhNsY"),
-    ini("6º ano do ensino fundamental — Gramática", "1-lxrbi35gC1yiBSWECjwoDGQrBZ_7S8gBJm2TGMclBE"),
-    ini("7º ano do ensino fundamental — Formação de leitores", "1Tf698YcJyMhRKFSF2OIod3OkcOR1dh_LA7uB--8IG9I"),
-    ini("7º ano do ensino fundamental — Gramática", "1VyoU4eZGV-L63N4R8Xt5TaQDLA1EboVGeX_FUkp38d8"),
-    ini("8º ano do ensino fundamental — Formação de leitores", "11GqBSJ5tckKWb1sxUyJi9Qy38GNTM_wn-h4h24lSgr4"),
-    ini("8º ano do ensino fundamental — Gramática", "12uoVbaWg4FslsdtG85OTjSgIPXw2BkdM-9pUsfI0fD0"),
-    ini("9º ano do ensino fundamental — Formação de leitores", "1vqduD7n_LkBFsbfNlPPjSd2jtbBeNjQ0vMfMyqKEnl8"),
-    ini("9º ano do ensino fundamental — Gramática", "1ApRaJ1PZOWfZktywIFb71T3fu17pYBMKyNcDLtVCanc"),
-    ini("1ª série do ensino médio — Formação de leitores", "1v9DeKpr-LGQQWqc2z3bLeFoHS5-j1jz_wiWdWk60Px0"),
-    ini("1ª série do ensino médio — Gramática e Redação", "1MKiv9RchUeIXrobsHZbyleBgbHR5OPsumaVjXD33J9w"),
-    ini("1ª série do ensino médio — Literatura", "1FATsA_aXIYDkwsSOHIDvQv-ke7NGCMfaSsLnfXKAxtg"),
-    ini("2ª série do ensino médio — Formação de leitores", "1nYENFaSWsVRl1vEthjxAV_7NaYXuLA8ZqsijYIPAWVI"),
-    ini("2ª série do ensino médio — Gramática e Redação", "11jVzlLnbL9MWGZ3INY3oIUByvRvEVgOU8JQxjhL6Bhg"),
-    ini("2ª série do ensino médio — Literatura", "1ymmNeAWLBn27crTQVMz2z332bpln5NDo7xjOXxBWi34"),
-    ini("3ª série do ensino médio — Formação de leitores", "1C5bVUv2MpjNw-o8WTylWK6mDeMhvYjiXUFd9pNcFtUc"),
-    ini("3ª série do ensino médio — Gramática e Redação", "13TtrX9tYvmuNfHZU859QWCzCydOGQe2hzTTyGSHw55I"),
-    ini("3ª série do ensino médio — Literatura", "1ky9ERM3PJbpY5Ff0xTV0kVIQMwmw3YEYDCKTp-COdo8")
+    ini("5º ano do ensino fundamental — Formação de leitores", "1ApZ621JKvECTn6S5eDIIAQeRHT0KSVDYeOHnrA1dA3s", "Escolha, leitura lenta e conversa sobre o que foi lido.", "Escolher uma leitura pelo próprio gosto, ler devagar sem obrigação de terminar na hora e conversar sobre o que chamou atenção."),
+    ini("5º ano do ensino fundamental — Gramática", "1AO-dXES5PCKQJS1WaxhC_tCPGCrHDVcUorcekqV6ohw", "Pontuação e concordância dentro de um texto informativo curto sobre o bairro ou a escola.", "Usar ponto final, vírgula e letra maiúscula para separar ideias e fazer concordância entre sujeito e verbo nas próprias frases, revisando o texto produzido."),
+    ini("6º ano do ensino fundamental — Formação de leitores", "1Os5xSauv6JDOhZ-PFvouiaij5rJPOxoFPcQvuHZhNsY", "Leitura de conto curto com conversa sobre personagem, conflito e final.", "Ler um conto inteiro com atenção, conversar sobre personagem e conflito e reler um trecho para perceber o que passou despercebido."),
+    ini("6º ano do ensino fundamental — Gramática", "1-lxrbi35gC1yiBSWECjwoDGQrBZ_7S8gBJm2TGMclBE", "Modos verbais indicativo, subjuntivo e imperativo a partir de notícia, receita e aviso.", "Identificar os efeitos de sentido dos modos verbais conforme o gênero e a intenção de quem fala, e empregar concordância nominal e verbal na produção."),
+    ini("7º ano do ensino fundamental — Formação de leitores", "1Tf698YcJyMhRKFSF2OIod3OkcOR1dh_LA7uB--8IG9I", "Leitura de poemas em voz alta, escuta e escolha de verso.", "Ouvir e ler poemas percebendo ritmo, imagem e emoção, escolher um verso e dizer o que ele faz com quem lê."),
+    ini("7º ano do ensino fundamental — Gramática", "1VyoU4eZGV-L63N4R8Xt5TaQDLA1EboVGeX_FUkp38d8", "Estrutura básica da oração e transitividade verbal a partir de manchetes e frases do cotidiano.", "Identificar sujeito, predicado e complementos do verbo e perceber quando o verbo pede complemento para o sentido ficar completo."),
+    ini("8º ano do ensino fundamental — Formação de leitores", "11GqBSJ5tckKWb1sxUyJi9Qy38GNTM_wn-h4h24lSgr4", "Leitura de romance em capítulos, com conversa por partes e registro de caminho.", "Sustentar a leitura de um romance ao longo de encontros, conversar sobre enredo e personagens sem pressa de concluir e registrar o caminho de leitura."),
+    ini("8º ano do ensino fundamental — Gramática", "12uoVbaWg4FslsdtG85OTjSgIPXw2BkdM-9pUsfI0fD0", "Revisão gramatical dentro da produção de notícia, entrevista e opinião.", "Utilizar, ao produzir e revisar texto, conhecimentos de ortografia, concordância nominal e verbal, regência, tempos verbais e pontuação, entendendo a revisão como cuidado com o leitor."),
+    ini("9º ano do ensino fundamental — Formação de leitores", "1vqduD7n_LkBFsbfNlPPjSd2jtbBeNjQ0vMfMyqKEnl8", "Conto fantástico brasileiro: o impossível contado com naturalidade.", "Ler um conto fantástico percebendo como o impossível entra na vida comum sem espanto, conversar sobre o efeito disso e registrar a própria leitura."),
+    ini("9º ano do ensino fundamental — Gramática", "1ApRaJ1PZOWfZktywIFb71T3fu17pYBMKyNcDLtVCanc", "Regência verbal e nominal e colocação pronominal na norma padrão e no português brasileiro falado.", "Comparar regência e colocação pronominal na norma padrão e no uso brasileiro, e empregar essas escolhas com consciência ao produzir texto formal."),
+    ini("1ª série do ensino médio — Formação de leitores", "1v9DeKpr-LGQQWqc2z3bLeFoHS5-j1jz_wiWdWk60Px0", "Escolha de leitura, conversa sobre gosto e registro de repertório pessoal.", "Ampliar o repertório de leitura por escolha orientada, conversar sobre gosto sem hierarquia boba e registrar textos que podem virar repertório de escrita."),
+    ini("1ª série do ensino médio — Gramática e Redação", "1MKiv9RchUeIXrobsHZbyleBgbHR5OPsumaVjXD33J9w", "O parágrafo como unidade de pensamento: tópico frasal, desenvolvimento e conectivos.", "Escrever parágrafos com ideia central clara, sustentação com exemplo ou explicação e ligação entre frases por conectivos adequados, revisando concordância e pontuação dentro do próprio texto."),
+    ini("1ª série do ensino médio — Literatura", "1FATsA_aXIYDkwsSOHIDvQv-ke7NGCMfaSsLnfXKAxtg", "Os primeiros textos sobre o Brasil e o olhar de quem escreve: carta de viagem e sátira.", "Perceber que todo texto literário nasce de um lugar e de um olhar, comparar o espanto de quem chega com a crítica de quem já vive no lugar e reconhecer assimilações e rupturas no começo da literatura brasileira."),
+    ini("2ª série do ensino médio — Formação de leitores", "1nYENFaSWsVRl1vEthjxAV_7NaYXuLA8ZqsijYIPAWVI", "Leitura integral de romance com clube de conversa e registro de interpretação.", "Ler um romance inteiro sustentando o fôlego, interpretar personagens e conflitos com provas do texto e ouvir leituras diferentes da própria."),
+    ini("2ª série do ensino médio — Gramática e Redação", "11jVzlLnbL9MWGZ3INY3oIUByvRvEVgOU8JQxjhL6Bhg", "Argumentação: tese, argumentos, repertório sociocultural e contra-argumento.", "Formular tese clara, sustentar com argumentos e repertório pertinente, reconhecer o outro lado sem perder a posição e revisar a norma padrão como ferramenta de clareza, não como enfeite."),
+    ini("2ª série do ensino médio — Literatura", "1ymmNeAWLBn27crTQVMz2z332bpln5NDo7xjOXxBWi34", "O narrador que não é neutro: ciúme, memória e dúvida no romance do século XIX.", "Perceber as peculiaridades do romance como gênero, em especial a múltipla perspectiva da vida humana e social, e desconfiar com método de um narrador que conta a própria história."),
+    ini("3ª série do ensino médio — Formação de leitores", "1C5bVUv2MpjNw-o8WTylWK6mDeMhvYjiXUFd9pNcFtUc", "Leitura literária como repertório sociocultural produtivo e como experiência pessoal.", "Transformar leitura literária em repertório com autoria: entender a obra, ligar ao tema e escrever com as próprias palavras, sem citação decorada e vazia."),
+    ini("3ª série do ensino médio — Gramática e Redação", "13TtrX9tYvmuNfHZU859QWCzCydOGQe2hzTTyGSHw55I", "Texto dissertativo-argumentativo do ENEM: leitura do tema, projeto, repertório e intervenção completa.", "Planejar o texto antes de escrever, desenvolver argumentação com repertório produtivo e fechar com proposta de intervenção completa, revisando coesão, concordância, regência e pontuação como parte da nota e da clareza."),
+    ini("3ª série do ensino médio — Literatura", "1ky9ERM3PJbpY5Ff0xTV0kVIQMwmw3YEYDCKTp-COdo8", "Poesia moderna e contemporânea: o eu lírico que deseja, lembra e inventa outro lugar.", "Compartilhar sentidos construídos na leitura de textos literários, perceber diferenças entre leituras pessoais e coletivas e usar o poema como repertório de alma, estilo e autoria para a escrita.")
   ] };
 }
 function desenharPlanosAula(dados, aviso) {
@@ -4044,12 +4059,41 @@ function desenharPlanosAula(dados, aviso) {
       det.appendChild(vazio);
     }
     grupo.planos.forEach(function (plano) {
+      /* v.199: card-resumo do plano — disciplina, tema e
+         objetivo em uma frase; o plano inteiro continua no
+         documento. Sem tema/objetivo no documento, o card
+         mostra só disciplina e nome, sem inventar. */
+      const card = document.createElement("article");
+      card.className = "plano-card";
+      const disc = document.createElement("strong");
+      disc.className = "plano-card-disciplina";
+      disc.textContent = "📄 " + plano.disciplina;
+      card.appendChild(disc);
+      if (plano.tema) {
+        const tema = document.createElement("p");
+        tema.className = "plano-card-tema";
+        tema.textContent = "Tema: " + plano.tema;
+        card.appendChild(tema);
+      }
+      if (plano.objetivo) {
+        const objetivo = document.createElement("p");
+        objetivo.className = "plano-card-objetivo";
+        objetivo.textContent = "Objetivo: " + plano.objetivo;
+        card.appendChild(objetivo);
+      }
+      if (!plano.tema && !plano.objetivo) {
+        const nome = document.createElement("p");
+        nome.className = "plano-card-nome";
+        nome.textContent = plano.nome;
+        card.appendChild(nome);
+      }
       const link = document.createElement("a");
-      link.className = "link-fonte link-grande doc-botao";
+      link.className = "link-fonte link-grande doc-botao plano-card-abrir";
       link.href = plano.link; link.target = "_blank"; link.rel = "noopener";
-      link.textContent = "📄 " + plano.disciplina;
+      link.textContent = "Abrir documento completo";
       link.title = plano.nome;
-      det.appendChild(link);
+      card.appendChild(link);
+      det.appendChild(card);
     });
     caixa.appendChild(det);
   });
@@ -4073,7 +4117,7 @@ async function atualizarPlanosAula() {
       "' in parents and trashed=false");
     const dados = await chamarGoogle(
       "https://www.googleapis.com/drive/v3/files?q=" + q +
-      "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink)");
+      "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink,modifiedTime)");
     const arquivos = (dados.files || []).filter(function (f) {
       return f.webViewLink &&
         f.mimeType !== "application/vnd.google-apps.folder";
@@ -4081,9 +4125,37 @@ async function atualizarPlanosAula() {
     const indiceArq = arquivos.find(function (f) {
       return /^indice\b/.test(normalizarNomeAula(f.name));
     });
-    const lista = arquivos
+    const anteriores = {};
+    (planosAulaGuardados().planos || []).forEach(function (p) {
+      if (p.id) anteriores[p.id] = p;
+    });
+    const lista = await Promise.all(arquivos
       .filter(function (f) { return classificarPlanoAula(f.name); })
-      .map(function (f) { return { nome: f.name, link: f.webViewLink }; });
+      .map(async function (f) {
+        const antes = anteriores[f.id] || {};
+        let tema = antes.tema || "", objetivo = antes.objetivo || "";
+        /* Tema e objetivo acompanham o documento: só relê o
+           documento quando ele mudou desde a última leitura. */
+        if (antes.modificado !== (f.modifiedTime || "")) {
+          try {
+            const doc = await chamarGoogle(
+              "https://docs.googleapis.com/v1/documents/" + f.id, {});
+            const paragrafos = ((doc.body && doc.body.content) || [])
+              .map(function (bloco) {
+                const p = bloco.paragraph;
+                if (!p) return "";
+                return (p.elements || []).map(function (el) {
+                  return (el.textRun && el.textRun.content) || "";
+                }).join("").trim();
+              }).filter(Boolean);
+            const resumo = extrairResumoPlano(paragrafos);
+            tema = resumo.tema; objetivo = resumo.objetivo;
+          } catch (e) { /* mantém o resumo guardado, sem inventar */ }
+        }
+        return { nome: f.name, id: f.id, link: f.webViewLink,
+                 modificado: f.modifiedTime || "",
+                 tema: tema, objetivo: objetivo };
+      }));
     const guardado = { planos: lista,
       indice: indiceArq ? { nome: indiceArq.name, link: indiceArq.webViewLink } : null };
     try { localStorage.setItem("meu-dia-planos-aulas",
@@ -8414,6 +8486,8 @@ async function sincronizarDeVerdade() {
 ,
     // v.198: planos de aula por ano sincronizados com a pasta
     // AULAS; plano que entra aparece, plano que sai some.
+    // v.199: cada plano vira card-resumo (disciplina, tema e
+    // objetivo do documento) com botão para o documento completo.
     (async function () { try {
       await atualizarPlanosAula();
     } catch (e) { falhas.push(e.message); } })()
