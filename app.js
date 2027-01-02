@@ -8,7 +8,7 @@
 const FONTES = {
   trilha: "1O6NmNcttTO3pVarEmJ_mZWt1RH854byvkx7hb8VbOr8",     // bloco_estudos_pnd_docencia_letras
   postagens: "1UF-ZPw2aOOMcKv9OmU-7zYgRIDy80R6XobI3pdTK70Q",  // POSTAGENS (principal, só leitura aqui)
-  diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Diário de sintomas (principal)
+  diario: "1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek",     // Controle de medicação (principal das doses)
   financas: "1bcmRCZmm0bm-HrQmjRdT9MZe2UHRtZZEw1Bwq6o6phI", // PLANILHA FINANCEIRA - JULIO CESAR (31/12/2026)
   orcamentos: "1kemGYyWVUgCk2y3t7eDJ0IIhAvfua8sPvMYSikkAam0", // Orçamentos
   ondeParei: "1jYadcdS9DSjAO1R5Zddxy_h-mHss7Dr60YzEl7of-4k",  // ONDE PAREI
@@ -251,6 +251,29 @@ function reais(v) {
   return v.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 }
 function novoId() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
+/* v.187: marca no fim de todo relato que veio pelo app, no
+   Diário de sintomas (documento) e no Controle de medicação
+   (planilha): [hora - data - registro pelo app: código].
+   O código é o do próprio registro (anotação/fila), gerado
+   pelo app na hora de registrar e guardado na fila, para a
+   nova tentativa de sincronização não trocar o código. */
+function codigoRegistroApp(item) {
+  return String((item && (item.codigo || item.id || item.opId)) || "");
+}
+function marcaRegistroApp(item) {
+  let hora = String((item && (item.hora || item.horarioRegistrado)) || "");
+  if (!hora && item && item.criadoEm) {
+    const d = new Date(item.criadoEm);
+    if (!isNaN(d)) hora = String(d.getHours()).padStart(2, "0") + ":" +
+      String(d.getMinutes()).padStart(2, "0");
+  }
+  if (!hora) hora = horaAgora();
+  return "[" + hora + " - " + dataBR(item && item.data) +
+    " - registro pelo app: " + codigoRegistroApp(item) + "]";
+}
+function relatoSintomaApp(item) {
+  return String(item.texto || "") + "\n" + marcaRegistroApp(item);
+}
 
 function estadoInicial() {
   return {
@@ -281,7 +304,7 @@ function estadoInicial() {
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     solicitacoesDoc: "",   // v.173: texto do documento Minhas solicitações (mão dupla)
-    registroEscritoDoc: "", // v.177: texto do documento Registro escrito (mão dupla)
+    registroEscritoDoc: "", // v.177/v.187: texto do documento Diário de sintomas (mão dupla)
     bancos: ["Itaú", "Jota", "Inter"], // v.137: bancos de volta
     bancosOpcoes: ["Itaú", "Jota", "Inter"],
     saldosBancos: {},      // saldo hoje por banco, lido do RESUMO
@@ -1585,7 +1608,7 @@ function lerHorarios(texto) {
    sem seção separada e sem lista de nome e horário. Aviso de
    sincronização visível e curto, campos em branco depois de salvar.
    Medicações, horários, registros de dose, sintomas, fila pendente
-   e a sincronização com a planilha Diário de sintomas continuam
+   e a sincronização com a planilha Controle de medicação continuam
    como estavam; relatório fora do app, só na planilha. */
 function desenharAvisoMedicacoes() {
   const el = document.getElementById("medicacoes-sync");
@@ -1763,7 +1786,7 @@ function talvezEnfileirarRegistroEscrito(data, horaQueAcabouDeRegistrar) {
   if ((estado.fila || []).some(function (i) {
     return i.tipo === "registro-escrito" && i.data === data;
   })) return false;
-  enfileirar({ tipo: "registro-escrito", data: data,
+  enfileirar({ tipo: "registro-escrito", data: data, hora: horaAgora(),
     texto: gerarTextoRegistroEscrito(doses), doses: doses });
   return true;
 }
@@ -1833,7 +1856,7 @@ function desenharDiario() {
      "Retira esse relatório daqui! Já o temos na planilha!"). Os
      cartões de sintomas recentes não aparecem mais aqui; anotar em
      "Adicionar sintomas" continua igual, e estado.sintomas, a fila
-     pendente e o relatório na planilha Diário de sintomas ficam
+     pendente e o relatório na planilha Controle de medicação ficam
      guardados como estavam — nada é apagado. */
 }
 (document.getElementById("form-sintoma") || document.createElement("form")).addEventListener("submit", function (ev) {
@@ -1851,7 +1874,7 @@ function desenharDiario() {
       };
       estado.sintomas.push(anotacao);
       desenharDiario();
-      enfileirar({ tipo: "sintoma", data: anotacao.data, hora: anotacao.hora, texto: texto });
+      enfileirar({ tipo: "sintoma", codigo: anotacao.id, data: anotacao.data, hora: anotacao.hora, texto: texto });
     },
     limpar: function () { campo.value = ""; }
   });
@@ -5524,7 +5547,7 @@ async function sincronizarIndiceSolicitacoesDoc() {
   }
 }
 
-/* v.177/v.179: Registro escrito em Docs, igual Minhas
+/* v.177/v.179/v.187: Diário de sintomas em Docs, igual Minhas
    solicitações: Índice rápido mantido no documento, título de
    cada data em HEADING_2 (alimenta índice lateral nativo do
    Docs), mão dupla. Planilha Diário continua principal das
@@ -5558,8 +5581,8 @@ function pedidosPromoverTitulosRegistro(doc) {
     });
 }
 function pedidosIndiceRegistroDoc(doc) {
-  /* v.179: Júlio mandou manter o Índice rápido do Registro
-     escrito. Sincronização cria/restaura e atualiza o bloco,
+  /* v.179: Júlio mandou manter o Índice rápido do Diário
+     de sintomas. Sincronização cria/restaura e atualiza o bloco,
      só com datas dos últimos 4 meses, clicáveis para o título
      da data. Registro antigo continua guardado fora do índice;
      nenhum registro é apagado aqui. */
@@ -5699,7 +5722,7 @@ async function sincronizarIndiceRegistroDoc() {
 function blocoAlteracaoRegistro(item) {
   return "\nAlteração em " + dataBR(item.data) + " às " + item.hora +
     " (pelo app Meu dia)" + (item.titulo ? " — " + item.titulo : "") +
-    ":\n" + item.texto + "\n";
+    ":\n" + item.texto + "\n" + marcaRegistroApp(item) + "\n";
 }
 function posicaoAlteracaoRegistro(doc, item) {
   if (!item.titulo) return null;
@@ -5731,7 +5754,7 @@ async function enviarAlteracaoRegistro(item) {
     });
     const depois = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
     if (textoDoDoc(depois).indexOf(bloco.trim()) < 0) {
-      throw new Error("A alteração não conferiu no documento Registro escrito; ficou pendente para nova tentativa segura.");
+      throw new Error("A alteração não conferiu no documento Diário de sintomas; ficou pendente para nova tentativa segura.");
     }
     estado.registroEscritoDoc = textoDoDoc(depois).trim();
   } else {
@@ -5948,7 +5971,7 @@ async function sincronizarDeVerdade() {
           const nomeComDose = (item.medicacao || "Carbamazepina") +
             (item.dose ? " — dose: " + item.dose : "");
           const doseValores = [dataBR(item.data), nomeComDose,
-            item.horarioPrevisto, item.horarioRegistrado, "Tomado", "Registrado no app offline"];
+            item.horarioPrevisto, item.horarioRegistrado, "Tomado", marcaRegistroApp(item)];
           const rDoses = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
           const doseJa = (rDoses.values || []).some(function (l) {
             return celulaTexto((l || [])[0]) === doseValores[0] &&
@@ -5994,18 +6017,28 @@ async function sincronizarDeVerdade() {
           const intercorrencia = textoResumo &&
             textoResumo !== "Ciclo completo do dia.";
           if (textoResumo && (temSintoma || intercorrencia)) {
-            await enviarRegistroEscritoDoc(dataResumo, textoResumo);
+            await enviarRegistroEscritoDoc(dataResumo,
+              textoResumo + "\n" + marcaRegistroApp(item));
           }
         } else if (item.tipo === "sintoma") {
           /* v.128: novo layout do Diário — B=Data, C=Hora, D=Sintoma,
              E=Observações (Intensidade e Duração removidas). */
-          const sintomaValores = [dataBR(item.data), item.hora, item.texto, "Registrado no app offline"];
+          const sintomaValores = [dataBR(item.data), item.hora, item.texto,
+            marcaRegistroApp(item)];
           await acrescentarSemDuplicar(item, FONTES.diario, "Diário de Sintomas!B:E",
             sintomaValores, "Diário de Sintomas!B:E",
-            function (l) { return celulasIguais(l, sintomaValores, 0); });
-          /* v.177: sintoma cria a data no documento, mão dupla. */
+            function (l) {
+              /* Mesmo relato já na planilha (inclusive com a
+                 observação antiga) não duplica na nova tentativa. */
+              return celulaTexto((l || [])[0]) === sintomaValores[0] &&
+                celulaTexto((l || [])[1]) === celulaTexto(sintomaValores[1]) &&
+                celulaTexto((l || [])[2]) === sintomaValores[2];
+            });
+          /* v.177/v.187: sintoma cria a data no Diário de
+             sintomas (documento), relato como ele escreveu e
+             marca do app no fim, mão dupla. */
           await enviarRegistroEscritoDoc(dataBR(item.data),
-            (item.hora ? item.hora + " — " : "") + item.texto);
+            relatoSintomaApp(item));
         } else if (item.tipo === "financa" || item.tipo === "transferencia" ||
                    item.tipo === "cartao" || item.tipo === "cheque" ||
                    item.tipo === "pagamento-fatura") {
@@ -6926,7 +6959,8 @@ async function sincronizarDeVerdade() {
         let obs = String(linha[3] || "").trim();
         if (/^(10|[1-9])$/.test(obs)) obs = "";
         if (!/^\d{2}\/\d{2}\/\d{4}$/.test(data) || !texto) return;
-        const completo = obs && obs !== "Registrado no app offline"
+        const completo = obs && obs !== "Registrado no app offline" &&
+          !/^\[\d{2}:\d{2} - \d{2}\/\d{2}\/\d{4} - registro pelo app: [^\]]+\]$/.test(obs)
           ? texto + " — " + obs : texto;
         const chave = data + "|" + hora + "|" + completo;
         const chaveTexto = data + "|" + hora + "|" + texto;
@@ -6972,7 +7006,7 @@ async function sincronizarDeVerdade() {
       await sincronizarIndiceSolicitacoesDoc();
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // v.177: documento Registro escrito — alterou lá, aparece no
+    // v.177/v.187: documento Diário de sintomas — alterou lá, aparece no
     // Diário; data nova entra no índice do app e do documento.
     (async function () { try {
       await sincronizarIndiceRegistroDoc();
@@ -7215,7 +7249,7 @@ function desenharSolicitacoes() {
       guardarComFeedback(btn, { executar: function () {
         const agora = new Date();
         enfileirar({ tipo: "solicitacao-alteracao", titulo: secao.titulo,
-          data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
+          data: hojeISO(), hora: horaAgora(), texto: texto });
         campo.value = "";
         desenharSolicitacoes();
       } });
@@ -7285,7 +7319,7 @@ function desenharRegistroEscrito() {
     texto.className = "ajuda";
     texto.style.whiteSpace = "pre-wrap";
     texto.textContent = estado.registroEscritoDoc ||
-      "Sincronize para ver aqui o documento Registro escrito.";
+      "Sincronize para ver aqui o documento Diário de sintomas.";
     caixa.appendChild(texto);
     return;
   }
@@ -7293,7 +7327,7 @@ function desenharRegistroEscrito() {
   layout.className = "sol-layout";
   const indice = document.createElement("nav");
   indice.className = "sol-indice";
-  indice.setAttribute("aria-label", "Índice do Registro escrito por data");
+  indice.setAttribute("aria-label", "Índice do Diário de sintomas por data");
   const btnIndice = document.createElement("button");
   btnIndice.type = "button";
   btnIndice.className = "sol-indice-abrir";
@@ -7389,7 +7423,7 @@ function desenharRegistroEscrito() {
       guardarComFeedback(btn, { executar: function () {
         const agora = new Date();
         enfileirar({ tipo: "registro-escrito-alteracao", titulo: secao.titulo,
-          data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
+          data: hojeISO(), hora: horaAgora(), texto: texto });
         campo.value = "";
         desenharDiario();
       } });
@@ -7397,7 +7431,7 @@ function desenharRegistroEscrito() {
     det.appendChild(btn);
     const ajuda = document.createElement("p");
     ajuda.className = "ajuda";
-    ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta data. Para editar o texto inteiro, use Abrir documento Registro escrito acima.";
+    ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta data. Para editar o texto inteiro, use Abrir documento Diário de sintomas acima.";
     det.appendChild(ajuda);
     cartao.appendChild(det);
     conteudo.appendChild(cartao);
