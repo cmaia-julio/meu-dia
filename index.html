@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=195">
+<link rel="stylesheet" href="styles.css?v=196">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.195</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.196</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -34,6 +34,7 @@
   <button data-tela="notas">📝 Notas</button>
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
   <button data-tela="documentos">🗂️ Documentos e emergência</button>
+  <button data-tela="profissionais">💼 Profissionais</button>
   <!-- Concursos retirado do menu a pedido do Júlio em 02/01/2027; acompanhamento fora do app continua, nada apagado. -->
   <!-- Planilhas retirado do menu a pedido do Júlio em 01/01/2027 (mal usa); dados preservados nas planilhas do Google, nada apagado. -->
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
@@ -378,6 +379,19 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
+
+  <!-- PROFISSIONAIS (v.196, pedido do Júlio em 02/01/2027):
+       sincroniza com a pasta PROFISSIONAL do Google Drive; só
+       nomes de botões, conteúdo só ao tocar. -->
+  <section id="tela-profissionais" class="tela">
+    <h2>Profissionais</h2>
+    <p class="ajuda">Documentos da pasta Profissional do seu Google Drive. Toque em um botão para abrir. A lista atualiza ao abrir esta tela e ao sincronizar.</p>
+    <p id="profissionais-status" class="ajuda" role="status"></p>
+    <div id="profissionais-botoes" class="doc-botoes"></div>
+    <p class="fonte"><a class="link-fonte" href="https://drive.google.com/drive/folders/1j8KJJ_MyvFTprf0orn3DBvNd49g5DbTh" target="_blank" rel="noopener">Abrir a pasta Profissional no Drive</a></p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
+  </section>
+
   <!-- ORÇAMENTOS -->
   <section id="tela-orcamentos" class="tela">
     <h2>Orçamentos</h2>
@@ -460,11 +474,11 @@
 </main>
 
 <footer>
-  <p>v.195. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.196. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=195"></script>
+<script src="app.js?v=196"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>

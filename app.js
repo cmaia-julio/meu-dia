@@ -825,6 +825,7 @@ function abrirTela(nome) {
   btn.classList.add("ativo");
   tela.classList.add("ativa");
   if (typeof desenharTudo === "function") desenharTudo({ forcar: true });
+  if (nome === "profissionais" && typeof atualizarProfissionais === "function") atualizarProfissionais();
   try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
 }
 document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
@@ -3778,7 +3779,7 @@ function pedirToken() {
     }
     const cliente = google.accounts.oauth2.initTokenClient({
       client_id: estado.config.clientId,
-      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file",
+      scope: "https://www.googleapis.com/auth/spreadsheets https://www.googleapis.com/auth/tasks https://www.googleapis.com/auth/calendar.events https://www.googleapis.com/auth/documents https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/drive.metadata.readonly",
       callback: function (resposta) {
         if (resposta && resposta.access_token) { tokenGoogle = resposta.access_token; tokenExpira = Date.now() + ((resposta.expires_in || 3600) - 120) * 1000; resolve(tokenGoogle); }
         else reject(new Error("O Google não autorizou. Tente de novo."));
@@ -3822,6 +3823,57 @@ function acrescentarLinha(id, faixa, valores) {
     "https://sheets.googleapis.com/v4/spreadsheets/" + id + "/values/" + encodeURIComponent(faixa) + ":append?valueInputOption=USER_ENTERED",
     { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ values: [valores] }) }
   );
+}
+
+
+/* v.196: menu Profissionais sincronizado com a pasta
+   PROFISSIONAL do Drive. Só nome e link; conteúdo só ao tocar.
+   A lista fica guardada neste aparelho para abrir sem internet e
+   é substituída a cada leitura confirmada da pasta: documento
+   que sai da pasta some daqui, documento novo aparece. */
+const PASTA_PROFISSIONAL_ID = "1j8KJJ_MyvFTprf0orn3DBvNd49g5DbTh";
+function desenharProfissionais(lista, aviso) {
+  const caixa = document.getElementById("profissionais-botoes");
+  const status = document.getElementById("profissionais-status");
+  if (!caixa) return;
+  caixa.innerHTML = "";
+  (lista || []).forEach(function (doc) {
+    const link = document.createElement("a");
+    link.className = "link-fonte link-grande doc-botao";
+    link.href = doc.link; link.target = "_blank"; link.rel = "noopener";
+    link.textContent = "📄 " + doc.nome;
+    caixa.appendChild(link);
+  });
+  if (status) status.textContent = aviso || ((lista && lista.length) ? "" : "Nenhum documento na pasta Profissional por enquanto.");
+}
+function profissionaisGuardados() {
+  try {
+    const guardados = JSON.parse(localStorage.getItem("meu-dia-profissionais") || "[]");
+    if (guardados.length) return guardados;
+  } catch (e) {}
+  /* Lista inicial conhecida; a primeira leitura da pasta substitui. */
+  return [
+    { nome: "Concursos Abertos — Recife e Região Metropolitana", link: "https://docs.google.com/document/d/1-C7JBo_ckAT1HHQ6uSuomhQvv8lUqvWkNp_fKV4yYEw/edit?usp=drivesdk" },
+    { nome: "Planos de aula de Língua Portuguesa — BNCC (5º ano ao ensino médio)", link: "https://docs.google.com/document/d/1DP52GNBGV9vIn8SntwV5TlusbVMNLhrkXM0tQ_FVcE8/edit?usp=drivesdk" }
+  ];
+}
+async function atualizarProfissionais() {
+  desenharProfissionais(profissionaisGuardados(), "Atualizando a lista da pasta Profissional…");
+  if (!navigator.onLine || !estado.config.clientId) {
+    desenharProfissionais(profissionaisGuardados(), "Sem internet agora: mostrando a última lista guardada neste aparelho.");
+    return;
+  }
+  try {
+    await pedirToken();
+    const q = encodeURIComponent("'" + PASTA_PROFISSIONAL_ID + "' in parents and trashed=false");
+    const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink)");
+    const lista = (dados.files || []).filter(function (f) { return f.webViewLink; })
+      .map(function (f) { return { nome: f.name, link: f.webViewLink }; });
+    try { localStorage.setItem("meu-dia-profissionais", JSON.stringify(lista)); } catch (e) {}
+    desenharProfissionais(lista, "");
+  } catch (e) {
+    desenharProfissionais(profissionaisGuardados(), "Não consegui atualizar agora (" + e.message + "). Mostrando a última lista guardada; toque em Sincronizar e autorize o acesso de leitura ao Drive se o Google pedir.");
+  }
 }
 
 let listaTarefasId = null;
