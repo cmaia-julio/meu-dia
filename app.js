@@ -1854,6 +1854,72 @@ function desmarcarDose(med, hora, hoje) {
     dose: med.dose || "", horarioPrevisto: hora, horaAnterior: anterior });
   return true;
 }
+
+/* v.190: dois aparelhos, anotação mais recente vence. A leitura
+   da planilha reconcilia as doses de hoje: dose que saiu da
+   planilha (desmarcada no outro aparelho) sai também daqui, e
+   hora corrigida lá atualiza aqui. Só fica o que está pendente
+   neste aparelho (dose ainda na fila esperando sincronizar);
+   desmarcar pendente aqui também continua valendo. */
+function reconciliarDosesHoje(linhas, hoje) {
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const hojeBR = dataBR(hoje);
+  const naPlanilha = {};
+  (linhas || []).forEach(function (linha) {
+    if (!linha || String(linha[1] || "").trim() !== hojeBR) return;
+    const nome = String(linha[2] || "").trim().toLowerCase();
+    const previsto = String(linha[3] || "").trim();
+    const registrado = String(linha[4] || "").trim();
+    if (!nome || !previsto || !registrado) return;
+    const med = estado.medicacoes.find(function (m) {
+      const n = m.nome.toLowerCase();
+      return nome === n || nome.indexOf(n + " — dose:") === 0;
+    });
+    naPlanilha[(med ? med.id : nome) + "|" + previsto] = registrado;
+  });
+  estado.medicacoes.forEach(function (med) {
+    med.horarios.forEach(function (hora) {
+      const chave = med.id + "|" + hora;
+      const pendente = (estado.fila || []).find(function (i) {
+        return (i.tipo === "dose" || i.tipo === "dose-desmarcar") &&
+          i.data === hoje && i.horarioPrevisto === hora &&
+          i.medicacao === med.nome;
+      });
+      if (pendente && pendente.tipo === "dose-desmarcar") {
+        delete estado.doses[hoje][chave];
+      } else if (pendente && pendente.tipo === "dose") {
+        if (pendente.horarioRegistrado) estado.doses[hoje][chave] = pendente.horarioRegistrado;
+      } else if (naPlanilha[chave]) {
+        estado.doses[hoje][chave] = naPlanilha[chave];
+      } else {
+        delete estado.doses[hoje][chave];
+      }
+    });
+  });
+  return estado.doses[hoje];
+}
+/* v.190: desmarcação feita depois, em outro aparelho, fica
+   registrada no Diário de sintomas com data e hora na marca.
+   Dose antiga ainda pendente neste aparelho não ressuscita
+   por cima dessa desmarcação mais recente. */
+function desmarcacaoPosteriorNoDoc(textoDoc, dataTexto, horarioPrevisto, criadoEm) {
+  const texto = String(textoDoc || "");
+  const horaCurtaPrevisto = String(horarioPrevisto || "").replace(":00", "h");
+  const agulha = "dose das " + horaCurtaPrevisto + " desmarcada no app";
+  let pos = texto.indexOf(agulha);
+  const criado = criadoEm ? new Date(criadoEm) : null;
+  while (pos >= 0) {
+    const trecho = texto.slice(pos, pos + 220);
+    const m = trecho.match(/\[(\d{2}):(\d{2}) - (\d{2})\/(\d{2})\/(\d{4}) - registro pelo app:/);
+    if (m && (m[3] + "/" + m[4] + "/" + m[5]) === dataTexto) {
+      const quando = new Date(Number(m[5]), Number(m[4]) - 1, Number(m[3]),
+        Number(m[1]), Number(m[2]));
+      if (!criado || isNaN(criado) || quando.getTime() >= criado.getTime()) return true;
+    }
+    pos = texto.indexOf(agulha, pos + agulha.length);
+  }
+  return false;
+}
 function desenharDiario() {
   const hoje = hojeISO();
   if (!estado.doses[hoje]) estado.doses[hoje] = {};
@@ -6072,7 +6138,25 @@ async function sincronizarDeVerdade() {
               celulaTexto((l || [])[2]) === celulaTexto(doseValores[2]);
           });
           if (indiceDose < 0) {
-            await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
+            /* v.190: se outro aparelho desmarcou depois que esta
+               dose entrou na fila daqui, ela não ressuscita. */
+            let desmarcadaDepois = false;
+            try {
+              const docDes = await chamarGoogle(
+                "https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
+              desmarcadaDepois = desmarcacaoPosteriorNoDoc(textoDoDoc(docDes),
+                dataBR(item.data), item.horarioPrevisto, item.criadoEm);
+            } catch (e) { /* sem leitura do diário, vale a fila */ }
+            if (desmarcadaDepois) {
+              const medDes = estado.medicacoes.find(function (m) {
+                return m.nome === item.medicacao;
+              });
+              if (medDes && estado.doses[item.data]) {
+                delete estado.doses[item.data][medDes.id + "|" + item.horarioPrevisto];
+              }
+            } else {
+              await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
+            }
           } else if (item.corrigir &&
               celulaTexto(((rDoses.values || [])[indiceDose] || [])[3]) !==
                 celulaTexto(doseValores[3])) {
@@ -7054,27 +7138,9 @@ async function sincronizarDeVerdade() {
     // Diário: doses de hoje da planilha — o que foi registrado no chat aparece aqui
     (async function () { try {
       const r = await lerPlanilha(FONTES.diario, "Registro de Medicação!A:G");
-      const hojeBR = dataBR(hojeISO());
-      const hoje = hojeISO();
-      if (!estado.doses[hoje]) estado.doses[hoje] = {};
-      (r.values || []).forEach(function (linha) {
-        if ((linha[1] || "").trim() !== hojeBR) return;
-        const nome = (linha[2] || "").trim().toLowerCase();
-        const previsto = (linha[3] || "").trim();
-        const registrado = (linha[4] || "").trim();
-        if (!nome || !previsto || !registrado) return;
-        const med = estado.medicacoes.find(function (m) {
-          const n = m.nome.toLowerCase();
-          return nome === n || nome.indexOf(n + " — dose:") === 0;
-        });
-        const chave = (med ? med.id : nome) + "|" + previsto;
-        const desmarcando = (estado.fila || []).some(function (i) {
-          return i.tipo === "dose-desmarcar" && i.data === hoje &&
-            i.horarioPrevisto === previsto && med &&
-            i.medicacao === med.nome;
-        });
-        if (!desmarcando && !estado.doses[hoje][chave]) estado.doses[hoje][chave] = registrado;
-      });
+      /* v.190: reconcilia, não só acrescenta — desmarcada no
+         celular some também do notebook ao sincronizar. */
+      reconciliarDosesHoje(r.values || [], hojeISO());
     } catch (e) { falhas.push(e.message); } })()
 ,
     // Diário: sintomas da planilha aparecem no app (dois sentidos).
