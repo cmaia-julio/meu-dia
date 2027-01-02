@@ -1122,6 +1122,47 @@ function desenharProximos() {
     ul.appendChild(li);
   });
 }
+/* v.182: Novo compromisso (menu suspenso na Agenda). A hora decide
+   o destino, como ele pediu: sem hora é compromisso/tarefa e vai
+   para o Google Tarefas (fila "tarefa-nova"); com hora é evento e
+   vai para o Google Agenda (fila "compromisso-novo", 1 hora de
+   duração, como já era). Mão dupla: criado aqui aparece lá na
+   sincronização; criado lá aparece aqui. Sem internet fica na fila. */
+(document.getElementById("form-novo-compromisso") || document.createElement("form")).addEventListener("submit", function (ev) {
+  ev.preventDefault();
+  const campoTexto = document.getElementById("novo-compromisso-texto");
+  const texto = campoTexto.value.trim();
+  const data = document.getElementById("novo-compromisso-data").value || hojeISO();
+  const hora = document.getElementById("novo-compromisso-hora").value;
+  const status = document.getElementById("novo-compromisso-status");
+  guardarComFeedback(botaoDoFormulario(ev), {
+    sucesso: hora
+      ? "✓ Evento salvo neste aparelho, com hora: vai para o Google Agenda na sincronização."
+      : "✓ Tarefa salva neste aparelho, sem hora: vai para o Google Tarefas na sincronização.",
+    executar: function () {
+      if (!texto) { alert("Escreva o que é o compromisso."); return false; }
+      if (hora) {
+        const compromisso = { id: novoId(), texto: texto, data: data, hora: hora };
+        estado.compromissos.push(compromisso);
+        enfileirar({ tipo: "compromisso-novo", compromissoId: compromisso.id,
+          texto: texto, data: data, hora: hora });
+      } else {
+        const tarefa = { id: novoId(), texto: texto, feita: false, data: data, subtarefas: [] };
+        estado.tarefas.push(tarefa);
+        enfileirar({ tipo: "tarefa-nova", tarefaId: tarefa.id, texto: texto, data: data });
+      }
+      desenharTarefas(); desenharPrazos(); desenharResumo(); desenharFila();
+      if (status) status.textContent = hora
+        ? "Evento “" + texto + "” em " + dataBR(data) + " às " + hora + " — Google Agenda."
+        : "Tarefa “" + texto + "” em " + dataBR(data) + ", sem hora — Google Tarefas.";
+    },
+    limpar: function () {
+      campoTexto.value = "";
+      document.getElementById("novo-compromisso-data").value = "";
+      document.getElementById("novo-compromisso-hora").value = "";
+    }
+  });
+});
 (document.getElementById("form-compromisso") || document.createElement("form")).addEventListener("submit", function (ev) {
   ev.preventDefault();
   const texto = document.getElementById("novo-compromisso").value.trim();
