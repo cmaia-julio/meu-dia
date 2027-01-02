@@ -906,3 +906,41 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 /* v.193: Documentos e emergência — botões grandes, um abaixo do outro */
 .doc-botoes{display:flex;flex-direction:column;gap:14px;margin:16px 0}
 .doc-botao{justify-content:flex-start;min-height:72px;font-size:22px}
+
+/* v.197: Turmas — tarefas dos discentes por turma, botões grandes,
+   lavanda/roxo/magenta, leitura fácil no celular. */
+#tela-turmas .turma-bloco{border:2px solid #c4b5fd;background:#faf7ff}
+#tela-turmas .turma-bloco h3{color:#2e1a6b;font-size:24px}
+#tela-turmas .turma-nova-tarefa{margin:14px 0}
+#tela-turmas .turma-tarefa{background:#fff;border:1px solid #ddd6fe;
+  border-radius:14px;padding:14px;margin:0 0 12px}
+#tela-turmas .turma-tarefa-linha{display:flex;align-items:flex-start;gap:12px;
+  font-size:19px;font-weight:700;color:#2e1a6b}
+#tela-turmas .turma-tarefa-linha input[type="checkbox"]{width:32px;height:32px;
+  flex:none;accent-color:#6d28d9;margin-top:2px}
+#tela-turmas .turma-tarefa.feita .turma-tarefa-linha span{
+  text-decoration:line-through;color:#666}
+#tela-turmas .turma-subtarefas{margin:10px 0 0 26px}
+#tela-turmas .turma-sub-linha{display:flex;align-items:flex-start;gap:10px;
+  font-size:18px;padding:8px 0;color:#3b0764}
+#tela-turmas .turma-sub-linha input[type="checkbox"]{width:28px;height:28px;
+  flex:none;accent-color:#c2185b}
+#tela-turmas .turma-sub-linha.feita span{text-decoration:line-through;color:#666}
+#tela-turmas .turma-nova-sub{display:flex;gap:8px;margin-top:8px}
+#tela-turmas .turma-nova-sub input{flex:1;margin:0;min-width:0}
+#tela-turmas .turma-nova-sub button{padding:12px;border-radius:10px;
+  border:2px solid #6d28d9;background:#ede9fe;color:#2e1a6b;
+  font-weight:800;min-height:52px;cursor:pointer}
+#tela-turmas .turma-acoes{margin-top:10px}
+#tela-turmas .turma-acoes summary{color:#6d28d9;font-weight:800}
+#tela-turmas .turma-adiar button,#tela-turmas .turma-alterar button{
+  width:100%;padding:13px;border-radius:12px;border:2px solid #6d28d9;
+  background:#ede9fe;color:#2e1a6b;font-weight:800;min-height:54px;
+  cursor:pointer;margin-bottom:10px}
+#tela-turmas .turma-excluir{width:100%;padding:12px;border-radius:12px;
+  border:1px solid #f0abfc;background:#fff;color:#a21caf;font-weight:700;
+  min-height:50px;cursor:pointer;margin-top:6px}
+#tela-turmas .turma-concluidas{margin-top:16px}
+#tela-turmas .turma-concluidas summary{color:#6d28d9;font-weight:850;
+  font-size:19px}
+#tela-turmas .turma-historico{font-size:15px}

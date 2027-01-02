@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=196">
+<link rel="stylesheet" href="styles.css?v=197">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.196</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.197</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -35,6 +35,7 @@
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
   <button data-tela="documentos">🗂️ Documentos e emergência</button>
   <button data-tela="profissionais">💼 Profissionais</button>
+  <button data-tela="turmas">🎓 Turmas</button>
   <!-- Concursos retirado do menu a pedido do Júlio em 02/01/2027; acompanhamento fora do app continua, nada apagado. -->
   <!-- Planilhas retirado do menu a pedido do Júlio em 01/01/2027 (mal usa); dados preservados nas planilhas do Google, nada apagado. -->
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
@@ -392,6 +393,39 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
+
+  <!-- TURMAS (v.197, pedido do Júlio em 02/01/2027): tarefas dos
+       discentes por turma individual, Tema/Assunto e prazo (pode
+       ficar em branco), adiar sem apagar o histórico, tique para
+       atividade concluída e subtarefas com tique próprio. Cada
+       turma sincroniza com um documento próprio no Google Docs,
+       na pasta AULAS, identificado por série/turma. -->
+  <section id="tela-turmas" class="tela">
+    <h2>Turmas</h2>
+    <div class="cartao">
+      <form id="form-turmas-escola">
+        <label>Nome da escola
+          <input id="turmas-escola" type="text" autocomplete="off" placeholder="Ex.: Escola Municipal …">
+        </label>
+        <button type="submit" class="grande">Salvar nome da escola</button>
+      </form>
+    </div>
+    <div class="cartao">
+      <h3>Nova turma</h3>
+      <form id="form-nova-turma">
+        <label>Série e turma
+          <input id="nova-turma-serie" type="text" autocomplete="off" placeholder="Ex.: 6º ano A">
+        </label>
+        <button type="submit" class="grande">Criar turma</button>
+      </form>
+      <p class="ajuda">Cada turma fica separada e ganha um documento próprio no Google Docs, na pasta AULAS, com o nome da série e da turma.</p>
+    </div>
+    <p id="turmas-status" class="ajuda" role="status"></p>
+    <div id="turmas-lista"></div>
+    <p class="fonte"><a class="link-fonte" href="https://drive.google.com/drive/folders/1EEHCIPcpUu7FpnXrD2W-H5kOrMByKt2L" target="_blank" rel="noopener">Abrir a pasta AULAS no Drive</a><br>As tarefas concluídas ficam separadas das pendentes, sem sumir. Pendente de sincronização fica visível aqui até entrar no documento da turma.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
+  </section>
+
   <!-- ORÇAMENTOS -->
   <section id="tela-orcamentos" class="tela">
     <h2>Orçamentos</h2>
@@ -474,11 +508,11 @@
 </main>
 
 <footer>
-  <p>v.196. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.197. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=196"></script>
+<script src="app.js?v=197"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
