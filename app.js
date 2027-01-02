@@ -280,7 +280,7 @@ function estadoInicial() {
     planejamentoPlanilha: null,   // {entra, sai, sobra, itens} — só leitura
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
-    solicitacoesDoc: "",   // v.172: texto do documento Minhas solicitações (mão dupla)
+    solicitacoesDoc: "",   // v.173: texto do documento Minhas solicitações (mão dupla)
     bancos: ["Itaú", "Jota", "Inter"], // v.137: bancos de volta
     bancosOpcoes: ["Itaú", "Jota", "Inter"],
     saldosBancos: {},      // saldo hoje por banco, lido do RESUMO
@@ -5352,25 +5352,44 @@ async function enviarNota(item) {
   const local = (estado.notas || []).find(n => n.id === item.notaId);
   if (local) local.noDocs = true;
 }
-/* v.172: alteração de solicitação no app entra no documento como
-   bloco novo no fim (data, hora, texto), sem apagar nada do que já
-   estava lá e sem duplicar em nova tentativa (bloco já presente
-   não entra de novo). Alteração feita direto no documento volta
-   pro app na leitura da sincronização. Última anotação fica por
-   último, valendo. */
+/* v.173: alteração de uma solicitação no app entra no documento
+   logo abaixo daquela solicitação (antes do próximo título), como
+   bloco novo com data, hora e título, sem apagar nada e sem
+   duplicar em nova tentativa. Alteração feita direto no documento
+   volta pro app na leitura da sincronização. Última anotação fica
+   por último naquela solicitação, valendo. */
 function blocoAlteracaoSolicitacao(item) {
   return "\nAlteração em " + dataBR(item.data) + " às " + item.hora +
-    " (pelo app Meu dia):\n" + item.texto + "\n";
+    " (pelo app Meu dia)" + (item.titulo ? " — " + item.titulo : "") +
+    ":\n" + item.texto + "\n";
+}
+function posicaoAlteracaoSolicitacao(doc, item) {
+  if (!item.titulo) return null;
+  const conteudo = (doc && doc.body && doc.body.content) || [];
+  let achou = false;
+  for (const bloco of conteudo) {
+    const par = bloco.paragraph;
+    if (!par || !par.paragraphStyle ||
+        par.paragraphStyle.namedStyleType !== "HEADING_2") continue;
+    const titulo = ((par.elements || []).map(function (el) {
+      return (el.textRun && el.textRun.content) || "";
+    }).join("")).trim();
+    if (achou) return bloco.startIndex;
+    if (titulo === String(item.titulo).trim()) achou = true;
+  }
+  return null;
 }
 async function enviarAlteracaoSolicitacao(item) {
   const bloco = blocoAlteracaoSolicitacao(item);
   const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
   if (textoDoDoc(doc).indexOf(bloco.trim()) < 0) {
+    const posicao = posicaoAlteracaoSolicitacao(doc, item);
+    const inserir = posicao === null
+      ? { endOfSegmentLocation: { segmentId: "" }, text: bloco }
+      : { location: { index: posicao }, text: bloco + "\n" };
     await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID + ":batchUpdate", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requests: [{ insertText: {
-        endOfSegmentLocation: { segmentId: "" }, text: bloco
-      } }] })
+      body: JSON.stringify({ requests: [{ insertText: inserir }] })
     });
     const depois = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
     if (textoDoDoc(depois).indexOf(bloco.trim()) < 0) {
@@ -6467,7 +6486,7 @@ async function sincronizarDeVerdade() {
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // v.172: documento Minhas solicitações — alterou lá, aparece no app
+    // v.173: documento Minhas solicitações — alterou lá, aparece no app
     (async function () { try {
       const doc = await chamarGoogle(
         "https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
@@ -6562,10 +6581,25 @@ setInterval(function () { sincronizarSePuder("automatica"); }, 60 * 1000);
 setTimeout(function () { sincronizarSePuder("abertura"); }, 1500);
 
 /* ---------- desenho geral ---------- */
+function separarSolicitacoes(texto) {
+  const secoes = [];
+  let atual = null;
+  String(texto || "").split("\n").forEach(function (linha) {
+    if (/^\d+[A-Z]-/.test(linha.trim())) {
+      atual = { titulo: linha.trim(), corpo: [] };
+      secoes.push(atual);
+    } else if (atual) {
+      atual.corpo.push(linha);
+    }
+  });
+  secoes.forEach(function (s) { s.corpo = s.corpo.join("\n").trim(); });
+  return secoes;
+}
 function desenharSolicitacoes() {
-  /* v.172: mão dupla com o documento Minhas solicitações (Júlio,
-     01/01/2027): alterou no documento, aparece aqui; alteração
-     feita no app entra no documento pela fila. Sem planilha. */
+  /* v.173: cada solicitação separada pelo título (1D-, 2R-, 3S-),
+     com caixa suspensa Alterar esta solicitação fechada por padrão
+     abaixo dela. Alterou aqui, vai pro documento abaixo da mesma
+     solicitação; alterou no documento, aparece aqui. */
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa) return;
   caixa.innerHTML = "";
@@ -6575,35 +6609,74 @@ function desenharSolicitacoes() {
   pendentes.forEach(function (i) {
     const p = document.createElement("p");
     p.className = "ajuda";
-    p.textContent = "⏳ Alteração esperando sincronizar pro documento: " + i.texto;
+    p.textContent = "⏳ Alteração esperando sincronizar pro documento" +
+      (i.titulo ? " (" + i.titulo + ")" : "") + ": " + i.texto;
     caixa.appendChild(p);
   });
-  const texto = document.createElement("p");
-  texto.className = "ajuda";
-  texto.style.whiteSpace = "pre-wrap";
-  texto.textContent = estado.solicitacoesDoc ||
-    "Sincronize para ver aqui o documento Minhas solicitações.";
-  caixa.appendChild(texto);
-}
-(function ligarAlterarSolicitacao() {
-  const btn = document.getElementById("btn-alterar-solicitacao");
-  if (!btn) return;
-  btn.addEventListener("click", function () {
-    const campo = document.getElementById("solicitacao-alteracao-texto");
-    const texto = campo ? campo.value.trim() : "";
-    if (!texto) {
-      mostrarFeedback("erro", "Escreva o que mudou na solicitação antes de alterar.");
-      return;
+  const secoes = separarSolicitacoes(estado.solicitacoesDoc);
+  if (!secoes.length) {
+    const texto = document.createElement("p");
+    texto.className = "ajuda";
+    texto.style.whiteSpace = "pre-wrap";
+    texto.textContent = estado.solicitacoesDoc ||
+      "Sincronize para ver aqui o documento Minhas solicitações.";
+    caixa.appendChild(texto);
+    return;
+  }
+  secoes.forEach(function (secao) {
+    const cartao = document.createElement("div");
+    cartao.className = "linha-cartao";
+    const titulo = document.createElement("h3");
+    titulo.textContent = secao.titulo;
+    cartao.appendChild(titulo);
+    if (secao.corpo) {
+      const corpo = document.createElement("p");
+      corpo.className = "ajuda";
+      corpo.style.whiteSpace = "pre-wrap";
+      corpo.textContent = secao.corpo;
+      cartao.appendChild(corpo);
     }
-    guardarComFeedback(btn, { executar: function () {
-      const agora = new Date();
-      enfileirar({ tipo: "solicitacao-alteracao",
-        data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
-      if (campo) campo.value = "";
-      desenharSolicitacoes();
-    } });
+    const codigo = (secao.titulo.match(/^\d+[A-Z]/) || ["solicitacao"])[0];
+    const det = document.createElement("details");
+    det.setAttribute("data-chave", "solicitacao-alterar-" + codigo);
+    const sum = document.createElement("summary");
+    sum.textContent = "✏️ Alterar esta solicitação";
+    det.appendChild(sum);
+    const rotulo = document.createElement("label");
+    rotulo.textContent = "O que mudou nesta solicitação";
+    const campo = document.createElement("textarea");
+    campo.rows = 4;
+    campo.placeholder = "Ex.: Ouvidoria respondeu hoje, protocolo tal, disse que...";
+    rotulo.appendChild(campo);
+    det.appendChild(rotulo);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "grande";
+    btn.textContent = "✏️ Alterar esta solicitação";
+    btn.addEventListener("click", function () {
+      const texto = campo.value.trim();
+      if (!texto) {
+        mostrarFeedback("erro", "Escreva o que mudou nesta solicitação antes de alterar.");
+        return;
+      }
+      guardarComFeedback(btn, { executar: function () {
+        const agora = new Date();
+        enfileirar({ tipo: "solicitacao-alteracao", titulo: secao.titulo,
+          data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
+        campo.value = "";
+        desenharSolicitacoes();
+      } });
+    });
+    det.appendChild(btn);
+    const ajuda = document.createElement("p");
+    ajuda.className = "ajuda";
+    ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta solicitação. Para editar o texto inteiro ou colar print, use Abrir documento acima.";
+    det.appendChild(ajuda);
+    cartao.appendChild(det);
+    caixa.appendChild(cartao);
   });
-})();
+  aplicarDetalhesGuardados(caixa);
+}
 /* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
 function desenharOrcamentos() {
   const caixa = document.getElementById("tabela-orcamentos");
