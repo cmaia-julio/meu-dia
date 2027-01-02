@@ -784,6 +784,7 @@ function enfileirar(item) {
   const chave = function (i) {
     if (i.tipo === "dose" || i.tipo === "dose-desmarcar") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
     if (i.tipo === "registro-escrito") return "registro-escrito|" + i.data;
+    if (i.tipo === "registro-escrito-edicao") return "registro-edicao|" + (i.codigo || (i.titulo + "|" + i.textoAntigo));
     if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
     if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
     if (i.tipo === "limite-cartao" || i.tipo === "limite-cheque" || i.tipo === "alerta-config") return i.tipo;
@@ -5928,19 +5929,102 @@ async function enviarRegistroEscritoDoc(dataTexto, textoResumo) {
   const textoDoc = textoDoDoc(doc);
   const paras = paragrafosDocSolicitacoes(doc);
   const titulo = paras.find(function (par) { return par.texto === dataTexto; });
+  const bloco = textoResumo.trim() + "\n";
   if (!titulo) {
-    const bloco = "\n" + dataTexto + "\n" + textoResumo + "\n";
+    /* v.191: data nova é o único título (HEADING_2, entra no
+       índice); o registro entra como parágrafo normal abaixo. */
+    const texto = "\n" + dataTexto + "\n" + bloco;
     await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
       method: "POST", headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ requests: [{ insertText: {
-        endOfSegmentLocation: { segmentId: "" }, text: bloco } }] })
+        endOfSegmentLocation: { segmentId: "" }, text: texto } }] })
     });
   } else if (textoDoc.indexOf(textoResumo.trim()) < 0) {
+    /* v.191: registro novo entra ABAIXO dos que já estão no dia,
+       um parágrafo depois do outro, com linha em branco entre
+       um registro e outro, sem título próprio (título só a data,
+       senão o registro constaria no índice). */
+    const indiceTitulo = paras.indexOf(titulo);
+    let fimSecao = paras.length;
+    for (let i = indiceTitulo + 1; i < paras.length; i++) {
+      if (paras[i].estilo === "HEADING_2" && tituloRegistroEscrito(paras[i].texto)) { fimSecao = i; break; }
+    }
+    const daSecao = paras.slice(indiceTitulo + 1, fimSecao);
+    const ultimoComTexto = daSecao.filter(function (par) { return par.texto; }).pop();
+    let posicao, texto;
+    if (!ultimoComTexto) {
+      posicao = titulo.fim; texto = bloco;
+    } else {
+      posicao = ultimoComTexto.fim; texto = "\n" + bloco;
+    }
+    const pedidos = [{ insertText: { location: { index: posicao }, text: texto } },
+      { updateParagraphStyle: {
+        range: { startIndex: posicao, endIndex: posicao + texto.length - 1 },
+        paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+        fields: "namedStyleType" } }];
     await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ requests: [{ insertText: {
-        location: { index: titulo.fim }, text: textoResumo + "\n" } }] })
+      body: JSON.stringify({ requests: pedidos })
     });
+  }
+  await sincronizarIndiceRegistroDoc();
+}
+/* v.191: alterar um registro já feito pelo app. A marca
+   [hora - data - registro pelo app: código] fica no fim do
+   relato; só o texto do relato muda, no documento e na
+   planilha Controle de medicação, sem duplicar. */
+async function enviarEdicaoRegistro(item) {
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
+  const paras = paragrafosDocSolicitacoes(doc);
+  let inicio = -1, fim = -1;
+  if (item.codigo) {
+    const indiceMarca = paras.findIndex(function (par) {
+      return par.texto.indexOf("registro pelo app: " + item.codigo) >= 0;
+    });
+    if (indiceMarca >= 0) {
+      fim = paras[indiceMarca].inicio;
+      inicio = fim;
+      for (let i = indiceMarca - 1; i >= 0; i--) {
+        if (!paras[i].texto || paras[i].estilo === "HEADING_2" ||
+            /registro pelo app:/.test(paras[i].texto)) break;
+        inicio = paras[i].inicio;
+      }
+    }
+  }
+  if (inicio < 0 && item.textoAntigo) {
+    const par = paras.find(function (p) { return p.texto === String(item.textoAntigo).trim(); });
+    if (par) { inicio = par.inicio; fim = par.fim; }
+  }
+  if (inicio >= 0) {
+    const atual = textoDoDoc(doc).slice(inicio, fim).trim();
+    if (atual !== String(item.textoNovo || "").trim()) {
+      const texto = String(item.textoNovo || "").trim() + "\n";
+      await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ requests: [
+          { deleteContentRange: { range: { startIndex: inicio, endIndex: fim } } },
+          { insertText: { location: { index: inicio }, text: texto } },
+          { updateParagraphStyle: {
+            range: { startIndex: inicio, endIndex: inicio + texto.length - 1 },
+            paragraphStyle: { namedStyleType: "NORMAL_TEXT" },
+            fields: "namedStyleType" } }
+        ] })
+      });
+    }
+  }
+  if (item.codigo) {
+    try {
+      const r = await lerPlanilha(FONTES.diario, "Diário de Sintomas!B:E");
+      const indice = (r.values || []).findIndex(function (l) {
+        return celulaTexto((l || [])[3]).indexOf(item.codigo) >= 0;
+      });
+      if (indice >= 0) {
+        const linha = (r.values[indice] || []).slice(0, 4);
+        linha[2] = item.textoNovo;
+        await gravarLinha(FONTES.diario,
+          "Diário de Sintomas!B" + (indice + 1) + ":E" + (indice + 1), linha);
+      }
+    } catch (e) { /* documento já vale; planilha tenta de novo */ throw e; }
   }
   await sincronizarIndiceRegistroDoc();
 }
@@ -6266,6 +6350,8 @@ async function sincronizarDeVerdade() {
           await enviarAlteracaoSolicitacao(item);
         } else if (item.tipo === "registro-escrito-alteracao") {
           await enviarAlteracaoRegistro(item);
+        } else if (item.tipo === "registro-escrito-edicao") {
+          await enviarEdicaoRegistro(item);
         } else if (item.tipo === "solicitacao") {
           /* v.166: item antigo — não escreve na planilha excluída. */
         } else if (item.tipo === "orcamento") {
@@ -7419,49 +7505,58 @@ function desenharSolicitacoes() {
     const titulo = document.createElement("h3");
     titulo.textContent = secao.titulo;
     cartao.appendChild(titulo);
-    if (secao.corpo) {
+    separarRegistrosSecao(secao.corpo).forEach(function (registro, indiceRegistro) {
       const corpo = document.createElement("p");
       corpo.className = "ajuda";
       corpo.style.whiteSpace = "pre-wrap";
-      corpo.textContent = secao.corpo;
+      corpo.style.marginTop = indiceRegistro ? "18px" : "";
+      corpo.textContent = registro.texto +
+        (registro.marca ? "\n" + registro.marca : "");
       cartao.appendChild(corpo);
-    }
-    const det = document.createElement("details");
-    det.setAttribute("data-chave", "solicitacao-alterar-" + codigo);
-    const sum = document.createElement("summary");
-    sum.textContent = "✏️ Alterar esta solicitação";
-    det.appendChild(sum);
-    const rotulo = document.createElement("label");
-    rotulo.textContent = "O que mudou nesta solicitação";
-    const campo = document.createElement("textarea");
-    campo.rows = 4;
-    campo.placeholder = "Ex.: Ouvidoria respondeu hoje, protocolo tal, disse que...";
-    rotulo.appendChild(campo);
-    det.appendChild(rotulo);
-    const btn = document.createElement("button");
-    btn.type = "button";
-    btn.className = "grande";
-    btn.textContent = "✏️ Alterar esta solicitação";
-    btn.addEventListener("click", function () {
-      const texto = campo.value.trim();
-      if (!texto) {
-        mostrarFeedback("erro", "Escreva o que mudou nesta solicitação antes de alterar.");
-        return;
-      }
-      guardarComFeedback(btn, { executar: function () {
-        const agora = new Date();
-        enfileirar({ tipo: "solicitacao-alteracao", titulo: secao.titulo,
-          data: hojeISO(), hora: horaAgora(), texto: texto });
-        campo.value = "";
-        desenharSolicitacoes();
-      } });
+      const det = document.createElement("details");
+      det.setAttribute("data-chave", "registro-alterar-" + codigo + "-" +
+        (registro.codigo || indiceRegistro));
+      const sum = document.createElement("summary");
+      sum.textContent = "✏️ Alterar este registro";
+      det.appendChild(sum);
+      const rotulo = document.createElement("label");
+      rotulo.textContent = "Texto do registro";
+      const campo = document.createElement("textarea");
+      campo.rows = 4;
+      campo.value = registro.texto;
+      rotulo.appendChild(campo);
+      det.appendChild(rotulo);
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "grande";
+      btn.textContent = "Salvar alteração";
+      btn.addEventListener("click", function () {
+        const textoNovo = campo.value.trim();
+        if (!textoNovo) {
+          mostrarFeedback("erro", "O texto do registro não pode ficar vazio.");
+          return;
+        }
+        guardarComFeedback(btn, { executar: function () {
+          enfileirar({ tipo: "registro-escrito-edicao", titulo: secao.titulo,
+            codigo: registro.codigo, textoAntigo: registro.texto,
+            textoNovo: textoNovo, data: hojeISO(), hora: horaAgora() });
+          if (registro.texto && estado.registroEscritoDoc) {
+            estado.registroEscritoDoc =
+              estado.registroEscritoDoc.replace(registro.texto, textoNovo);
+          }
+          (estado.sintomas || []).forEach(function (sin) {
+            if (registro.codigo && sin.id === registro.codigo) sin.texto = textoNovo;
+          });
+          desenharDiario();
+        } });
+      });
+      det.appendChild(btn);
+      const ajuda = document.createElement("p");
+      ajuda.className = "ajuda";
+      ajuda.textContent = "Edite o texto e toque em Salvar alteração. A marca com data, hora e código continua no fim do registro.";
+      det.appendChild(ajuda);
+      cartao.appendChild(det);
     });
-    det.appendChild(btn);
-    const ajuda = document.createElement("p");
-    ajuda.className = "ajuda";
-    ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta solicitação. Para editar o texto inteiro ou colar print, use Abrir documento acima.";
-    det.appendChild(ajuda);
-    cartao.appendChild(det);
     conteudo.appendChild(cartao);
   });
   if (typeof IntersectionObserver !== "undefined") {
@@ -7495,6 +7590,26 @@ function separarRegistroEscrito(texto) {
   secoes.forEach(function (s) { s.corpo = s.corpo.join("\n").trim(); });
   return secoes;
 }
+function separarRegistrosSecao(corpo) {
+  /* v.191: cada registro é um parágrafo (relato + marca no fim),
+     um abaixo do outro. Sem título próprio: título só a data. */
+  const registros = [];
+  let atual = [];
+  String(corpo || "").split("\n").forEach(function (linha) {
+    const m = linha.trim().match(/^\[(\d{2}:\d{2}) - (\d{2}\/\d{2}\/\d{4}) - registro pelo app: ([^\]]+)\]$/);
+    if (m) {
+      registros.push({ texto: atual.join("\n").trim(), marca: linha.trim(), codigo: m[3] });
+      atual = [];
+    } else if (linha.trim()) {
+      atual.push(linha);
+    } else if (atual.length) {
+      registros.push({ texto: atual.join("\n").trim(), marca: "", codigo: "" });
+      atual = [];
+    }
+  });
+  if (atual.length) registros.push({ texto: atual.join("\n").trim(), marca: "", codigo: "" });
+  return registros.filter(function (r) { return r.texto || r.marca; });
+}
 function desenharRegistroEscrito() {
   const caixa = document.getElementById("tabela-registro-escrito");
   if (!caixa) return;
@@ -7503,13 +7618,15 @@ function desenharRegistroEscrito() {
   }
   caixa.innerHTML = "";
   const pendentes = (estado.fila || []).filter(function (i) {
-    return i.tipo === "registro-escrito-alteracao";
+    return i.tipo === "registro-escrito-alteracao" ||
+      i.tipo === "registro-escrito-edicao";
   });
   pendentes.forEach(function (i) {
     const p = document.createElement("p");
     p.className = "ajuda";
     p.textContent = "⏳ Alteração esperando sincronizar pro documento" +
-      (i.titulo ? " (" + i.titulo + ")" : "") + ": " + i.texto;
+      (i.titulo ? " (" + i.titulo + ")" : "") + ": " +
+      (i.textoNovo || i.texto);
     caixa.appendChild(p);
   });
   const secoes = separarRegistroEscrito(estado.registroEscritoDoc)
