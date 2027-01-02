@@ -902,3 +902,7 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
    sem competir com o relato; data, hora e código legíveis. */
 .marca-registro-app{display:block;margin-top:3px;font-size:12px;
   line-height:1.35;color:#6b7280;font-weight:400;overflow-wrap:anywhere}
+
+/* v.193: Documentos e emergência — botões grandes, um abaixo do outro */
+.doc-botoes{display:flex;flex-direction:column;gap:14px;margin:16px 0}
+.doc-botao{justify-content:flex-start;min-height:72px;font-size:22px}

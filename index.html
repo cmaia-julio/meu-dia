@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=192">
+<link rel="stylesheet" href="styles.css?v=193">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.192</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.193</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -33,6 +33,8 @@
   <button data-tela="financas">💰 Finanças</button>
   <button data-tela="notas">📝 Notas</button>
   <button data-tela="solicitacoes">📨 Minhas solicitações</button>
+  <button data-tela="documentos">🗂️ Documentos e emergência</button>
+  <button data-tela="concursos">🎓 Concursos</button>
   <!-- Planilhas retirado do menu a pedido do Júlio em 01/01/2027 (mal usa); dados preservados nas planilhas do Google, nada apagado. -->
   <!-- Orçamentos retirado a pedido do Júlio em 28/12/2026 -->
   <!-- Pedagógico retirado em 28/12/2026 a pedido do Júlio -->
@@ -360,6 +362,51 @@
       <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
   </section>
 
+
+  <!-- DOCUMENTOS E EMERGÊNCIA (v.193, pedido do Júlio em 02/01/2027):
+       só nomes de botões; conteúdo só aparece ao tocar e abrir o
+       documento. Nada sensível aberto por padrão. -->
+  <section id="tela-documentos" class="tela">
+    <h2>Documentos e emergência</h2>
+    <p class="ajuda">Toque em um botão para abrir o documento. Nada fica aberto aqui: o conteúdo só aparece depois do seu toque.</p>
+    <div class="doc-botoes">
+      <a class="link-fonte link-grande doc-botao" href="https://docs.google.com/document/d/1VLCQ8sFrOk_Hi6nmPj0XUF3MP8tlomwd88OFQvADy3w/edit" target="_blank" rel="noopener">🚨 Emergência</a>
+      <a class="link-fonte link-grande doc-botao" href="https://docs.google.com/document/d/1ZRQ8LzS1AT8_JoUzgxliTzgC1UuaIAv2lz7EQiluYSY/edit" target="_blank" rel="noopener">📄 Diário de sintomas</a>
+      <a class="link-fonte link-grande doc-botao" href="https://docs.google.com/spreadsheets/d/1XQnsZiDHmBiDliGMkBs_rgfTagEhCSdgU4OB0eFqBek/edit#gid=0" target="_blank" rel="noopener">💊 Controle de medicação</a>
+      <a class="link-fonte link-grande doc-botao" href="https://docs.google.com/document/d/1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54/edit" target="_blank" rel="noopener">📨 Minhas solicitações</a>
+    </div>
+    <details class="cartao-retratil" data-chave="documentos-comprovantes">
+      <summary class="secao-financas"><span class="cartao-retratil-rotulo">🧾 Comprovantes</span><span class="cartao-retratil-seta" aria-hidden="true">▾</span></summary>
+      <p class="ajuda">Comprovante de residência: ainda não localizado no seu Drive.</p>
+      <p class="ajuda">Recibo de aluguel: ainda não localizado no seu Drive.</p>
+      <p class="ajuda">Quando esses documentos estiverem no Drive, os botões deles entram aqui.</p>
+    </details>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
+  </section>
+
+  <!-- CONCURSOS (v.193, pedido do Júlio em 02/01/2027): acompanhamento
+       somente leitura, da planilha de seleções que já existe. O app
+       não faz inscrição. -->
+  <section id="tela-concursos" class="tela">
+    <h2>Acompanhamento de concursos</h2>
+    <p class="ajuda">Professor de ensino fundamental e médio: Prefeitura do Recife, Pernambuco e região metropolitana, com atenção às seleções que aceitam a PND 2025.</p>
+    <div class="cartao destaque">
+      <p class="rotulo">Situação na última conferência</p>
+      <p class="valor-grande">Nenhuma seleção aberta encontrada que aceite a PND 2025.</p>
+      <p class="ajuda">Última conferência conhecida: 31/12/2026. A conferência de concursos acontece às segundas-feiras; quando aparecer edital publicado, ele entra aqui com prazo e situação.</p>
+    </div>
+    <div class="cartao">
+      <h3>Em acompanhamento</h3>
+      <ul class="lista simples">
+        <li><strong>Concurso futuro para Professor I — Recife, Secretaria Municipal de Educação.</strong><br>Situação: edital ainda não publicado. Previsão registrada: inscrições até agosto de 2027, com a PND prevista como etapa escrita, mais prova prática e títulos. Requisitos a definir no edital.</li>
+        <li><strong>Seleção simplificada anunciada com 700 vagas temporárias — Recife, Secretaria Municipal de Educação.</strong><br>Situação: edital não localizado nas fontes oficiais conferidas até 31/12/2026. Uso da PND não confirmado para esta seleção.</li>
+      </ul>
+      <p class="ajuda">O app só acompanha e mostra. Nenhuma inscrição é feita por aqui.</p>
+    </div>
+    <p class="fonte"><a class="link-fonte link-grande" href="https://docs.google.com/spreadsheets/d/1sgofoQvT8lUZCDmK8gd_pSVgU0-dMb6IlaqCFmhVLQ4/edit" target="_blank" rel="noopener">Abrir a planilha de seleções</a><br>Fonte: planilha “Seleções em Pernambuco que usam a PND 2025 — conferência 31/12/2026”, com as fontes oficiais conferidas.</p>
+      <button type="button" class="grande btn-inicio" data-inicio>🏠 Início</button>
+  </section>
+
   <!-- ORÇAMENTOS -->
   <section id="tela-orcamentos" class="tela">
     <h2>Orçamentos</h2>
@@ -442,11 +489,11 @@
 </main>
 
 <footer>
-  <p>v.192. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.193. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=192"></script>
+<script src="app.js?v=193"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
