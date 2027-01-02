@@ -895,3 +895,5 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 .dose-corrigir { margin-top: 4px; text-align: right; }
 .dose-corrigir summary { cursor: pointer; font-size: 13px; opacity: .65; padding: 4px 2px; }
 .dose-corrigir-btn { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; color: var(--roxo-escuro); font-size: 14px; }
+
+.dose-desmarcar { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; color: var(--roxo-escuro); font-size: 14px; }

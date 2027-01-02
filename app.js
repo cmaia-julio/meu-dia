@@ -782,7 +782,7 @@ function enfileirar(item) {
   }
   // Última alteração manda: se já há um item pendente igual, ele sai e fica só o novo.
   const chave = function (i) {
-    if (i.tipo === "dose") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
+    if (i.tipo === "dose" || i.tipo === "dose-desmarcar") return "dose|" + i.data + "|" + i.medicacao + "|" + i.horarioPrevisto;
     if (i.tipo === "registro-escrito") return "registro-escrito|" + i.data;
     if (i.tipo === "postagem-mover" || i.tipo === "postagem-status") return "postagem|" + i.titulo;
     if (i.tipo === "tema-caixa") return "caixa|" + i.tema;
@@ -1829,6 +1829,31 @@ function corrigirHoraDose(med, hora, hoje, novaHora) {
   talvezEnfileirarRegistroEscrito(hoje, hora);
   return horaRegistro;
 }
+/* v.189: desmarcar de verdade. Antes só apagava no aparelho e a
+   leitura da planilha trazia a dose de volta (registro fantasma).
+   Agora sai do aparelho, cancela dose ainda pendente da mesma dose
+   e entra na fila para apagar a linha na planilha Controle de
+   medicação e deixar a correção no Diário de sintomas. */
+function desmarcarDose(med, hora, hoje) {
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const chave = med.id + "|" + hora;
+  const anterior = estado.doses[hoje][chave] || "";
+  if (!anterior) return false;
+  delete estado.doses[hoje][chave];
+  estado.fila = (estado.fila || []).filter(function (i) {
+    return !(i.tipo === "dose" && i.data === hoje &&
+      i.medicacao === med.nome && i.horarioPrevisto === hora);
+  });
+  (estado.fila || []).forEach(function (i) {
+    if (i.tipo !== "registro-escrito" || i.data !== hoje) return;
+    i.doses = dosesProgramadasDoDia(hoje);
+    i.texto = gerarTextoRegistroEscrito(i.doses);
+    i.hora = horaAgora();
+  });
+  enfileirar({ tipo: "dose-desmarcar", data: hoje, medicacao: med.nome,
+    dose: med.dose || "", horarioPrevisto: hora, horaAnterior: anterior });
+  return true;
+}
 function desenharDiario() {
   const hoje = hojeISO();
   if (!estado.doses[hoje]) estado.doses[hoje] = {};
@@ -1856,6 +1881,20 @@ function desenharDiario() {
       bloco.className = "dose-bloco";
       bloco.appendChild(btn);
       if (registrada) {
+        const btnDesmarcar = document.createElement("button");
+        btnDesmarcar.type = "button";
+        btnDesmarcar.className = "dose-desmarcar";
+        btnDesmarcar.textContent = "Desmarcar esta dose";
+        btnDesmarcar.addEventListener("click", function () {
+          if (!confirm("Desmarcar a " + med.nome + " das " +
+              hora.replace(":00", "h") + ", registrada às " + registrada +
+              "? Ela volta a ficar como ainda não registrada.")) return;
+          guardarComFeedback(btnDesmarcar, { executar: function () {
+            desmarcarDose(med, hora, hoje);
+            desenharDiario();
+          } });
+        });
+        bloco.appendChild(btnDesmarcar);
         const corrigir = document.createElement("details");
         corrigir.className = "dose-corrigir";
         const titulo = document.createElement("summary");
@@ -1879,18 +1918,6 @@ function desenharDiario() {
           } });
         });
         corrigir.appendChild(btnHora);
-        const btnDesmarcar = document.createElement("button");
-        btnDesmarcar.type = "button";
-        btnDesmarcar.className = "dose-corrigir-btn";
-        btnDesmarcar.textContent = "Desmarcar esta dose";
-        btnDesmarcar.addEventListener("click", function () {
-          if (!confirm("Desmarcar " + med.nome + " das " + hora.replace(":00", "h") + "?")) return;
-          guardarComFeedback(btnDesmarcar, { sincroniza: false, executar: function () {
-            delete estado.doses[hoje][chave];
-            desenharDiario();
-          } });
-        });
-        corrigir.appendChild(btnDesmarcar);
         bloco.appendChild(corrigir);
       }
       caixa.appendChild(bloco);
@@ -1905,7 +1932,7 @@ function desenharDiario() {
     /* v.128: pendente do Diário visível na própria tela (app na rua,
        sem internet): dose/resumo guardados aqui esperando sincronizar. */
     const pendDiario = (estado.fila || []).filter(function (i) {
-      return i.tipo === "dose" || i.tipo === "registro-escrito" || i.tipo === "sintoma";
+      return i.tipo === "dose" || i.tipo === "dose-desmarcar" || i.tipo === "registro-escrito" || i.tipo === "sintoma";
     }).length;
     elCiclo.textContent = (ciclo.total === 0 ? ""
       : ciclo.completo
@@ -6056,6 +6083,33 @@ async function sincronizarDeVerdade() {
               "Registro de Medicação!B" + (indiceDose + 1) + ":G" + (indiceDose + 1),
               doseValores);
           }
+        } else if (item.tipo === "dose-desmarcar") {
+          /* v.189: apaga a linha da dose na planilha Controle de
+             medicação (sem registro fantasma) e deixa a correção
+             no Diário de sintomas. Linha já ausente = já desmarcada,
+             nova tentativa não duplica nem recria. */
+          const nomeDesmarcar = (item.medicacao || "Carbamazepina") +
+            (item.dose ? " — dose: " + item.dose : "");
+          const rDes = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
+          const indiceDes = (rDes.values || []).findIndex(function (l) {
+            return celulaTexto((l || [])[0]) === dataBR(item.data) &&
+              celulaTexto((l || [])[1]).toLowerCase() === nomeDesmarcar.toLowerCase() &&
+              celulaTexto((l || [])[2]) === celulaTexto(item.horarioPrevisto);
+          });
+          if (indiceDes >= 0) {
+            const sheetIdDes = await sheetIdDaGuiaEm(FONTES.diario, "Registro de Medicação");
+            await chamarGoogle("https://sheets.googleapis.com/v4/spreadsheets/" +
+              FONTES.diario + ":batchUpdate", {
+              method: "POST", headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ requests: [{ deleteDimension: {
+                range: { sheetId: sheetIdDes, dimension: "ROWS",
+                  startIndex: indiceDes, endIndex: indiceDes + 1 } } }] })
+            });
+          }
+          await enviarRegistroEscritoDoc(dataBR(item.data),
+            "Medicação: dose das " + horaCurta(item.horarioPrevisto) +
+            " desmarcada no app; volta a constar como não registrada.\n" +
+            marcaRegistroApp(item));
         } else if (item.tipo === "registro-escrito") {
           /* v.177: guia Registro Escrito excluída; documento é o
              registro. Data só entra se houver sintoma ou
@@ -7014,7 +7068,12 @@ async function sincronizarDeVerdade() {
           return nome === n || nome.indexOf(n + " — dose:") === 0;
         });
         const chave = (med ? med.id : nome) + "|" + previsto;
-        if (!estado.doses[hoje][chave]) estado.doses[hoje][chave] = registrado;
+        const desmarcando = (estado.fila || []).some(function (i) {
+          return i.tipo === "dose-desmarcar" && i.data === hoje &&
+            i.horarioPrevisto === previsto && med &&
+            i.medicacao === med.nome;
+        });
+        if (!desmarcando && !estado.doses[hoje][chave]) estado.doses[hoje][chave] = registrado;
       });
     } catch (e) { falhas.push(e.message); } })()
 ,
