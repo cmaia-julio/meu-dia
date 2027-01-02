@@ -2714,7 +2714,7 @@ function desenharFinancas() {
         reais(chequeInfo.comPendentes.usado) + " · disponível " +
         reais(chequeInfo.comPendentes.disponivel)
       : "";
-  // "Não pagas" é o nome único (EXTRATO C6 / RESUMO C6 negativo): valor da
+  // "Não pagas" é o nome único (EXTRATO K6 escondido / RESUMO C6 negativo): valor da
   // planilha + quantidade de contas. Sem "Vai sair" na tela.
   const naoPagasInfo = contasPendentesComFila();
   const naoPagasValor = typeof resumo.naoPagas === "number"
@@ -3937,7 +3937,7 @@ function linhaLegadaParaReduzida(valores, obs) {
 async function lerGuiaFin(guia) {
   // v.139: cartão e cheque moram no EXTRATO; a guia legada do
   // cartão nunca é lida para escrever (dupla contagem).
-  const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J"));
+  const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:K"));
   return linhasExtratoParaLegadas(r.values || []);
 }
 async function gravarLinhaFin(guia, indice, valores) {
@@ -6521,7 +6521,7 @@ async function sincronizarDeVerdade() {
         saldoInicial: desenhoAtual === "reduzido" ? cel(resumo, 2, 2) : cel(extrato, 2, 4),
         entrouRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 2),
         saiuRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 3),
-        naoPagasExtrato: desenhoAtual === "reduzido" ? -cel(extratoBruto, 5, 2) : cel(extrato, 5, 3),
+        naoPagasExtrato: desenhoAtual === "reduzido" ? -(celulaTexto((extratoBruto[5] || [])[10]) ? cel(extratoBruto, 5, 10) : cel(extratoBruto, 5, 2)) : cel(extrato, 5, 3),
         bancos: BANCOS.map(function (b, i) {
           return { nome: b, saldoHoje: cel(resumo, 12 + i, 2),
             saldoInicial: cel(resumo, 12 + i, 3) };
