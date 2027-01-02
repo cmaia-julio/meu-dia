@@ -5716,6 +5716,48 @@ async function sincronizarIndiceSolicitacoesDoc() {
 function tituloRegistroEscrito(texto) {
   return /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(texto || "").trim());
 }
+/* v.192: assinatura do registro pelo app pequena e discreta no
+   documento Diário de sintomas: 8 pt em cinza, sem competir com
+   o relato, mas com data, hora e código legíveis. A regra roda
+   na sincronização, então registro novo, alteração e edição
+   mantêm a assinatura assim, sem duplicar nada. */
+function estiloMarcaRegistroApp(inicio, fim) {
+  return { updateTextStyle: {
+    range: { startIndex: inicio, endIndex: fim },
+    textStyle: {
+      fontSize: { magnitude: 8, unit: "PT" },
+      foregroundColor: { color: { rgbColor: {
+        red: 0.42, green: 0.45, blue: 0.50 } } }
+    },
+    fields: "fontSize,foregroundColor"
+  } };
+}
+function pedidosEstiloMarcasRegistro(doc) {
+  const pedidos = [];
+  ((doc && doc.body && doc.body.content) || []).forEach(function (bloco) {
+    const par = bloco && bloco.paragraph;
+    if (!par) return;
+    const bruto = ((par.elements || []).map(function (el) {
+      return (el.textRun && el.textRun.content) || "";
+    }).join(""));
+    const texto = bruto.trim();
+    if (!/^\[\d{2}:\d{2} - \d{2}\/\d{2}\/\d{4} - registro pelo app: [^\]]+\]$/.test(texto)) return;
+    const inicio = (bloco.startIndex || 0) + bruto.indexOf(texto);
+    const fim = inicio + texto.length;
+    const jaDiscreta = (par.elements || []).filter(function (el) {
+      return el.textRun && el.endIndex > inicio && el.startIndex < fim;
+    }).every(function (el) {
+      const estilo = (el.textRun && el.textRun.textStyle) || {};
+      const cor = (((estilo.foregroundColor || {}).color || {}).rgbColor) || {};
+      return estilo.fontSize && estilo.fontSize.magnitude === 8 &&
+        Math.abs((cor.red || 0) - 0.42) < 0.03 &&
+        Math.abs((cor.green || 0) - 0.45) < 0.03 &&
+        Math.abs((cor.blue || 0) - 0.50) < 0.03;
+    });
+    if (!jaDiscreta) pedidos.push(estiloMarcaRegistroApp(inicio, fim));
+  });
+  return pedidos;
+}
 /* v.177: índice só dos últimos 4 meses; registro antigo continua
    guardado no documento como prontuário, fora do índice. */
 function dataRegistroIndiceRecente(texto, hoje) {
@@ -5872,6 +5914,15 @@ async function sincronizarIndiceRegistroDoc() {
       doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
         DOC_REGISTRO_ESCRITO_ID, {});
     }
+    /* v.192: assinatura pelo app pequena e discreta, inclusive
+       nas que já estavam no documento. Só formatação: nenhum
+       relato é reescrito e nada é apagado. */
+    const estiloMarcas = pedidosEstiloMarcasRegistro(doc);
+    if (estiloMarcas.length) {
+      await gravarPedidosDocRegistro(doc, estiloMarcas);
+      doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+        DOC_REGISTRO_ESCRITO_ID, {});
+    }
     estado.registroEscritoDoc = textoDoDoc(doc).trim();
     return doc;
   } catch (e) {
@@ -5920,6 +5971,8 @@ async function enviarAlteracaoRegistro(item) {
   } else {
     estado.registroEscritoDoc = textoDoDoc(doc).trim();
   }
+  /* v.192: a assinatura da alteração também fica pequena. */
+  await sincronizarIndiceRegistroDoc();
 }
 /* Ciclo fechado: data nova entra no documento como título HEADING_2
    com o texto fiel e no Índice rápido mantido. Já presente, não duplica. */
@@ -7510,8 +7563,13 @@ function desenharSolicitacoes() {
       corpo.className = "ajuda";
       corpo.style.whiteSpace = "pre-wrap";
       corpo.style.marginTop = indiceRegistro ? "18px" : "";
-      corpo.textContent = registro.texto +
-        (registro.marca ? "\n" + registro.marca : "");
+      corpo.textContent = registro.texto;
+      if (registro.marca) {
+        const marca = document.createElement("span");
+        marca.className = "marca-registro-app";
+        marca.textContent = registro.marca;
+        corpo.appendChild(marca);
+      }
       cartao.appendChild(corpo);
       const det = document.createElement("details");
       det.setAttribute("data-chave", "registro-alterar-" + codigo + "-" +
@@ -7711,11 +7769,22 @@ function desenharRegistroEscrito() {
     titulo.textContent = secao.titulo;
     cartao.appendChild(titulo);
     if (secao.corpo) {
-      const corpo = document.createElement("p");
-      corpo.className = "ajuda";
-      corpo.style.whiteSpace = "pre-wrap";
-      corpo.textContent = secao.corpo;
-      cartao.appendChild(corpo);
+      /* v.192: relato no tamanho normal; assinatura do app
+         embaixo, pequena e discreta (.marca-registro-app). */
+      separarRegistrosSecao(secao.corpo).forEach(function (registro, indiceRegistro) {
+        const corpo = document.createElement("p");
+        corpo.className = "ajuda";
+        corpo.style.whiteSpace = "pre-wrap";
+        corpo.style.marginTop = indiceRegistro ? "18px" : "";
+        corpo.textContent = registro.texto;
+        if (registro.marca) {
+          const marca = document.createElement("span");
+          marca.className = "marca-registro-app";
+          marca.textContent = registro.marca;
+          corpo.appendChild(marca);
+        }
+        cartao.appendChild(corpo);
+      });
     }
     const det = document.createElement("details");
     det.setAttribute("data-chave", "registro-alterar-" + codigo);

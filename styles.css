@@ -897,3 +897,8 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 .dose-corrigir-btn { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; color: var(--roxo-escuro); font-size: 14px; }
 
 .dose-desmarcar { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; color: var(--roxo-escuro); font-size: 14px; }
+
+/* v.192: assinatura do registro pelo app pequena e discreta,
+   sem competir com o relato; data, hora e código legíveis. */
+.marca-registro-app{display:block;margin-top:3px;font-size:12px;
+  line-height:1.35;color:#6b7280;font-weight:400;overflow-wrap:anywhere}
