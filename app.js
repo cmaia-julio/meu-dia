@@ -5524,11 +5524,11 @@ async function sincronizarIndiceSolicitacoesDoc() {
 }
 
 /* v.177: Registro escrito em Docs, igual Minhas solicitações:
-   índice rápido por data clicável, título de cada data em HEADING_2
+   sem Índice rápido no documento, título de cada data em HEADING_2
    (alimenta índice lateral nativo do Docs), mão dupla. Planilha
    Diário continua principal das doses; documento é o registro
    textual para abrir e mostrar. Data nova entra no índice do app
-   e no Índice rápido do documento, sem duplicar. */
+   sem recriar Índice rápido no documento. */
 function tituloRegistroEscrito(texto) {
   return /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(texto || "").trim());
 }
@@ -5557,85 +5557,23 @@ function pedidosPromoverTitulosRegistro(doc) {
     });
 }
 function pedidosIndiceRegistroDoc(doc) {
+  /* v.178: Júlio mandou tirar o Índice rápido do documento
+     Registro escrito, só polui. Títulos de data continuam
+     HEADING_2 para o índice lateral nativo do Docs e o índice
+     do app; sincronização apaga o bloco se ele voltar e nunca
+     recria. */
   const paras = paragrafosDocSolicitacoes(doc);
-  const titulos = paras.filter(function (par) {
-    return par.estilo === "HEADING_2" && par.headingId &&
-      tituloRegistroEscrito(par.texto) &&
-      dataRegistroIndiceRecente(par.texto);
-  });
-  if (!titulos.length) return [];
-  const porId = {};
-  titulos.forEach(function (par) { porId[par.headingId] = par; });
-  const ops = [];
   const indiceTitulo = paras.findIndex(function (par) {
     return par.texto === "Índice rápido";
   });
-  const itens = [];
-  if (indiceTitulo >= 0) {
-    for (let i = indiceTitulo + 1; i < paras.length; i++) {
-      if (!/^•\s*/.test(paras[i].texto)) break;
-      itens.push(paras[i]);
-    }
+  if (indiceTitulo < 0) return [];
+  let fim = paras[indiceTitulo].fim;
+  for (let i = indiceTitulo + 1; i < paras.length; i++) {
+    if (!/^•\s*/.test(paras[i].texto)) break;
+    fim = paras[i].fim;
   }
-  const idsNoIndice = {};
-  itens.forEach(function (item) {
-    const headingId = item.links[0] || "";
-    if (!headingId || !porId[headingId] || idsNoIndice[headingId]) {
-      ops.push({ pos: item.inicio, pedidos: [{ deleteContentRange: {
-        range: { startIndex: item.inicio, endIndex: item.fim } } }] });
-      return;
-    }
-    idsNoIndice[headingId] = true;
-    const rotulo = porId[headingId].texto;
-    const atual = item.texto.replace(/^•\s*/, "");
-    if (atual !== rotulo) {
-      const inicioRotulo = item.inicio + item.bruto.indexOf(atual);
-      ops.push({ pos: inicioRotulo, pedidos: [
-        { deleteContentRange: { range: {
-          startIndex: inicioRotulo, endIndex: inicioRotulo + atual.length } } },
-        { insertText: { location: { index: inicioRotulo }, text: rotulo } },
-        estiloLinkIndiceSolicitacao(inicioRotulo,
-          inicioRotulo + rotulo.length, headingId)
-      ] });
-    }
-  });
-  const faltando = titulos.filter(function (par) {
-    return !idsNoIndice[par.headingId];
-  });
-  if (faltando.length) {
-    let pos, texto;
-    if (indiceTitulo >= 0) {
-      pos = itens.length ? itens[itens.length - 1].fim
-        : paras[indiceTitulo].fim;
-      texto = faltando.map(function (par) {
-        return "• " + par.texto + "\n";
-      }).join("");
-    } else {
-      pos = paras.length && !tituloRegistroEscrito(paras[0].texto)
-        ? paras[0].fim : 1;
-      texto = "Índice rápido\n" + faltando.map(function (par) {
-        return "• " + par.texto + "\n";
-      }).join("") + "\n";
-    }
-    const pedidos = [{ insertText: {
-      location: { index: pos }, text: texto } }];
-    if (indiceTitulo < 0) {
-      pedidos.push({ updateTextStyle: {
-        range: { startIndex: pos, endIndex: pos + "Índice rápido".length },
-        textStyle: { bold: true }, fields: "bold" } });
-    }
-    let cursor = pos + (indiceTitulo < 0 ? "Índice rápido\n".length : 0);
-    faltando.forEach(function (par) {
-      pedidos.push(estiloLinkIndiceSolicitacao(
-        cursor + 2, cursor + 2 + par.texto.length, par.headingId));
-      cursor += ("• " + par.texto + "\n").length;
-    });
-    ops.push({ pos: pos, pedidos: pedidos });
-  }
-  ops.sort(function (a, b) { return b.pos - a.pos; });
-  return ops.reduce(function (todos, op) {
-    return todos.concat(op.pedidos);
-  }, []);
+  return [{ deleteContentRange: {
+    range: { startIndex: paras[indiceTitulo].inicio, endIndex: fim } } }];
 }
 async function gravarPedidosDocRegistro(doc, pedidos) {
   const corpo = { requests: pedidos };
@@ -5715,8 +5653,7 @@ async function enviarAlteracaoRegistro(item) {
   }
 }
 /* Ciclo fechado: data nova entra no documento como título HEADING_2
-   com o texto fiel, e no Índice rápido pela sincronização do
-   índice. Já presente, não duplica. */
+   com o texto fiel, sem Índice rápido no documento. Já presente, não duplica. */
 async function enviarRegistroEscritoDoc(dataTexto, textoResumo) {
   if (!dataTexto || !textoResumo) return;
   const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
