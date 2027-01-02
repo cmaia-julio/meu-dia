@@ -944,3 +944,11 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 #tela-turmas .turma-concluidas summary{color:#6d28d9;font-weight:850;
   font-size:19px}
 #tela-turmas .turma-historico{font-size:15px}
+
+/* v.198: Planos de aula por ano — submenus suspensos fechados
+   por padrão, dentro do menu Turmas, botões grandes. */
+#tela-turmas .aula-ano{border:2px solid #c4b5fd;background:#faf7ff;
+  border-radius:16px;padding:6px 14px;margin:0 0 12px}
+#tela-turmas .aula-ano summary{color:#2e1a6b;font-weight:850;
+  font-size:21px;padding:14px 2px;cursor:pointer}
+#tela-turmas .aula-ano .doc-botao{margin:0 0 12px}

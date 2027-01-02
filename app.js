@@ -844,6 +844,7 @@ function abrirTela(nome) {
   tela.classList.add("ativa");
   if (typeof desenharTudo === "function") desenharTudo({ forcar: true });
   if (nome === "profissionais" && typeof atualizarProfissionais === "function") atualizarProfissionais();
+  if (nome === "turmas" && typeof atualizarPlanosAula === "function") atualizarPlanosAula();
   try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
 }
 document.querySelectorAll("#menu button[data-tela]").forEach(function (btn) {
@@ -3908,6 +3909,195 @@ async function atualizarProfissionais() {
    "prazo:"); texto livre vai em Observações e é preservado. */
 const PASTA_AULAS_ID = "1EEHCIPcpUu7FpnXrD2W-H5kOrMByKt2L";
 const PREFIXO_DOC_TURMA = "Tarefas dos discentes — ";
+
+/* v.198: Planos de aula por ano, dentro do menu Turmas, a pedido
+   do Júlio em 02/01/2027. Submenus suspensos, fechados por
+   padrão, um para cada ano/série do 5º ano ao 3º ano do ensino
+   médio. Ao abrir um ano, aparecem os planos daquele ano que
+   estão na pasta AULAS do Drive, separados por disciplina, com
+   botão grande para abrir cada documento. Sincroniza com a
+   pasta: plano que entra aparece no ano certo, plano que sai
+   some, sem duplicar. O que ele fechar continua fechado
+   (data-chave guardado no aparelho). */
+/* PLANOS-PURAS-INICIO */
+const ANOS_AULAS = [
+  { chave: "5ano", rotulo: "5º ano", padroes: [/^5\s*[ºo°]?\s*ano\b/, /^quinto\s+ano\b/] },
+  { chave: "6ano", rotulo: "6º ano", padroes: [/^6\s*[ºo°]?\s*ano\b/, /^sexto\s+ano\b/] },
+  { chave: "7ano", rotulo: "7º ano", padroes: [/^7\s*[ºo°]?\s*ano\b/, /^setimo\s+ano\b/] },
+  { chave: "8ano", rotulo: "8º ano", padroes: [/^8\s*[ºo°]?\s*ano\b/, /^oitavo\s+ano\b/] },
+  { chave: "9ano", rotulo: "9º ano", padroes: [/^9\s*[ºo°]?\s*ano\b/, /^nono\s+ano\b/] },
+  { chave: "1serie", rotulo: "1ª série do ensino médio",
+    padroes: [/^1\s*[ªaºo°]?\s*serie\b/, /^primeir[oa]\s+serie\b/,
+              /^1\s*[ºo°]?\s*ano\s+do\s+ensino\s+medio\b/] },
+  { chave: "2serie", rotulo: "2ª série do ensino médio",
+    padroes: [/^2\s*[ªaºo°]?\s*serie\b/, /^segund[oa]\s+serie\b/,
+              /^2\s*[ºo°]?\s*ano\s+do\s+ensino\s+medio\b/] },
+  { chave: "3serie", rotulo: "3ª série do ensino médio",
+    padroes: [/^3\s*[ªaºo°]?\s*serie\b/, /^terceir[oa]\s+serie\b/,
+              /^3\s*[ºo°]?\s*ano\s+do\s+ensino\s+medio\b/] }
+];
+function normalizarNomeAula(nome) {
+  return String(nome || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "").trim();
+}
+function classificarPlanoAula(nome) {
+  const bruto = String(nome || "").trim();
+  const n = normalizarNomeAula(bruto);
+  /* Documento de tarefas da turma e índice não são plano de ano. */
+  if (/^tarefas dos discentes\b/.test(n)) return null;
+  if (/^indice\b/.test(n)) return null;
+  for (const ano of ANOS_AULAS) {
+    if (ano.padroes.some(function (re) { return re.test(n); })) {
+      const partes = bruto.split(/\s+[—–-]\s+/);
+      const disciplina = partes.length > 1
+        ? partes.slice(1).join(" — ").trim() : bruto;
+      return { anoChave: ano.chave, anoRotulo: ano.rotulo,
+               disciplina: disciplina || bruto };
+    }
+  }
+  return null;
+}
+function agruparPlanosAula(lista) {
+  const vistos = {};
+  const grupos = ANOS_AULAS.map(function (ano) {
+    return { chave: ano.chave, rotulo: ano.rotulo, planos: [] };
+  });
+  (lista || []).forEach(function (doc) {
+    if (!doc || !doc.nome || !doc.link) return;
+    const chaveDoc = doc.link || doc.nome;
+    if (vistos[chaveDoc]) return;
+    vistos[chaveDoc] = true;
+    const c = classificarPlanoAula(doc.nome);
+    if (!c) return;
+    const grupo = grupos.find(function (g) { return g.chave === c.anoChave; });
+    if (grupo) grupo.planos.push({ nome: doc.nome, link: doc.link,
+                                   disciplina: c.disciplina });
+  });
+  grupos.forEach(function (g) {
+    g.planos.sort(function (a, b) {
+      return a.disciplina.localeCompare(b.disciplina, "pt-BR");
+    });
+  });
+  return grupos;
+}
+/* PLANOS-PURAS-FIM */
+function planosAulaGuardados() {
+  try {
+    const guardados = JSON.parse(
+      localStorage.getItem("meu-dia-planos-aulas") || "null");
+    if (guardados && Array.isArray(guardados.planos)) return guardados;
+  } catch (e) {}
+  /* Lista inicial conhecida da pasta AULAS em 02/01/2027; a
+     primeira leitura da pasta substitui, sem duplicar. */
+  const base = "https://docs.google.com/document/d/";
+  const fim = "/edit?usp=drivesdk";
+  const ini = function (nome, id) { return { nome: nome, link: base + id + fim }; };
+  return { indice: ini("ÍNDICE PLANOS DE AULA",
+      "1DP52GNBGV9vIn8SntwV5TlusbVMNLhrkXM0tQ_FVcE8"), planos: [
+    ini("5º ano do ensino fundamental — Formação de leitores", "1ApZ621JKvECTn6S5eDIIAQeRHT0KSVDYeOHnrA1dA3s"),
+    ini("5º ano do ensino fundamental — Gramática", "1AO-dXES5PCKQJS1WaxhC_tCPGCrHDVcUorcekqV6ohw"),
+    ini("6º ano do ensino fundamental — Formação de leitores", "1Os5xSauv6JDOhZ-PFvouiaij5rJPOxoFPcQvuHZhNsY"),
+    ini("6º ano do ensino fundamental — Gramática", "1-lxrbi35gC1yiBSWECjwoDGQrBZ_7S8gBJm2TGMclBE"),
+    ini("7º ano do ensino fundamental — Formação de leitores", "1Tf698YcJyMhRKFSF2OIod3OkcOR1dh_LA7uB--8IG9I"),
+    ini("7º ano do ensino fundamental — Gramática", "1VyoU4eZGV-L63N4R8Xt5TaQDLA1EboVGeX_FUkp38d8"),
+    ini("8º ano do ensino fundamental — Formação de leitores", "11GqBSJ5tckKWb1sxUyJi9Qy38GNTM_wn-h4h24lSgr4"),
+    ini("8º ano do ensino fundamental — Gramática", "12uoVbaWg4FslsdtG85OTjSgIPXw2BkdM-9pUsfI0fD0"),
+    ini("9º ano do ensino fundamental — Formação de leitores", "1vqduD7n_LkBFsbfNlPPjSd2jtbBeNjQ0vMfMyqKEnl8"),
+    ini("9º ano do ensino fundamental — Gramática", "1ApRaJ1PZOWfZktywIFb71T3fu17pYBMKyNcDLtVCanc"),
+    ini("1ª série do ensino médio — Formação de leitores", "1v9DeKpr-LGQQWqc2z3bLeFoHS5-j1jz_wiWdWk60Px0"),
+    ini("1ª série do ensino médio — Gramática e Redação", "1MKiv9RchUeIXrobsHZbyleBgbHR5OPsumaVjXD33J9w"),
+    ini("1ª série do ensino médio — Literatura", "1FATsA_aXIYDkwsSOHIDvQv-ke7NGCMfaSsLnfXKAxtg"),
+    ini("2ª série do ensino médio — Formação de leitores", "1nYENFaSWsVRl1vEthjxAV_7NaYXuLA8ZqsijYIPAWVI"),
+    ini("2ª série do ensino médio — Gramática e Redação", "11jVzlLnbL9MWGZ3INY3oIUByvRvEVgOU8JQxjhL6Bhg"),
+    ini("2ª série do ensino médio — Literatura", "1ymmNeAWLBn27crTQVMz2z332bpln5NDo7xjOXxBWi34"),
+    ini("3ª série do ensino médio — Formação de leitores", "1C5bVUv2MpjNw-o8WTylWK6mDeMhvYjiXUFd9pNcFtUc"),
+    ini("3ª série do ensino médio — Gramática e Redação", "13TtrX9tYvmuNfHZU859QWCzCydOGQe2hzTTyGSHw55I"),
+    ini("3ª série do ensino médio — Literatura", "1ky9ERM3PJbpY5Ff0xTV0kVIQMwmw3YEYDCKTp-COdo8")
+  ] };
+}
+function desenharPlanosAula(dados, aviso) {
+  const caixa = document.getElementById("aulas-anos");
+  const status = document.getElementById("aulas-anos-status");
+  if (!caixa) return;
+  const lista = (dados && dados.planos) || [];
+  caixa.innerHTML = "";
+  if (dados && dados.indice && dados.indice.link) {
+    const linkIndice = document.createElement("a");
+    linkIndice.className = "link-fonte link-grande doc-botao";
+    linkIndice.href = dados.indice.link;
+    linkIndice.target = "_blank"; linkIndice.rel = "noopener";
+    linkIndice.textContent = "📄 Índice dos planos de aula";
+    caixa.appendChild(linkIndice);
+  }
+  agruparPlanosAula(lista).forEach(function (grupo) {
+    const det = document.createElement("details");
+    det.className = "aula-ano";
+    det.setAttribute("data-chave", "aulas-ano-" + grupo.chave);
+    const sum = document.createElement("summary");
+    sum.textContent = "🎓 " + grupo.rotulo +
+      (grupo.planos.length ? " (" + grupo.planos.length + ")" : "");
+    det.appendChild(sum);
+    if (!grupo.planos.length) {
+      const vazio = document.createElement("p");
+      vazio.className = "ajuda";
+      vazio.textContent = "Nenhum plano deste ano na pasta AULAS por enquanto.";
+      det.appendChild(vazio);
+    }
+    grupo.planos.forEach(function (plano) {
+      const link = document.createElement("a");
+      link.className = "link-fonte link-grande doc-botao";
+      link.href = plano.link; link.target = "_blank"; link.rel = "noopener";
+      link.textContent = "📄 " + plano.disciplina;
+      link.title = plano.nome;
+      det.appendChild(link);
+    });
+    caixa.appendChild(det);
+  });
+  aplicarDetalhesGuardados(caixa);
+  if (status) status.textContent = aviso || "";
+}
+function desenharPlanosAulaGuardados() {
+  desenharPlanosAula(planosAulaGuardados(), "");
+}
+async function atualizarPlanosAula() {
+  desenharPlanosAula(planosAulaGuardados(),
+    "Atualizando os planos da pasta AULAS…");
+  if (!navigator.onLine || !estado.config.clientId) {
+    desenharPlanosAula(planosAulaGuardados(),
+      "Sem internet agora: mostrando a última lista guardada neste aparelho.");
+    return false;
+  }
+  try {
+    await pedirToken();
+    const q = encodeURIComponent("'" + PASTA_AULAS_ID +
+      "' in parents and trashed=false");
+    const dados = await chamarGoogle(
+      "https://www.googleapis.com/drive/v3/files?q=" + q +
+      "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink)");
+    const arquivos = (dados.files || []).filter(function (f) {
+      return f.webViewLink &&
+        f.mimeType !== "application/vnd.google-apps.folder";
+    });
+    const indiceArq = arquivos.find(function (f) {
+      return /^indice\b/.test(normalizarNomeAula(f.name));
+    });
+    const lista = arquivos
+      .filter(function (f) { return classificarPlanoAula(f.name); })
+      .map(function (f) { return { nome: f.name, link: f.webViewLink }; });
+    const guardado = { planos: lista,
+      indice: indiceArq ? { nome: indiceArq.name, link: indiceArq.webViewLink } : null };
+    try { localStorage.setItem("meu-dia-planos-aulas",
+      JSON.stringify(guardado)); } catch (e) {}
+    desenharPlanosAula(guardado, "");
+    return true;
+  } catch (e) {
+    desenharPlanosAula(planosAulaGuardados(),
+      "Não consegui atualizar os planos agora (" + e.message +
+      "). Mostrando a última lista guardada; toque em Sincronizar e " +
+      "autorize o acesso ao Drive se o Google pedir.");
+    return false;
+  }
+}
 function turmasEstado() {
   if (!estado.turmas || typeof estado.turmas !== "object") {
     estado.turmas = { escola: "", escolaAtualizadoEm: "", lista: [] };
@@ -8221,6 +8411,12 @@ async function sincronizarDeVerdade() {
     (async function () { try {
       await sincronizarTurmasDocs();
     } catch (e) { falhas.push(e.message); } })()
+,
+    // v.198: planos de aula por ano sincronizados com a pasta
+    // AULAS; plano que entra aparece, plano que sai some.
+    (async function () { try {
+      await atualizarPlanosAula();
+    } catch (e) { falhas.push(e.message); } })()
 
 ,
     ]) { await passo; }
@@ -9095,7 +9291,7 @@ function desenharTudo(opcoes) {
     "tela-orcamentos": [desenharOrcamentos],
     "tela-pedagogico": [desenharPedagogico],
     "tela-planilhas": [desenharPlanilhas],
-    "tela-turmas": [desenharTurmas]
+    "tela-turmas": [desenharTurmas, desenharPlanosAulaGuardados]
   };
   const desenharAgora = [desenharCabecalho, desenharFila]
     .concat(porTela[telaAtivaId] || [desenharResumo, desenharCompromissos]);

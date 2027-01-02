@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=197">
+<link rel="stylesheet" href="styles.css?v=198">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.197</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.198</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -401,7 +401,7 @@
        turma sincroniza com um documento próprio no Google Docs,
        na pasta AULAS, identificado por série/turma. -->
   <section id="tela-turmas" class="tela">
-    <h2>Turmas</h2>
+    <h2>Turmas e aulas</h2>
     <div class="cartao">
       <form id="form-turmas-escola">
         <label>Nome da escola
@@ -409,6 +409,12 @@
         </label>
         <button type="submit" class="grande">Salvar nome da escola</button>
       </form>
+    </div>
+    <div class="cartao">
+      <h3>Planos de aula por ano</h3>
+      <p class="ajuda">Toque em um ano para abrir o submenu suspenso. Dentro dele ficam os planos de aula daquele ano, separados por disciplina, sincronizados com a pasta AULAS do Drive: plano que entra na pasta aparece aqui, plano que sai some.</p>
+      <p id="aulas-anos-status" class="ajuda" role="status"></p>
+      <div id="aulas-anos"></div>
     </div>
     <div class="cartao">
       <h3>Nova turma</h3>
@@ -508,11 +514,11 @@
 </main>
 
 <footer>
-  <p>v.197. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.198. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=197"></script>
+<script src="app.js?v=198"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
