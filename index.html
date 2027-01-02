@@ -7,11 +7,11 @@
 <title>Meu dia — app offline do Júlio</title>
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="styles.css?v=182">
+<link rel="stylesheet" href="styles.css?v=183">
 <style>#aviso-grande{display:none}#aviso-grande.mostrar{display:flex}</style></head>
 <body>
 <header>
-  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.182</span></h1>
+  <h1>Meu dia <span style="font-size:13px;opacity:.55;font-weight:400">v.183</span></h1>
   <p id="data-hoje"></p>
   <!-- v.140: notificações enxutas numa linha só, com botão de apagar.
        Apagar limpa o aviso da tela; não apaga dados, pendentes nem
@@ -47,28 +47,6 @@
          sentido na agenda). No lugar, botão de Tarefas e botão de
          Eventos, cada um em lista suspensa. Lançamento continua
          dentro de Finanças. Fechado continua fechado (data-chave). -->
-    <!-- v.182: Novo compromisso volta em menu suspenso fechado
-         (Júlio, 02/01/2027). Sem hora = tarefa no Google Tarefas;
-         com hora = evento no Google Agenda. Fechado continua
-         fechado (data-chave), mão dupla pela fila de sincronização. -->
-    <details class="lista-suspensa-hoje" data-chave="hoje-novo-compromisso">
-      <summary class="btn-lista-suspensa"><span>➕ Novo compromisso</span><span class="seta-suspensa" aria-hidden="true">▾</span></summary>
-      <form id="form-novo-compromisso">
-        <label>O que?
-          <input id="novo-compromisso-texto" type="text" placeholder="Ex.: comprar remédio ou consulta" autocomplete="off" required>
-        </label>
-        <label>Data (opcional)
-          <input id="novo-compromisso-data" type="date">
-          <small class="ajuda">Em branco entra hoje.</small>
-        </label>
-        <label>Hora (opcional)
-          <input id="novo-compromisso-hora" type="time">
-          <small class="ajuda">Sem hora: tarefa, vai para o Google Tarefas. Com hora: evento, vai para o Google Agenda.</small>
-        </label>
-        <button type="submit" class="grande">Adicionar</button>
-        <p id="novo-compromisso-status" class="ajuda" role="status"></p>
-      </form>
-    </details>
     <details class="lista-suspensa-hoje" data-chave="hoje-tarefas">
       <summary class="btn-lista-suspensa"><span id="rotulo-tarefas-hoje">✅ Tarefas de hoje</span><span class="seta-suspensa" aria-hidden="true">▾</span></summary>
       <ul id="lista-tarefas-hoje" class="lista simples"></ul>
@@ -464,11 +442,11 @@
 </main>
 
 <footer>
-  <p>v.182. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
+  <p>v.183. Funciona sem internet. Sem Muse, sem IA: os dados ficam neste aparelho até você sincronizar ou exportar o backup.</p>
 </footer>
 
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="app.js?v=182"></script>
+<script src="app.js?v=183"></script>
 <div id="aviso-grande" hidden style="position:fixed;inset:0;background:rgba(20,60,30,.92);color:#fff;align-items:center;justify-content:center;text-align:center;font-size:34px;font-weight:800;padding:24px;z-index:99" onclick="this.hidden=true;this.style.display='none'">✅ Lançamento realizado!</div>
 </body>
 </html>
