@@ -417,9 +417,15 @@ function migrarEstado() {
   }
   estado.turmas.lista.forEach(function (turma) {
     if (!Array.isArray(turma.tarefas)) turma.tarefas = [];
+    // v.201: trava de remoção das tarefas das turmas e campos
+    // novos, sem apagar nada do aparelho.
+    if (!Array.isArray(turma.removidas)) turma.removidas = [];
     turma.tarefas.forEach(function (t) {
       if (!Array.isArray(t.subtarefas)) t.subtarefas = [];
       if (!Array.isArray(t.historico)) t.historico = [];
+      if (typeof t.tipo !== "string") t.tipo = "";
+      if (typeof t.disciplina !== "string") t.disciplina = "";
+      if (typeof t.observacao !== "string") t.observacao = "";
     });
   });
 }
@@ -4297,8 +4303,15 @@ function gerarTextoDocTurma(turma, escola, escolaAtualizadoEm) {
     "ficar em branco. Para adiar, troque a data depois de “prazo:”. " +
     "Não apague os códigos entre colchetes.");
   const escreverTarefa = function (t) {
-    linhas.push((t.feita ? "☑ " : "☐ ") + t.tema + " | prazo: " +
-      (t.prazo ? prazoBR(t.prazo) : "em branco") +
+    // v.201: tipo, disciplina e observação na mesma linha, no
+    // mesmo formato; linha antiga sem eles continua valendo.
+    let linhaTarefa = (t.feita ? "☑ " : "☐ ") + t.tema;
+    if (t.tipo) linhaTarefa += " | tipo: " + t.tipo;
+    if (t.disciplina) linhaTarefa += " | disciplina: " + t.disciplina;
+    linhaTarefa += " | prazo: " +
+      (t.prazo ? prazoBR(t.prazo) : "em branco");
+    if (t.observacao) linhaTarefa += " | obs: " + t.observacao;
+    linhas.push(linhaTarefa +
       " [tarefa:" + t.id + "; atualizado:" + (t.atualizadoEm || "") + "]");
     (t.subtarefas || []).forEach(function (s) {
       linhas.push("  " + (s.feita ? "☑ " : "☐ ") + s.texto +
@@ -4318,6 +4331,12 @@ function gerarTextoDocTurma(turma, escola, escolaAtualizadoEm) {
   const concluidas = (turma.tarefas || []).filter(function (t) { return t.feita; });
   if (!concluidas.length) linhas.push("Nenhuma tarefa concluída.");
   concluidas.forEach(escreverTarefa);
+  // v.201: trava de remoção também no documento, para a tarefa
+  // excluída não ressuscitar em outro aparelho nem em releitura.
+  (turma.removidas || []).forEach(function (r) {
+    if (r && r.id) linhas.push("[removida:" + r.id + "; em:" +
+      (r.removidoEm || "") + "]");
+  });
   linhas.push("");
   linhas.push("Observações");
   if (turma.observacoes) linhas.push(turma.observacoes);
@@ -4325,7 +4344,7 @@ function gerarTextoDocTurma(turma, escola, escolaAtualizadoEm) {
 }
 function analisarTextoDocTurma(texto) {
   const resultado = { turmaId: "", escola: "", escolaAtualizadoEm: "",
-    serieTurma: "", tarefas: [], observacoes: "" };
+    serieTurma: "", tarefas: [], observacoes: "", removidas: [] };
   const observacoes = [];
   let secao = "", tarefaAtual = null, emObservacoes = false;
   String(texto || "").split("\n").forEach(function (linhaBruta) {
@@ -4351,6 +4370,12 @@ function analisarTextoDocTurma(texto) {
       resultado.escolaAtualizadoEm = (mTurma[2] || "").trim();
       return;
     }
+    const mRemovida = limpa.match(/^\[removida:([^;\]]+)(?:;\s*em:([^\]]*))?\]$/);
+    if (mRemovida) {
+      resultado.removidas.push({ id: mRemovida[1].trim(),
+        removidoEm: (mRemovida[2] || "").trim() });
+      return;
+    }
     if (/^Como usar:/i.test(limpa)) return;
     if (/^Pendentes$/i.test(limpa)) { secao = "pendentes"; return; }
     if (/^Concluídas$/i.test(limpa)) { secao = "concluidas"; return; }
@@ -4368,14 +4393,28 @@ function analisarTextoDocTurma(texto) {
       });
       return;
     }
-    const mTarefa = limpa.match(/^([☐☑])\s+(.+?)(?:\s*\|\s*prazo:\s*([^[]+?))?\s*(?:\[tarefa:([^;\]]+)(?:;\s*atualizado:([^\]]*))?\])?\s*$/);
+    const mTarefa = limpa.match(/^([☐☑])\s+(.+?)\s*(?:\[tarefa:([^;\]]+)(?:;\s*atualizado:([^\]]*))?\])?\s*$/);
     if (mTarefa && secao) {
+      // v.201: segmentos "chave: valor" depois do tema; linha
+      // antiga só com prazo continua sendo lida do mesmo jeito.
+      const segmentos = mTarefa[2].split(/\s+\|\s+/);
+      const campos = { tema: segmentos[0].trim(), tipo: "",
+        disciplina: "", prazo: "", observacao: "" };
+      segmentos.slice(1).forEach(function (seg) {
+        const mSeg = seg.match(/^(tipo|disciplina|prazo|obs):\s*(.*)$/i);
+        if (!mSeg) { campos.tema += " | " + seg.trim(); return; }
+        const chave = mSeg[1].toLowerCase();
+        if (chave === "prazo") campos.prazo = prazoISO(mSeg[2]);
+        else if (chave === "obs") campos.observacao = mSeg[2].trim();
+        else campos[chave] = mSeg[2].trim();
+      });
       tarefaAtual = {
-        id: mTarefa[4] ? mTarefa[4].trim() : "",
-        tema: mTarefa[2].trim(),
-        prazo: prazoISO(mTarefa[3] || ""),
+        id: mTarefa[3] ? mTarefa[3].trim() : "",
+        tema: campos.tema, tipo: campos.tipo,
+        disciplina: campos.disciplina, observacao: campos.observacao,
+        prazo: campos.prazo,
         feita: mTarefa[1] === "☑",
-        atualizadoEm: (mTarefa[5] || "").trim(),
+        atualizadoEm: (mTarefa[4] || "").trim(),
         historico: [], subtarefas: []
       };
       resultado.tarefas.push(tarefaAtual);
@@ -4393,13 +4432,85 @@ function _baseTarefa(t) {
   return t && t.base ? t.base : null;
 }
 function _camposTarefa(t) {
-  return { tema: t.tema, prazo: t.prazo || "", feita: !!t.feita };
+  return { tema: t.tema, tipo: t.tipo || "",
+    disciplina: t.disciplina || "", observacao: t.observacao || "",
+    prazo: t.prazo || "", feita: !!t.feita };
+}
+/* v.201: ajudantes puros da tela nova das turmas. */
+function seloPrazoTurma(prazo, hoje, feita) {
+  if (feita || !prazo) return null;
+  if (prazo < hoje) return { chave: "vencida", rotulo: "vencida" };
+  if (prazo === hoje) return { chave: "hoje", rotulo: "hoje" };
+  const d = new Date(hoje + "T12:00:00");
+  d.setDate(d.getDate() + 1);
+  const amanha = d.getFullYear() + "-" +
+    String(d.getMonth() + 1).padStart(2, "0") + "-" +
+    String(d.getDate()).padStart(2, "0");
+  if (prazo === amanha) return { chave: "amanha", rotulo: "amanhã" };
+  return null;
+}
+function ordenarPendentesTurma(tarefas) {
+  return (tarefas || []).filter(function (t) { return !t.feita; })
+    .slice().sort(function (a, b) {
+      if (!a.prazo && !b.prazo) return 0;
+      if (!a.prazo) return 1;
+      if (!b.prazo) return -1;
+      return a.prazo < b.prazo ? -1 : (a.prazo > b.prazo ? 1 : 0);
+    });
+}
+function contagemTurma(tarefas, hoje) {
+  const pendentes = (tarefas || []).filter(function (t) { return !t.feita; });
+  const vencidas = pendentes.filter(function (t) {
+    return t.prazo && t.prazo < hoje;
+  }).length;
+  return { pendentes: pendentes.length, vencidas: vencidas,
+    texto: pendentes.length +
+      (pendentes.length === 1 ? " pendente" : " pendentes") +
+      (vencidas ? " · " + vencidas +
+        (vencidas === 1 ? " vencida" : " vencidas") : "") };
+}
+function tarefaIgualTurma(tarefas, nova) {
+  const norm = function (s) {
+    return String(s || "").trim().toLowerCase().replace(/\s+/g, " ");
+  };
+  return (tarefas || []).find(function (t) {
+    return norm(t.tema) === norm(nova.tema) &&
+      (t.prazo || "") === (nova.prazo || "") &&
+      norm(t.tipo) === norm(nova.tipo) &&
+      norm(t.disciplina) === norm(nova.disciplina);
+  }) || null;
+}
+function ultimaDisciplinaTurma(tarefas) {
+  const lista = (tarefas || []).filter(function (t) { return t.disciplina; });
+  if (!lista.length) return "";
+  return lista.slice().sort(function (a, b) {
+    return String(b.atualizadoEm || b.criadoEm || "")
+      .localeCompare(String(a.atualizadoEm || a.criadoEm || ""));
+  })[0].disciplina;
+}
+function unirRemovidasTurma(a, b) {
+  const por = {};
+  (a || []).concat(b || []).forEach(function (r) {
+    if (!r || !r.id) return;
+    if (!por[r.id] || String(r.removidoEm || "") >
+        String(por[r.id].removidoEm || "")) {
+      por[r.id] = { id: r.id, removidoEm: r.removidoEm || "" };
+    }
+  });
+  return Object.keys(por).map(function (id) { return por[id]; });
 }
 function _camposSub(s) { return { texto: s.texto, feita: !!s.feita }; }
-function mesclarSubtarefas(locais, doDoc, docModificadoEm, agoraISO) {
+function mesclarSubtarefas(locais, doDoc, docModificadoEm, agoraISO,
+    removidas) {
   const resultado = [];
   const idsDoc = {};
+  const travadas = {};
+  (removidas || []).forEach(function (r) {
+    if (r && r.id) travadas[r.id] = r.removidoEm || "";
+  });
   (doDoc || []).forEach(function (sDoc) {
+    if (sDoc.id && travadas[sDoc.id] !== undefined &&
+        String(sDoc.atualizadoEm || "") <= travadas[sDoc.id]) return;
     const local = (locais || []).find(function (s) { return s.id && s.id === sDoc.id; });
     if (!local) {
       resultado.push({ id: sDoc.id || ("sub-doc-" + resultado.length + "-" +
@@ -4429,6 +4540,8 @@ function mesclarSubtarefas(locais, doDoc, docModificadoEm, agoraISO) {
   });
   (locais || []).forEach(function (local) {
     if (idsDoc[local.id]) return;
+    if (local.id && travadas[local.id] !== undefined &&
+        String(local.atualizadoEm || "") <= travadas[local.id]) return;
     if (local.sincronizada) {
       /* Sumiu do documento: foi apagada lá. Só fica se foi mexida
          aqui depois da última sincronização e mais recentemente
@@ -4464,19 +4577,29 @@ function mesclarTurmaComDoc(turma, doc, escolaLocal, escolaAtualizadoLocal,
   }
   const tarefas = [];
   const idsDoc = {};
+  // v.201: trava de remoção unida dos dois lados; tarefa ou
+  // subtarefa travada não volta, venha do documento ou daqui.
+  const removidas = unirRemovidasTurma(turma.removidas, doc.removidas);
+  mesclada.removidas = removidas;
+  const travadas = {};
+  removidas.forEach(function (r) { travadas[r.id] = r.removidoEm || ""; });
   (doc.tarefas || []).forEach(function (tDoc, indice) {
+    if (tDoc.id && travadas[tDoc.id] !== undefined &&
+        String(tDoc.atualizadoEm || "") <= travadas[tDoc.id]) return;
     const local = (turma.tarefas || []).find(function (t) {
       return t.id && t.id === tDoc.id;
     });
     if (!local) {
       const nova = { id: tDoc.id || ("tarefa-doc-" + indice + "-" +
-          tDoc.tema.length), tema: tDoc.tema, prazo: tDoc.prazo || "",
+          tDoc.tema.length), tema: tDoc.tema, tipo: tDoc.tipo || "",
+        disciplina: tDoc.disciplina || "",
+        observacao: tDoc.observacao || "", prazo: tDoc.prazo || "",
         feita: !!tDoc.feita, criadoEm: agoraISO,
         atualizadoEm: tDoc.atualizadoEm || agoraISO, sincronizada: true,
         historico: tDoc.historico || [], subtarefas: [] };
       nova.base = _camposTarefa(nova);
       nova.subtarefas = mesclarSubtarefas([], tDoc.subtarefas,
-        docModificadoEm, agoraISO);
+        docModificadoEm, agoraISO, removidas);
       tarefas.push(nova);
       return;
     }
@@ -4496,6 +4619,8 @@ function mesclarTurmaComDoc(turma, doc, escolaLocal, escolaAtualizadoLocal,
       if (historico.indexOf(h) < 0) historico.push(h);
     });
     const mescladaTarefa = { id: local.id, tema: vencedora.tema,
+      tipo: vencedora.tipo || "", disciplina: vencedora.disciplina || "",
+      observacao: vencedora.observacao || "",
       prazo: vencedora.prazo || "", feita: !!vencedora.feita,
       criadoEm: local.criadoEm || agoraISO,
       atualizadoEm: vencedora === tDoc
@@ -4504,20 +4629,44 @@ function mesclarTurmaComDoc(turma, doc, escolaLocal, escolaAtualizadoLocal,
       sincronizada: vencedora !== local || !localMudou,
       historico: historico,
       subtarefas: mesclarSubtarefas(local.subtarefas, tDoc.subtarefas,
-        docModificadoEm, agoraISO),
+        docModificadoEm, agoraISO, removidas),
       base: vencedora === tDoc ? _camposTarefa(tDoc) : local.base };
     tarefas.push(mescladaTarefa);
   });
   (turma.tarefas || []).forEach(function (local) {
     if (idsDoc[local.id]) return;
+    if (local.id && travadas[local.id] !== undefined &&
+        String(local.atualizadoEm || "") <= travadas[local.id]) return;
     if (local.sincronizada) {
       const base = _baseTarefa(local) || _camposTarefa(local);
       const localMudou = !_igualTurma(_camposTarefa(local), base);
-      if (!localMudou || (local.atualizadoEm || "") <= (docModificadoEm || "")) return;
+      /* Restaurada pelo Desfazer depois da exclusão: fica, mesmo
+         sem estar no documento ainda. */
+      const restaurada = travadas[local.id] !== undefined &&
+        String(local.atualizadoEm || "") > travadas[local.id];
+      if (!restaurada &&
+          (!localMudou || (local.atualizadoEm || "") <= (docModificadoEm || ""))) return;
     }
-    tarefas.push(JSON.parse(JSON.stringify(local)));
+    const copiaLocal = JSON.parse(JSON.stringify(local));
+    copiaLocal.subtarefas = (copiaLocal.subtarefas || [])
+      .filter(function (s) {
+        return travadas[s.id] === undefined ||
+          String(s.atualizadoEm || "") > travadas[s.id];
+      });
+    tarefas.push(copiaLocal);
   });
   mesclada.tarefas = tarefas;
+  const vivos = {};
+  tarefas.forEach(function (t) {
+    vivos[t.id] = t.atualizadoEm || "";
+    (t.subtarefas || []).forEach(function (sub) {
+      vivos[sub.id] = sub.atualizadoEm || "";
+    });
+  });
+  mesclada.removidas = removidas.filter(function (r) {
+    return !(vivos[r.id] !== undefined &&
+      String(vivos[r.id]) > String(r.removidoEm || ""));
+  });
   if (doc.observacoes && doc.observacoes !== (turma.observacoes || "")) {
     const baseObs = turma.observacoesBase === undefined
       ? null : turma.observacoesBase;
@@ -4751,6 +4900,53 @@ async function sincronizarTurmasDocs() {
     }
   });
 }
+/* v.201: exclusão com Desfazer por alguns segundos. */
+let ultimaExclusaoTurma = null;
+let temporizadorExclusaoTurma = null;
+function registrarExclusaoTurma(turma, removidas, restaurar) {
+  ultimaExclusaoTurma = { turmaId: turma.id,
+    rotulo: removidas.rotulo, restaurar: restaurar,
+    expira: Date.now() + 12000 };
+  if (temporizadorExclusaoTurma) clearTimeout(temporizadorExclusaoTurma);
+  temporizadorExclusaoTurma = setTimeout(function () {
+    ultimaExclusaoTurma = null;
+    desenharTurmas();
+  }, 12000);
+}
+function travarRemocaoTurma(turma, id) {
+  if (!Array.isArray(turma.removidas)) turma.removidas = [];
+  turma.removidas = unirRemovidasTurma(turma.removidas,
+    [{ id: id, removidoEm: new Date().toISOString() }]);
+}
+function destravarRemocaoTurma(turma, id) {
+  turma.removidas = (turma.removidas || []).filter(function (r) {
+    return r.id !== id;
+  });
+}
+const TIPOS_TAREFA_TURMA = ["Casa", "Classe", "Prova", "Trabalho"];
+function campoTipoTurma(nome, selecionado) {
+  const caixa = document.createElement("fieldset");
+  caixa.className = "turma-tipo";
+  const legenda = document.createElement("legend");
+  legenda.textContent = "Tipo";
+  caixa.appendChild(legenda);
+  TIPOS_TAREFA_TURMA.forEach(function (tipo) {
+    const rotulo = document.createElement("label");
+    rotulo.className = "turma-tipo-opcao";
+    const radio = document.createElement("input");
+    radio.type = "radio"; radio.name = nome; radio.value = tipo;
+    radio.checked = selecionado === tipo;
+    const texto = document.createElement("span");
+    texto.textContent = tipo;
+    rotulo.append(radio, texto);
+    caixa.appendChild(rotulo);
+  });
+  return caixa;
+}
+function tipoEscolhidoTurma(form) {
+  const marcado = form.querySelector('input[type="radio"]:checked');
+  return marcado ? marcado.value : "";
+}
 function desenharTurmas() {
   const caixa = document.getElementById("turmas-lista");
   if (!caixa) return;
@@ -4770,17 +4966,46 @@ function desenharTurmas() {
         "de “prazo:”; texto livre vai em Observações.";
   }
   caixa.innerHTML = "";
+  if (ultimaExclusaoTurma && ultimaExclusaoTurma.expira > Date.now()) {
+    const barra = document.createElement("div");
+    barra.className = "turma-desfazer";
+    const textoBarra = document.createElement("span");
+    textoBarra.textContent = ultimaExclusaoTurma.rotulo;
+    const btnDesfazer = document.createElement("button");
+    btnDesfazer.type = "button";
+    btnDesfazer.textContent = "Desfazer";
+    btnDesfazer.addEventListener("click", function () {
+      const exclusao = ultimaExclusaoTurma;
+      ultimaExclusaoTurma = null;
+      if (temporizadorExclusaoTurma) clearTimeout(temporizadorExclusaoTurma);
+      const turma = dados.lista.find(function (t) {
+        return t.id === exclusao.turmaId;
+      });
+      if (turma) { exclusao.restaurar(turma); tocarTurma(turma); }
+      else desenharTurmas();
+    });
+    barra.append(textoBarra, btnDesfazer);
+    caixa.appendChild(barra);
+  }
   if (!dados.lista.length) {
-    caixa.innerHTML = '<p class="ajuda">Nenhuma turma ainda. Crie a primeira ' +
-      'acima, por exemplo “6º ano A”.</p>';
+    const vazio = document.createElement("p");
+    vazio.className = "ajuda";
+    vazio.textContent = "Nenhuma turma ainda. Crie a primeira " +
+      "acima, por exemplo “6º ano A”.";
+    caixa.appendChild(vazio);
     return;
   }
   dados.lista.forEach(function (turma) {
+    if (!Array.isArray(turma.removidas)) turma.removidas = [];
     const bloco = document.createElement("section");
     bloco.className = "cartao turma-bloco";
     const titulo = document.createElement("h3");
     titulo.textContent = "🎓 " + turma.serieTurma;
     bloco.appendChild(titulo);
+    const contagem = document.createElement("p");
+    contagem.className = "turma-contagem";
+    contagem.textContent = contagemTurma(turma.tarefas, hojeISO()).texto;
+    bloco.appendChild(contagem);
     if (turma.docLink) {
       const link = document.createElement("a");
       link.className = "link-fonte";
@@ -4802,27 +5027,59 @@ function desenharTurmas() {
         "pelo botão acima; mova-o para a pasta AULAS no Drive quando puder.";
       bloco.appendChild(avisoFora);
     }
+    /* v.201: lançar só abre ao tocar; a tela abre nas tarefas. */
+    const novaTarefa = document.createElement("details");
+    novaTarefa.className = "turma-nova";
+    novaTarefa.setAttribute("data-chave", "turma-nova-" + turma.id);
+    const resumoNova = document.createElement("summary");
+    resumoNova.textContent = "+ Nova tarefa";
+    novaTarefa.appendChild(resumoNova);
     const formNova = document.createElement("form");
     formNova.className = "turma-nova-tarefa";
     formNova.innerHTML =
       '<label>Tema/Assunto resumido' +
       '<input type="text" class="turma-tema" autocomplete="off" ' +
-      'placeholder="Ex.: leitura do conto e perguntas"></label>' +
+      'placeholder="Ex.: leitura do conto e perguntas"></label>';
+    formNova.appendChild(campoTipoTurma("tipo-nova-" + turma.id, "Casa"));
+    const camposNova = document.createElement("div");
+    camposNova.innerHTML =
+      '<label>Disciplina' +
+      '<input type="text" class="turma-disciplina" autocomplete="off" ' +
+      'placeholder="Ex.: Português"></label>' +
       '<label>Prazo (pode deixar em branco)' +
       '<input type="date" class="turma-prazo"></label>' +
+      '<label>Observação curta (opcional)' +
+      '<input type="text" class="turma-observacao" autocomplete="off" ' +
+      'placeholder="Ex.: páginas 10 a 12"></label>' +
       '<button type="submit" class="grande">Lançar tarefa</button>';
+    formNova.appendChild(camposNova);
+    formNova.querySelector(".turma-disciplina").value =
+      ultimaDisciplinaTurma(turma.tarefas);
     formNova.addEventListener("submit", function (ev) {
       ev.preventDefault();
       const tema = formNova.querySelector(".turma-tema").value.trim();
       const prazo = formNova.querySelector(".turma-prazo").value || "";
+      const tipo = tipoEscolhidoTurma(formNova);
+      const disciplina = formNova.querySelector(".turma-disciplina")
+        .value.trim();
+      const observacao = formNova.querySelector(".turma-observacao")
+        .value.trim();
       if (!tema) { alert("Escreva o Tema/Assunto antes de lançar."); return; }
-      turma.tarefas.push({ id: novoId(), tema: tema, prazo: prazo,
+      const igual = tarefaIgualTurma(turma.tarefas,
+        { tema: tema, prazo: prazo, tipo: tipo, disciplina: disciplina });
+      if (igual && !confirm("Já existe uma tarefa igual nesta turma: “" +
+          igual.tema + "”" + (igual.prazo
+            ? ", prazo " + dataBR(igual.prazo) : ", sem prazo") +
+          ". Lançar outra igual mesmo assim?")) return;
+      turma.tarefas.push({ id: novoId(), tema: tema, tipo: tipo,
+        disciplina: disciplina, observacao: observacao, prazo: prazo,
         feita: false, criadoEm: new Date().toISOString(),
         atualizadoEm: new Date().toISOString(), sincronizada: false,
         historico: [], subtarefas: [] });
       tocarTurma(turma);
     });
-    bloco.appendChild(formNova);
+    novaTarefa.appendChild(formNova);
+    bloco.appendChild(novaTarefa);
     const desenharTarefa = function (tarefa) {
       const item = document.createElement("div");
       item.className = "turma-tarefa" + (tarefa.feita ? " feita" : "");
@@ -4837,16 +5094,34 @@ function desenharTurmas() {
         tocarTurma(turma);
       });
       const texto = document.createElement("span");
-      texto.textContent = tarefa.tema + (tarefa.prazo
-        ? " — prazo: " + dataBR(tarefa.prazo)
-        : " — sem prazo");
+      texto.textContent = tarefa.tema;
       linha.append(tique, texto);
       item.appendChild(linha);
+      const meta = document.createElement("p");
+      meta.className = "turma-meta";
+      const partesMeta = [];
+      if (tarefa.tipo) partesMeta.push(tarefa.tipo);
+      if (tarefa.disciplina) partesMeta.push(tarefa.disciplina);
+      partesMeta.push(tarefa.prazo
+        ? "prazo: " + dataBR(tarefa.prazo) : "sem prazo");
+      if (tarefa.observacao) partesMeta.push(tarefa.observacao);
+      meta.textContent = partesMeta.join(" · ");
+      const selo = seloPrazoTurma(tarefa.prazo, hojeISO(), tarefa.feita);
+      if (selo) {
+        const seloEl = document.createElement("span");
+        seloEl.className = "turma-selo selo-" + selo.chave;
+        seloEl.textContent = selo.rotulo;
+        meta.appendChild(document.createTextNode(" "));
+        meta.appendChild(seloEl);
+      }
+      item.appendChild(meta);
       const subs = document.createElement("div");
       subs.className = "turma-subtarefas";
       (tarefa.subtarefas || []).forEach(function (sub) {
-        const linhaSub = document.createElement("label");
+        const linhaSub = document.createElement("div");
         linhaSub.className = "turma-sub-linha" + (sub.feita ? " feita" : "");
+        const rotuloSub = document.createElement("label");
+        rotuloSub.className = "turma-sub-rotulo";
         const tiqueSub = document.createElement("input");
         tiqueSub.type = "checkbox"; tiqueSub.checked = !!sub.feita;
         tiqueSub.setAttribute("aria-label", "Marcar subtarefa como concluída");
@@ -4858,7 +5133,38 @@ function desenharTurmas() {
         });
         const textoSub = document.createElement("span");
         textoSub.textContent = sub.texto;
-        linhaSub.append(tiqueSub, textoSub);
+        rotuloSub.append(tiqueSub, textoSub);
+        const btnExcluirSub = document.createElement("button");
+        btnExcluirSub.type = "button";
+        btnExcluirSub.className = "turma-sub-excluir";
+        btnExcluirSub.textContent = "✕";
+        btnExcluirSub.setAttribute("aria-label",
+          "Excluir subtarefa " + sub.texto);
+        btnExcluirSub.addEventListener("click", function () {
+          if (!confirm("Excluir a subtarefa “" + sub.texto + "”?")) return;
+          const indiceSub = tarefa.subtarefas.indexOf(sub);
+          const copiaSub = JSON.parse(JSON.stringify(sub));
+          tarefa.subtarefas = tarefa.subtarefas.filter(function (s) {
+            return s.id !== sub.id;
+          });
+          travarRemocaoTurma(turma, sub.id);
+          tarefa.atualizadoEm = new Date().toISOString();
+          registrarExclusaoTurma(turma,
+            { rotulo: "Subtarefa “" + sub.texto + "” excluída." },
+            function (turmaAtual) {
+              const tarefaAtual = turmaAtual.tarefas.find(function (t) {
+                return t.id === tarefa.id;
+              });
+              if (!tarefaAtual) return;
+              destravarRemocaoTurma(turmaAtual, copiaSub.id);
+              tarefaAtual.subtarefas.splice(
+                Math.min(indiceSub, tarefaAtual.subtarefas.length),
+                0, copiaSub);
+              tarefaAtual.atualizadoEm = new Date().toISOString();
+            });
+          tocarTurma(turma);
+        });
+        linhaSub.append(rotuloSub, btnExcluirSub);
         subs.appendChild(linhaSub);
       });
       const formSub = document.createElement("form");
@@ -4884,21 +5190,61 @@ function desenharTurmas() {
         hist.textContent = "Histórico: " + tarefa.historico.join(" · ");
         item.appendChild(hist);
       }
-      const acoes = document.createElement("details");
-      acoes.className = "turma-acoes";
-      acoes.setAttribute("data-chave",
-        "turma-acoes-" + turma.id + "-" + tarefa.id);
-      const resumoAcoes = document.createElement("summary");
-      resumoAcoes.textContent = "Adiar, alterar ou excluir";
-      acoes.appendChild(resumoAcoes);
+      /* v.201: Adiar, Alterar e Excluir visíveis, sem bloco. */
+      const botoes = document.createElement("div");
+      botoes.className = "turma-botoes";
+      const painelAdiar = document.createElement("div");
+      painelAdiar.className = "turma-painel";
+      painelAdiar.hidden = true;
+      const painelAlterar = document.createElement("div");
+      painelAlterar.className = "turma-painel";
+      painelAlterar.hidden = true;
+      const btnAdiar = document.createElement("button");
+      btnAdiar.type = "button"; btnAdiar.textContent = "Adiar";
+      btnAdiar.addEventListener("click", function () {
+        painelAdiar.hidden = !painelAdiar.hidden;
+        painelAlterar.hidden = true;
+      });
+      const btnAlterar = document.createElement("button");
+      btnAlterar.type = "button"; btnAlterar.textContent = "Alterar";
+      btnAlterar.addEventListener("click", function () {
+        painelAlterar.hidden = !painelAlterar.hidden;
+        painelAdiar.hidden = true;
+      });
+      const btnExcluir = document.createElement("button");
+      btnExcluir.type = "button";
+      btnExcluir.className = "turma-excluir";
+      btnExcluir.textContent = "Excluir";
+      btnExcluir.addEventListener("click", function () {
+        if (!confirm("Excluir a tarefa “" + tarefa.tema + "” da turma " +
+            turma.serieTurma + "? Ela sai do app e do documento.")) return;
+        const indice = turma.tarefas.indexOf(tarefa);
+        const copia = JSON.parse(JSON.stringify(tarefa));
+        turma.tarefas = turma.tarefas.filter(function (t) {
+          return t.id !== tarefa.id;
+        });
+        travarRemocaoTurma(turma, tarefa.id);
+        registrarExclusaoTurma(turma,
+          { rotulo: "Tarefa “" + tarefa.tema + "” excluída." },
+          function (turmaAtual) {
+            destravarRemocaoTurma(turmaAtual, copia.id);
+            (copia.subtarefas || []).forEach(function (s) {
+              destravarRemocaoTurma(turmaAtual, s.id);
+            });
+            copia.atualizadoEm = new Date().toISOString();
+            turmaAtual.tarefas.splice(
+              Math.min(indice, turmaAtual.tarefas.length), 0, copia);
+          });
+        tocarTurma(turma);
+      });
+      botoes.append(btnAdiar, btnAlterar, btnExcluir);
+      item.appendChild(botoes);
       const formAdiar = document.createElement("form");
       formAdiar.className = "turma-adiar";
       formAdiar.innerHTML = '<label>Novo prazo (em branco tira o prazo)' +
         '<input type="date" value="' + (tarefa.prazo || "") + '"></label>' +
         '<button type="submit">Adiar para esta data</button>';
-      formAdiar.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        const novoPrazo = formAdiar.querySelector("input").value || "";
+      const adiarPara = function (novoPrazo) {
         if (novoPrazo === (tarefa.prazo || "")) return;
         tarefa.historico.push("adiado de " +
           (tarefa.prazo ? dataBR(tarefa.prazo) : "sem prazo") + " para " +
@@ -4907,8 +5253,12 @@ function desenharTurmas() {
         tarefa.prazo = novoPrazo;
         tarefa.atualizadoEm = new Date().toISOString();
         tocarTurma(turma);
+      };
+      formAdiar.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        adiarPara(formAdiar.querySelector("input").value || "");
       });
-      acoes.appendChild(formAdiar);
+      painelAdiar.appendChild(formAdiar);
       const botoesAdiar = document.createElement("div");
       botoesAdiar.className = "linha-botoes";
       [1, 7].forEach(function (dias) {
@@ -4919,51 +5269,56 @@ function desenharTurmas() {
           const base = tarefa.prazo ? new Date(tarefa.prazo + "T12:00:00")
             : new Date();
           base.setDate(base.getDate() + dias);
-          const novoPrazo = base.getFullYear() + "-" +
+          adiarPara(base.getFullYear() + "-" +
             String(base.getMonth() + 1).padStart(2, "0") + "-" +
-            String(base.getDate()).padStart(2, "0");
-          tarefa.historico.push("adiado de " +
-            (tarefa.prazo ? dataBR(tarefa.prazo) : "sem prazo") + " para " +
-            dataBR(novoPrazo) + " em " + dataBR(hojeISO()));
-          tarefa.prazo = novoPrazo;
-          tarefa.atualizadoEm = new Date().toISOString();
-          tocarTurma(turma);
+            String(base.getDate()).padStart(2, "0"));
         });
         botoesAdiar.appendChild(btn);
       });
-      acoes.appendChild(botoesAdiar);
+      painelAdiar.appendChild(botoesAdiar);
+      item.appendChild(painelAdiar);
       const formAlterar = document.createElement("form");
       formAlterar.className = "turma-alterar";
       formAlterar.innerHTML = '<label>Tema/Assunto' +
-        '<input type="text" autocomplete="off"></label>' +
+        '<input type="text" class="alterar-tema" autocomplete="off"></label>';
+      formAlterar.appendChild(campoTipoTurma(
+        "tipo-alterar-" + turma.id + "-" + tarefa.id, tarefa.tipo || ""));
+      const camposAlterar = document.createElement("div");
+      camposAlterar.innerHTML =
+        '<label>Disciplina' +
+        '<input type="text" class="alterar-disciplina" autocomplete="off"></label>' +
+        '<label>Prazo (pode deixar em branco)' +
+        '<input type="date" class="alterar-prazo"></label>' +
+        '<label>Observação curta (opcional)' +
+        '<input type="text" class="alterar-observacao" autocomplete="off"></label>' +
         '<button type="submit">Salvar alteração</button>';
-      formAlterar.querySelector("input").value = tarefa.tema;
+      formAlterar.appendChild(camposAlterar);
+      formAlterar.querySelector(".alterar-tema").value = tarefa.tema;
+      formAlterar.querySelector(".alterar-disciplina").value =
+        tarefa.disciplina || "";
+      formAlterar.querySelector(".alterar-prazo").value = tarefa.prazo || "";
+      formAlterar.querySelector(".alterar-observacao").value =
+        tarefa.observacao || "";
       formAlterar.addEventListener("submit", function (ev) {
         ev.preventDefault();
-        const novoTema = formAlterar.querySelector("input").value.trim();
-        if (!novoTema || novoTema === tarefa.tema) return;
+        const novoTema = formAlterar.querySelector(".alterar-tema")
+          .value.trim();
+        if (!novoTema) { alert("Escreva o Tema/Assunto."); return; }
         tarefa.tema = novoTema;
+        tarefa.tipo = tipoEscolhidoTurma(formAlterar);
+        tarefa.disciplina = formAlterar.querySelector(".alterar-disciplina")
+          .value.trim();
+        tarefa.prazo = formAlterar.querySelector(".alterar-prazo").value || "";
+        tarefa.observacao = formAlterar.querySelector(".alterar-observacao")
+          .value.trim();
         tarefa.atualizadoEm = new Date().toISOString();
         tocarTurma(turma);
       });
-      acoes.appendChild(formAlterar);
-      const btnExcluir = document.createElement("button");
-      btnExcluir.type = "button";
-      btnExcluir.className = "turma-excluir";
-      btnExcluir.textContent = "Excluir esta tarefa";
-      btnExcluir.addEventListener("click", function () {
-        if (!confirm("Excluir a tarefa “" + tarefa.tema + "” da turma " +
-            turma.serieTurma + "? Ela sai do app e do documento.")) return;
-        turma.tarefas = turma.tarefas.filter(function (t) {
-          return t.id !== tarefa.id;
-        });
-        tocarTurma(turma);
-      });
-      acoes.appendChild(btnExcluir);
-      item.appendChild(acoes);
+      painelAlterar.appendChild(formAlterar);
+      item.appendChild(painelAlterar);
       return item;
     };
-    const pendentes = (turma.tarefas || []).filter(function (t) { return !t.feita; });
+    const pendentes = ordenarPendentesTurma(turma.tarefas);
     const concluidas = (turma.tarefas || []).filter(function (t) { return t.feita; });
     const tituloPendentes = document.createElement("h4");
     tituloPendentes.textContent = "Pendentes (" + pendentes.length + ")";
@@ -4989,6 +5344,40 @@ function desenharTurmas() {
       vazio.textContent = "Nenhuma atividade concluída ainda. " +
         "Tique na caixinha da tarefa quando ela for concluída.";
       blocoConcluidas.appendChild(vazio);
+    } else {
+      const btnApagarConcluidas = document.createElement("button");
+      btnApagarConcluidas.type = "button";
+      btnApagarConcluidas.className = "turma-apagar-concluidas";
+      btnApagarConcluidas.textContent =
+        "Apagar concluídas desta turma (" + concluidas.length + ")";
+      btnApagarConcluidas.addEventListener("click", function () {
+        if (!confirm("Apagar as " + concluidas.length +
+            " atividade(s) concluída(s) da turma " + turma.serieTurma +
+            "? Elas saem do app e do documento.")) return;
+        const copias = concluidas.map(function (t) {
+          return { indice: turma.tarefas.indexOf(t),
+            tarefa: JSON.parse(JSON.stringify(t)) };
+        });
+        concluidas.forEach(function (t) { travarRemocaoTurma(turma, t.id); });
+        turma.tarefas = turma.tarefas.filter(function (t) { return !t.feita; });
+        registrarExclusaoTurma(turma,
+          { rotulo: copias.length + " concluída(s) apagada(s) de " +
+              turma.serieTurma + "." },
+          function (turmaAtual) {
+            copias.forEach(function (c) {
+              destravarRemocaoTurma(turmaAtual, c.tarefa.id);
+              (c.tarefa.subtarefas || []).forEach(function (s) {
+                destravarRemocaoTurma(turmaAtual, s.id);
+              });
+              c.tarefa.atualizadoEm = new Date().toISOString();
+              turmaAtual.tarefas.splice(
+                Math.min(c.indice, turmaAtual.tarefas.length),
+                0, c.tarefa);
+            });
+          });
+        tocarTurma(turma);
+      });
+      blocoConcluidas.appendChild(btnApagarConcluidas);
     }
     concluidas.forEach(function (t) {
       blocoConcluidas.appendChild(desenharTarefa(t));
