@@ -6635,22 +6635,66 @@ async function sincronizarDeVerdade() {
       };
       const linhaFaturaPlanej = linhaPlanejPorNome(function (r) {
         return r.indexOf("FATURA") >= 0 && r.indexOf("TETO") < 0;
-      }, 11);
+      }, 13);
       const linhaChequePlanej = linhaPlanejPorNome(function (r) {
         return r.indexOf("CHEQUE ESPECIAL") >= 0 && r.indexOf("USADO") >= 0;
-      }, 19);
+      }, 23);
+      /* v.186: PLANEJ. refeito com 3 linhas de despesa extra antes
+         do TOTAL QUE SAI. Tudo pelo nome da linha, não pela posição:
+         inserir gasto novo não desloca total, sobra nem teto. */
+      const valorPlanejPorNome = function (teste, padrao) {
+        const linha = linhaPlanejPorNome(teste, -1);
+        return linha >= 0 ? cel(planej, linha, 2) : padrao;
+      };
+      const linhaGastosPlanej = linhaPlanejPorNome(function (r) {
+        return r.indexOf("GASTOS") >= 0;
+      }, 6);
+      const linhaTotalSaiPlanej = linhaPlanejPorNome(function (r) {
+        return r === "TOTAL QUE SAI";
+      }, 17);
+      const despesasExtrasPlanej = planej
+        .map(function (linha, i) {
+          return { rotulo: rotuloPlanej(i), valor: cel(planej, i, 2) };
+        })
+        .filter(function (item) {
+          return semAcento(item.rotulo).indexOf("DESPESA EXTRA") >= 0;
+        });
       const novoPlanejamento = {
         titulo: rotuloPlanej(0),
-        entra: cel(planej, 2, 2), extra: cel(planej, 3, 2),
-        extraEntrou: celulaTexto((planej[4] || [])[2]) === "Sim",
-        totalEntra: cel(planej, 5, 2),
-        itens: [7, 8, 9, 10].filter(function (i) { return rotuloPlanej(i); })
-          .map(function (i) { return { rotulo: rotuloPlanej(i), valor: cel(planej, i, 2) }; }),
-        fatura: cel(planej, linhaFaturaPlanej, 2), totalSai: cel(planej, 12, 2),
-        sobra: cel(planej, 13, 2), tetoFatura: cel(planej, 14, 2),
-        sobraComExtra: cel(planej, 15, 2),
-        cartaoForaConta: cel(planej, 18, 2),
-        chequeForaConta: cel(planej, linhaChequePlanej, 2)
+        entra: valorPlanejPorNome(function (r) {
+          return r === "QUANTO ENTRA"; }, cel(planej, 2, 2)),
+        extra: valorPlanejPorNome(function (r) {
+          return r.indexOf("EXTRA") >= 0 && r.indexOf("DESPESA") < 0 &&
+            r.indexOf("ENTROU") < 0 && r.indexOf("SOBRA") < 0;
+        }, cel(planej, 3, 2)),
+        extraEntrou: celulaTexto((planej[linhaPlanejPorNome(function (r) {
+          return r.indexOf("EXTRA ENTROU") >= 0; }, 4)] || [])[2]) === "Sim",
+        totalEntra: valorPlanejPorNome(function (r) {
+          return r === "TOTAL QUE ENTRA"; }, cel(planej, 5, 2)),
+        itens: planej.map(function (linha, i) { return i; })
+          .filter(function (i) {
+            return i > linhaGastosPlanej && i < linhaTotalSaiPlanej &&
+              rotuloPlanej(i) && i !== linhaFaturaPlanej;
+          })
+          .map(function (i) {
+            return { rotulo: rotuloPlanej(i), valor: cel(planej, i, 2) };
+          }),
+        despesasExtras: despesasExtrasPlanej,
+        fatura: cel(planej, linhaFaturaPlanej, 2),
+        totalSai: cel(planej, linhaTotalSaiPlanej, 2),
+        sobra: valorPlanejPorNome(function (r) {
+          return r === "SOBRA"; }, cel(planej, 18, 2)),
+        tetoFatura: valorPlanejPorNome(function (r) {
+          return r.indexOf("TETO DA FATURA") >= 0; }, cel(planej, 20, 2)),
+        sobraComExtra: valorPlanejPorNome(function (r) {
+          return r.indexOf("SE O EXTRA ENTRAR") >= 0; }, cel(planej, 19, 2)),
+        cartaoForaConta: valorPlanejPorNome(function (r) {
+          return r.indexOf("CARTAO") >= 0 && r.indexOf("FORA") >= 0; }, 0),
+        chequeForaConta: cel(planej, linhaChequePlanej, 2),
+        chequeDisponivelForaConta: valorPlanejPorNome(function (r) {
+          return r.indexOf("CHEQUE ESPECIAL") >= 0 &&
+            r.indexOf("DISPONIVEL") >= 0;
+        }, 0)
       };
       // Reconciliação: RESUMO x lançamentos/guias de origem. Divergiu,
       // avisa na tela com os dois números — nunca corrige sozinho.
