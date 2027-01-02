@@ -805,3 +805,44 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
 #tela-financas .cheque-retratil-seta { flex: 0 0 auto; }
 #tela-financas details.cheque-retratil[open] .cheque-retratil-seta { transform: rotate(180deg); }
 #tela-financas details.cheque-retratil[open] .cheque-retratil-rotulo { transform: none; }
+
+/* v.174: índice lateral das solicitações. No computador/notebook fica
+   ao lado, fixo ao rolar; no celular vira botão discreto na lateral,
+   acessível em qualquer ponto da rolagem, abrindo o menu de links.
+   Clicou no nome, vai direto pra solicitação. */
+#tela-solicitacoes .sol-layout{display:grid;
+  grid-template-columns:210px minmax(0,1fr);gap:16px;align-items:start}
+#tela-solicitacoes .sol-indice{position:sticky;top:10px;z-index:40;
+  max-height:calc(100vh - 20px);overflow:auto;background:#f5f0ff;
+  border:2px solid #6d28d9;border-radius:14px;padding:12px}
+#tela-solicitacoes .sol-indice-abrir{display:none}
+#tela-solicitacoes .sol-indice-lista{display:flex;flex-direction:column;gap:6px}
+#tela-solicitacoes .sol-indice-lista strong{color:#2e1a6b;font-size:18px}
+#tela-solicitacoes .sol-indice-link{display:block;padding:10px;
+  border-radius:10px;color:#2e1a6b;font-weight:750;font-size:16px;
+  line-height:1.3;text-decoration:none;overflow-wrap:break-word;
+  word-break:normal;min-height:44px}
+#tela-solicitacoes .sol-indice-link:hover,
+#tela-solicitacoes .sol-indice-link:focus{background:#ede9fe}
+#tela-solicitacoes .sol-indice-link.ativo{background:#6d28d9;color:#fff}
+#tela-solicitacoes .sol-conteudo{min-width:0}
+#tela-solicitacoes .solicitacao-cartao{scroll-margin-top:14px}
+#tela-solicitacoes .solicitacao-cartao:focus{outline:3px solid #c2185b;
+  outline-offset:3px}
+@media (max-width:700px){
+  #tela-solicitacoes .sol-layout{display:block}
+  #tela-solicitacoes .sol-indice{position:fixed;right:0;top:38%;z-index:55;
+    max-height:none;overflow:visible;background:transparent;border:none;
+    padding:0}
+  #tela-solicitacoes .sol-indice-abrir{display:block;min-height:52px;
+    padding:12px 10px;border:2px solid #6d28d9;border-right:none;
+    border-radius:14px 0 0 14px;background:#6d28d9;color:#fff;
+    font-size:16px;font-weight:850;box-shadow:0 3px 12px rgba(46,26,107,.35);
+    writing-mode:vertical-rl}
+  #tela-solicitacoes .sol-indice-lista{display:none;position:fixed;
+    right:8px;top:18%;width:min(82vw,330px);max-height:68vh;overflow:auto;
+    background:#f5f0ff;border:2px solid #6d28d9;border-radius:16px;
+    padding:14px;box-shadow:0 8px 28px rgba(46,26,107,.35)}
+  #tela-solicitacoes .sol-indice.aberto .sol-indice-lista{display:flex}
+  #tela-solicitacoes .sol-indice-link{font-size:17px;padding:12px}
+}

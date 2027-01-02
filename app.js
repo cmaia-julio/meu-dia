@@ -5334,6 +5334,193 @@ function textoDoDoc(doc) {
   });
   return texto;
 }
+/* v.174: índice das solicitações. O título de cada solicitação
+   (1D-, 2R-, 3S-, próxima 4 com a letra do tipo) vira link no menu
+   lateral do app e no Índice rápido do documento. Título novo
+   colocado no documento entra nos dois na sincronização, sem
+   duplicar; título renomeado atualiza o nome no índice; link de
+   solicitação que saiu do documento sai só do índice. Os títulos
+   em HEADING_2 também alimentam o índice lateral nativo do Google
+   Docs. Nada do texto das solicitações é apagado aqui. */
+function tituloSolicitacao(texto) {
+  return /^\d+[A-Z]\s*-\s*\S/.test(String(texto || "").trim());
+}
+function rotuloIndiceSolicitacao(titulo) {
+  const limpo = String(titulo || "").trim().replace(/\s+/g, " ");
+  const partes = limpo.split(/\s+-\s+/);
+  return partes.length > 1 ? partes.slice(0, 2).join(" - ") : limpo;
+}
+function paragrafosDocSolicitacoes(doc) {
+  return ((doc && doc.body && doc.body.content) || [])
+    .filter(function (bloco) { return bloco && bloco.paragraph; })
+    .map(function (bloco) {
+      const par = bloco.paragraph;
+      const bruto = ((par.elements || []).map(function (el) {
+        return (el.textRun && el.textRun.content) || "";
+      }).join(""));
+      const links = [];
+      (par.elements || []).forEach(function (el) {
+        const link = el.textRun && el.textRun.textStyle &&
+          el.textRun.textStyle.link;
+        if (link && link.headingId) links.push(link.headingId);
+      });
+      return {
+        inicio: bloco.startIndex || 0,
+        fim: bloco.endIndex || 0,
+        bruto: bruto,
+        texto: bruto.trim(),
+        estilo: (par.paragraphStyle || {}).namedStyleType || "",
+        headingId: (par.paragraphStyle || {}).headingId || "",
+        links: links
+      };
+    });
+}
+function pedidosPromoverTitulosSolicitacoes(doc) {
+  return paragrafosDocSolicitacoes(doc)
+    .filter(function (par) {
+      return tituloSolicitacao(par.texto) && par.estilo !== "HEADING_2" &&
+        par.fim - par.inicio > 1;
+    })
+    .map(function (par) {
+      return { updateParagraphStyle: {
+        range: { startIndex: par.inicio, endIndex: par.fim - 1 },
+        paragraphStyle: { namedStyleType: "HEADING_2" },
+        fields: "namedStyleType"
+      } };
+    });
+}
+function estiloLinkIndiceSolicitacao(inicio, fim, headingId) {
+  return { updateTextStyle: {
+    range: { startIndex: inicio, endIndex: fim },
+    textStyle: {
+      link: { headingId: headingId },
+      underline: true,
+      foregroundColor: { color: { rgbColor: {
+        red: 0.07, green: 0.36, blue: 0.85 } } }
+    },
+    fields: "link,underline,foregroundColor"
+  } };
+}
+function pedidosIndiceSolicitacoesDoc(doc) {
+  const paras = paragrafosDocSolicitacoes(doc);
+  const titulos = paras.filter(function (par) {
+    return par.estilo === "HEADING_2" && par.headingId &&
+      tituloSolicitacao(par.texto);
+  });
+  if (!titulos.length) return [];
+  const porId = {};
+  titulos.forEach(function (par) { porId[par.headingId] = par; });
+  const ops = [];
+  const indiceTitulo = paras.findIndex(function (par) {
+    return par.texto === "Índice rápido";
+  });
+  const itens = [];
+  if (indiceTitulo >= 0) {
+    for (let i = indiceTitulo + 1; i < paras.length; i++) {
+      if (!/^•\s*/.test(paras[i].texto)) break;
+      itens.push(paras[i]);
+    }
+  }
+  const idsNoIndice = {};
+  itens.forEach(function (item) {
+    const headingId = item.links[0] || "";
+    if (!headingId || !porId[headingId] || idsNoIndice[headingId]) {
+      ops.push({ pos: item.inicio, pedidos: [{ deleteContentRange: {
+        range: { startIndex: item.inicio, endIndex: item.fim } } }] });
+      return;
+    }
+    idsNoIndice[headingId] = true;
+    const rotulo = rotuloIndiceSolicitacao(porId[headingId].texto);
+    const atual = item.texto.replace(/^•\s*/, "");
+    const atualLimpo = atual.replace(/\s+/g, " ");
+    /* Nome já encurtado à mão no índice fica como está; só atualiza
+       quando o título mudou de verdade. */
+    if (atualLimpo !== rotulo && rotulo.indexOf(atualLimpo) !== 0 &&
+        atualLimpo.indexOf(rotulo) !== 0) {
+      const inicioRotulo = item.inicio + item.bruto.indexOf(atual);
+      ops.push({ pos: inicioRotulo, pedidos: [
+        { deleteContentRange: { range: {
+          startIndex: inicioRotulo, endIndex: inicioRotulo + atual.length } } },
+        { insertText: { location: { index: inicioRotulo }, text: rotulo } },
+        estiloLinkIndiceSolicitacao(inicioRotulo,
+          inicioRotulo + rotulo.length, headingId)
+      ] });
+    }
+  });
+  const faltando = titulos.filter(function (par) {
+    return !idsNoIndice[par.headingId];
+  });
+  if (faltando.length) {
+    let pos, texto;
+    if (indiceTitulo >= 0) {
+      pos = itens.length ? itens[itens.length - 1].fim
+        : paras[indiceTitulo].fim;
+      texto = faltando.map(function (par) {
+        return "• " + rotuloIndiceSolicitacao(par.texto) + "\n";
+      }).join("");
+    } else {
+      pos = paras.length && !tituloSolicitacao(paras[0].texto)
+        ? paras[0].fim : 1;
+      texto = "Índice rápido\n" + faltando.map(function (par) {
+        return "• " + rotuloIndiceSolicitacao(par.texto) + "\n";
+      }).join("") + "\n";
+    }
+    const pedidos = [{ insertText: {
+      location: { index: pos }, text: texto } }];
+    if (indiceTitulo < 0) {
+      pedidos.push({ updateTextStyle: {
+        range: { startIndex: pos, endIndex: pos + "Índice rápido".length },
+        textStyle: { bold: true }, fields: "bold" } });
+    }
+    let cursor = pos + (indiceTitulo < 0 ? "Índice rápido\n".length : 0);
+    faltando.forEach(function (par) {
+      const rotulo = rotuloIndiceSolicitacao(par.texto);
+      pedidos.push(estiloLinkIndiceSolicitacao(
+        cursor + 2, cursor + 2 + rotulo.length, par.headingId));
+      cursor += ("• " + rotulo + "\n").length;
+    });
+    ops.push({ pos: pos, pedidos: pedidos });
+  }
+  ops.sort(function (a, b) { return b.pos - a.pos; });
+  return ops.reduce(function (todos, op) {
+    return todos.concat(op.pedidos);
+  }, []);
+}
+async function gravarPedidosDocSolicitacoes(doc, pedidos) {
+  const corpo = { requests: pedidos };
+  if (doc && doc.revisionId) {
+    corpo.writeControl = { requiredRevisionId: doc.revisionId };
+  }
+  await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+    DOC_SOLICITACOES_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corpo)
+    });
+}
+async function sincronizarIndiceSolicitacoesDoc() {
+  let doc = null;
+  try {
+    doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+      DOC_SOLICITACOES_ID, {});
+    const promover = pedidosPromoverTitulosSolicitacoes(doc);
+    if (promover.length) {
+      await gravarPedidosDocSolicitacoes(doc, promover);
+      doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+        DOC_SOLICITACOES_ID, {});
+    }
+    const pedidos = pedidosIndiceSolicitacoesDoc(doc);
+    if (pedidos.length) {
+      await gravarPedidosDocSolicitacoes(doc, pedidos);
+      doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+        DOC_SOLICITACOES_ID, {});
+    }
+    estado.solicitacoesDoc = textoDoDoc(doc).trim();
+    return doc;
+  } catch (e) {
+    if (doc) estado.solicitacoesDoc = textoDoDoc(doc).trim();
+    throw e;
+  }
+}
 async function enviarNota(item) {
   const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
   const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID, {});
@@ -6486,11 +6673,11 @@ async function sincronizarDeVerdade() {
       estado.anotacoesDoc = texto.trim() || "(documento vazio por enquanto)";
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // v.173: documento Minhas solicitações — alterou lá, aparece no app
+    // v.174: documento Minhas solicitações — alterou lá, aparece no
+    // app; título novo entra no índice do app e no Índice rápido do
+    // documento, sem duplicar.
     (async function () { try {
-      const doc = await chamarGoogle(
-        "https://docs.googleapis.com/v1/documents/" + DOC_SOLICITACOES_ID, {});
-      estado.solicitacoesDoc = textoDoDoc(doc).trim();
+      await sincronizarIndiceSolicitacoesDoc();
     } catch (e) { falhas.push(e.message); } })()
 
 ,
@@ -6585,7 +6772,7 @@ function separarSolicitacoes(texto) {
   const secoes = [];
   let atual = null;
   String(texto || "").split("\n").forEach(function (linha) {
-    if (/^\d+[A-Z]-/.test(linha.trim())) {
+    if (/^\d+[A-Z]\s*-/.test(linha.trim())) {
       atual = { titulo: linha.trim(), corpo: [] };
       secoes.push(atual);
     } else if (atual) {
@@ -6596,12 +6783,18 @@ function separarSolicitacoes(texto) {
   return secoes;
 }
 function desenharSolicitacoes() {
-  /* v.173: cada solicitação separada pelo título (1D-, 2R-, 3S-),
-     com caixa suspensa Alterar esta solicitação fechada por padrão
-     abaixo dela. Alterou aqui, vai pro documento abaixo da mesma
-     solicitação; alterou no documento, aparece aqui. */
+  /* v.174: menu de links com os títulos das solicitações, lateral e
+     acessível ao rolar (no celular, botão Índice na lateral abre o
+     menu). Clicou no nome, vai direto pra solicitação. Título novo
+     sincronizado do documento entra aqui sozinho. Abaixo de cada
+     solicitação, caixa Alterar esta solicitação fechada por padrão;
+     alterou aqui, vai pro documento abaixo da mesma solicitação;
+     alterou no documento, aparece aqui. */
   const caixa = document.getElementById("tabela-solicitacoes");
   if (!caixa) return;
+  if (caixa.__solObserver && caixa.__solObserver.disconnect) {
+    caixa.__solObserver.disconnect();
+  }
   caixa.innerHTML = "";
   const pendentes = (estado.fila || []).filter(function (i) {
     return i.tipo === "solicitacao-alteracao";
@@ -6623,9 +6816,72 @@ function desenharSolicitacoes() {
     caixa.appendChild(texto);
     return;
   }
-  secoes.forEach(function (secao) {
+  const layout = document.createElement("div");
+  layout.className = "sol-layout";
+  const indice = document.createElement("nav");
+  indice.className = "sol-indice";
+  indice.setAttribute("aria-label", "Índice das solicitações");
+  const btnIndice = document.createElement("button");
+  btnIndice.type = "button";
+  btnIndice.className = "sol-indice-abrir";
+  btnIndice.textContent = "☰ Índice";
+  btnIndice.setAttribute("aria-expanded",
+    caixa.__solIndiceAberto ? "true" : "false");
+  if (caixa.__solIndiceAberto) indice.classList.add("aberto");
+  btnIndice.addEventListener("click", function () {
+    caixa.__solIndiceAberto = !caixa.__solIndiceAberto;
+    indice.classList.toggle("aberto", !!caixa.__solIndiceAberto);
+    btnIndice.setAttribute("aria-expanded",
+      caixa.__solIndiceAberto ? "true" : "false");
+  });
+  indice.appendChild(btnIndice);
+  const listaIndice = document.createElement("div");
+  listaIndice.className = "sol-indice-lista";
+  const tituloIndice = document.createElement("strong");
+  tituloIndice.textContent = "Índice";
+  listaIndice.appendChild(tituloIndice);
+  indice.appendChild(listaIndice);
+  layout.appendChild(indice);
+  const conteudo = document.createElement("div");
+  conteudo.className = "sol-conteudo";
+  layout.appendChild(conteudo);
+  caixa.appendChild(layout);
+  const linksIndice = {};
+  secoes.forEach(function (secao, indiceSecao) {
+    const codigo = (secao.titulo.match(/^\d+[A-Z]/) || ["solicitacao"])[0];
+    const idCartao = "solicitacao-" + codigo.toLowerCase() + "-" +
+      (indiceSecao + 1);
+    const link = document.createElement("a");
+    link.className = "sol-indice-link";
+    link.href = "#" + idCartao;
+    link.textContent = rotuloIndiceSolicitacao(secao.titulo);
+    link.title = secao.titulo;
+    link.setAttribute("aria-label", "Ir para " + secao.titulo);
+    link.addEventListener("click", function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      caixa.__solIndiceAberto = false;
+      indice.classList.remove("aberto");
+      btnIndice.setAttribute("aria-expanded", "false");
+      Object.keys(linksIndice).forEach(function (id) {
+        linksIndice[id].classList.toggle("ativo", id === idCartao);
+      });
+      const alvo = document.getElementById(idCartao);
+      if (alvo && alvo.scrollIntoView) {
+        alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(function () {
+          if (alvo.focus) {
+            try { alvo.focus({ preventScroll: true }); }
+            catch (e) { alvo.focus(); }
+          }
+        }, 350);
+      }
+    });
+    linksIndice[idCartao] = link;
+    listaIndice.appendChild(link);
     const cartao = document.createElement("div");
-    cartao.className = "linha-cartao";
+    cartao.className = "linha-cartao solicitacao-cartao";
+    cartao.id = idCartao;
+    cartao.setAttribute("tabindex", "-1");
     const titulo = document.createElement("h3");
     titulo.textContent = secao.titulo;
     cartao.appendChild(titulo);
@@ -6636,7 +6892,6 @@ function desenharSolicitacoes() {
       corpo.textContent = secao.corpo;
       cartao.appendChild(corpo);
     }
-    const codigo = (secao.titulo.match(/^\d+[A-Z]/) || ["solicitacao"])[0];
     const det = document.createElement("details");
     det.setAttribute("data-chave", "solicitacao-alterar-" + codigo);
     const sum = document.createElement("summary");
@@ -6673,8 +6928,22 @@ function desenharSolicitacoes() {
     ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta solicitação. Para editar o texto inteiro ou colar print, use Abrir documento acima.";
     det.appendChild(ajuda);
     cartao.appendChild(det);
-    caixa.appendChild(cartao);
+    conteudo.appendChild(cartao);
   });
+  if (typeof IntersectionObserver !== "undefined") {
+    caixa.__solObserver = new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (entrada) {
+        if (!entrada.isIntersecting) return;
+        Object.keys(linksIndice).forEach(function (id) {
+          linksIndice[id].classList.toggle("ativo",
+            id === entrada.target.id);
+        });
+      });
+    }, { rootMargin: "-15% 0px -70% 0px" });
+    conteudo.querySelectorAll(".solicitacao-cartao").forEach(function (cartao) {
+      caixa.__solObserver.observe(cartao);
+    });
+  }
   aplicarDetalhesGuardados(caixa);
 }
 /* v.166: Minhas solicitações só consulta no app (Júlio, 01/01/2027): sem formulário, sem editar, sem escrever na planilha. */
