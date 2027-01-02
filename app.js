@@ -281,6 +281,7 @@ function estadoInicial() {
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     solicitacoesDoc: "",   // v.173: texto do documento Minhas solicitações (mão dupla)
+    registroEscritoDoc: "", // v.176: texto do documento Registro escrito (mão dupla)
     bancos: ["Itaú", "Jota", "Inter"], // v.137: bancos de volta
     bancosOpcoes: ["Itaú", "Jota", "Inter"],
     saldosBancos: {},      // saldo hoje por banco, lido do RESUMO
@@ -1829,6 +1830,7 @@ function desenharDiario() {
         : " registros guardados neste aparelho, esperando sincronizar.") : "");
   }
   desenharMedicacoes();
+  desenharRegistroEscrito();
   /* v.134: relatório fora da tela (pedido do Júlio, 31/12/2026:
      "Retira esse relatório daqui! Já o temos na planilha!"). Os
      cartões de sintomas recentes não aparecem mais aqui; anotar em
@@ -5325,6 +5327,7 @@ async function enviarPostagem(item) {
 // cair no meio do texto; e bloco já presente não duplica na nova tentativa.
 const DOC_NOTAS_ID = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
 const DOC_SOLICITACOES_ID = "1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54";
+const DOC_REGISTRO_ESCRITO_ID = "1ZRQ8LzS1AT8_JoUzgxliTzgC1UuaIAv2lz7EQiluYSY"; // v.176, pasta ADM
 function textoDoDoc(doc) {
   let texto = "";
   ((doc && doc.body && doc.body.content) || []).forEach(function (bloco) {
@@ -5521,6 +5524,213 @@ async function sincronizarIndiceSolicitacoesDoc() {
     throw e;
   }
 }
+
+/* v.176: Registro escrito em Docs, igual Minhas solicitações:
+   índice rápido por data clicável, título de cada data em HEADING_2
+   (alimenta índice lateral nativo do Docs), mão dupla. Planilha
+   Diário continua principal das doses; documento é o registro
+   textual para abrir e mostrar. Data nova entra no índice do app
+   e no Índice rápido do documento, sem duplicar. */
+function tituloRegistroEscrito(texto) {
+  return /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(texto || "").trim());
+}
+function pedidosPromoverTitulosRegistro(doc) {
+  return paragrafosDocSolicitacoes(doc)
+    .filter(function (par) {
+      return tituloRegistroEscrito(par.texto) && par.estilo !== "HEADING_2" &&
+        par.fim - par.inicio > 1;
+    })
+    .map(function (par) {
+      return { updateParagraphStyle: {
+        range: { startIndex: par.inicio, endIndex: par.fim - 1 },
+        paragraphStyle: { namedStyleType: "HEADING_2" },
+        fields: "namedStyleType"
+      } };
+    });
+}
+function pedidosIndiceRegistroDoc(doc) {
+  const paras = paragrafosDocSolicitacoes(doc);
+  const titulos = paras.filter(function (par) {
+    return par.estilo === "HEADING_2" && par.headingId &&
+      tituloRegistroEscrito(par.texto);
+  });
+  if (!titulos.length) return [];
+  const porId = {};
+  titulos.forEach(function (par) { porId[par.headingId] = par; });
+  const ops = [];
+  const indiceTitulo = paras.findIndex(function (par) {
+    return par.texto === "Índice rápido";
+  });
+  const itens = [];
+  if (indiceTitulo >= 0) {
+    for (let i = indiceTitulo + 1; i < paras.length; i++) {
+      if (!/^•\s*/.test(paras[i].texto)) break;
+      itens.push(paras[i]);
+    }
+  }
+  const idsNoIndice = {};
+  itens.forEach(function (item) {
+    const headingId = item.links[0] || "";
+    if (!headingId || !porId[headingId] || idsNoIndice[headingId]) {
+      ops.push({ pos: item.inicio, pedidos: [{ deleteContentRange: {
+        range: { startIndex: item.inicio, endIndex: item.fim } } }] });
+      return;
+    }
+    idsNoIndice[headingId] = true;
+    const rotulo = porId[headingId].texto;
+    const atual = item.texto.replace(/^•\s*/, "");
+    if (atual !== rotulo) {
+      const inicioRotulo = item.inicio + item.bruto.indexOf(atual);
+      ops.push({ pos: inicioRotulo, pedidos: [
+        { deleteContentRange: { range: {
+          startIndex: inicioRotulo, endIndex: inicioRotulo + atual.length } } },
+        { insertText: { location: { index: inicioRotulo }, text: rotulo } },
+        estiloLinkIndiceSolicitacao(inicioRotulo,
+          inicioRotulo + rotulo.length, headingId)
+      ] });
+    }
+  });
+  const faltando = titulos.filter(function (par) {
+    return !idsNoIndice[par.headingId];
+  });
+  if (faltando.length) {
+    let pos, texto;
+    if (indiceTitulo >= 0) {
+      pos = itens.length ? itens[itens.length - 1].fim
+        : paras[indiceTitulo].fim;
+      texto = faltando.map(function (par) {
+        return "• " + par.texto + "\n";
+      }).join("");
+    } else {
+      pos = paras.length && !tituloRegistroEscrito(paras[0].texto)
+        ? paras[0].fim : 1;
+      texto = "Índice rápido\n" + faltando.map(function (par) {
+        return "• " + par.texto + "\n";
+      }).join("") + "\n";
+    }
+    const pedidos = [{ insertText: {
+      location: { index: pos }, text: texto } }];
+    if (indiceTitulo < 0) {
+      pedidos.push({ updateTextStyle: {
+        range: { startIndex: pos, endIndex: pos + "Índice rápido".length },
+        textStyle: { bold: true }, fields: "bold" } });
+    }
+    let cursor = pos + (indiceTitulo < 0 ? "Índice rápido\n".length : 0);
+    faltando.forEach(function (par) {
+      pedidos.push(estiloLinkIndiceSolicitacao(
+        cursor + 2, cursor + 2 + par.texto.length, par.headingId));
+      cursor += ("• " + par.texto + "\n").length;
+    });
+    ops.push({ pos: pos, pedidos: pedidos });
+  }
+  ops.sort(function (a, b) { return b.pos - a.pos; });
+  return ops.reduce(function (todos, op) {
+    return todos.concat(op.pedidos);
+  }, []);
+}
+async function gravarPedidosDocRegistro(doc, pedidos) {
+  const corpo = { requests: pedidos };
+  if (doc && doc.revisionId) {
+    corpo.writeControl = { requiredRevisionId: doc.revisionId };
+  }
+  await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+    DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(corpo)
+    });
+}
+async function sincronizarIndiceRegistroDoc() {
+  let doc = null;
+  try {
+    doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+      DOC_REGISTRO_ESCRITO_ID, {});
+    const promover = pedidosPromoverTitulosRegistro(doc);
+    if (promover.length) {
+      await gravarPedidosDocRegistro(doc, promover);
+      doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+        DOC_REGISTRO_ESCRITO_ID, {});
+    }
+    const pedidos = pedidosIndiceRegistroDoc(doc);
+    if (pedidos.length) {
+      await gravarPedidosDocRegistro(doc, pedidos);
+      doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" +
+        DOC_REGISTRO_ESCRITO_ID, {});
+    }
+    estado.registroEscritoDoc = textoDoDoc(doc).trim();
+    return doc;
+  } catch (e) {
+    if (doc) estado.registroEscritoDoc = textoDoDoc(doc).trim();
+    throw e;
+  }
+}
+function blocoAlteracaoRegistro(item) {
+  return "\nAlteração em " + dataBR(item.data) + " às " + item.hora +
+    " (pelo app Meu dia)" + (item.titulo ? " — " + item.titulo : "") +
+    ":\n" + item.texto + "\n";
+}
+function posicaoAlteracaoRegistro(doc, item) {
+  if (!item.titulo) return null;
+  const conteudo = (doc && doc.body && doc.body.content) || [];
+  let achou = false;
+  for (const bloco of conteudo) {
+    const par = bloco.paragraph;
+    if (!par || !par.paragraphStyle ||
+        par.paragraphStyle.namedStyleType !== "HEADING_2") continue;
+    const titulo = ((par.elements || []).map(function (el) {
+      return (el.textRun && el.textRun.content) || "";
+    }).join("")).trim();
+    if (achou) return bloco.startIndex;
+    if (titulo === String(item.titulo).trim()) achou = true;
+  }
+  return null;
+}
+async function enviarAlteracaoRegistro(item) {
+  const bloco = blocoAlteracaoRegistro(item);
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
+  if (textoDoDoc(doc).indexOf(bloco.trim()) < 0) {
+    const posicao = posicaoAlteracaoRegistro(doc, item);
+    const inserir = posicao === null
+      ? { endOfSegmentLocation: { segmentId: "" }, text: bloco }
+      : { location: { index: posicao }, text: bloco + "\n" };
+    await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ insertText: inserir }] })
+    });
+    const depois = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
+    if (textoDoDoc(depois).indexOf(bloco.trim()) < 0) {
+      throw new Error("A alteração não conferiu no documento Registro escrito; ficou pendente para nova tentativa segura.");
+    }
+    estado.registroEscritoDoc = textoDoDoc(depois).trim();
+  } else {
+    estado.registroEscritoDoc = textoDoDoc(doc).trim();
+  }
+}
+/* Ciclo fechado: data nova entra no documento como título HEADING_2
+   com o texto fiel, e no Índice rápido pela sincronização do
+   índice. Já presente, não duplica. */
+async function enviarRegistroEscritoDoc(dataTexto, textoResumo) {
+  if (!dataTexto || !textoResumo) return;
+  const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID, {});
+  const textoDoc = textoDoDoc(doc);
+  const paras = paragrafosDocSolicitacoes(doc);
+  const titulo = paras.find(function (par) { return par.texto === dataTexto; });
+  if (!titulo) {
+    const bloco = "\n" + dataTexto + "\n" + textoResumo + "\n";
+    await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ insertText: {
+        endOfSegmentLocation: { segmentId: "" }, text: bloco } }] })
+    });
+  } else if (textoDoc.indexOf(textoResumo.trim()) < 0) {
+    await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_REGISTRO_ESCRITO_ID + ":batchUpdate", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ insertText: {
+        location: { index: titulo.fim }, text: textoResumo + "\n" } }] })
+    });
+  }
+  await sincronizarIndiceRegistroDoc();
+}
+
 async function enviarNota(item) {
   const bloco = "\n" + dataBR(item.data) + " — " + item.titulo + "\n" + item.texto + "\n";
   const doc = await chamarGoogle("https://docs.googleapis.com/v1/documents/" + DOC_NOTAS_ID, {});
@@ -5722,11 +5932,15 @@ async function sincronizarDeVerdade() {
              (ex.: dose registrada pelo chat), sem inventar nada. */
           const dataResumo = dataBR(item.data);
           const rEscrito = await lerPlanilha(FONTES.diario, "Registro Escrito!B:C");
-          const jaTemResumo = (rEscrito.values || []).some(function (l) {
+          const linhaResumo = (rEscrito.values || []).find(function (l) {
             return celulaTexto((l || [])[0]) === dataResumo &&
               celulaTexto((l || [])[1]) !== "";
           });
-          if (!jaTemResumo) {
+          const jaTemResumo = !!linhaResumo;
+          if (jaTemResumo) {
+            await enviarRegistroEscritoDoc(dataResumo,
+              celulaTexto(linhaResumo[1]));
+          } else {
             const doses = (item.doses || []).map(function (d) {
               return { medicacao: d.medicacao, previsto: d.previsto,
                 registrado: d.registrado || null };
@@ -5751,6 +5965,7 @@ async function sincronizarDeVerdade() {
             if (textoResumo) {
               await acrescentarLinha(FONTES.diario, "Registro Escrito!B:C",
                 [dataResumo, textoResumo]);
+              await enviarRegistroEscritoDoc(dataResumo, textoResumo);
             }
           }
         } else if (item.tipo === "sintoma") {
@@ -5770,6 +5985,8 @@ async function sincronizarDeVerdade() {
           await apagarNota(item);
         } else if (item.tipo === "solicitacao-alteracao") {
           await enviarAlteracaoSolicitacao(item);
+        } else if (item.tipo === "registro-escrito-alteracao") {
+          await enviarAlteracaoRegistro(item);
         } else if (item.tipo === "solicitacao") {
           /* v.166: item antigo — não escreve na planilha excluída. */
         } else if (item.tipo === "orcamento") {
@@ -6679,6 +6896,12 @@ async function sincronizarDeVerdade() {
     (async function () { try {
       await sincronizarIndiceSolicitacoesDoc();
     } catch (e) { falhas.push(e.message); } })()
+,
+    // v.176: documento Registro escrito — alterou lá, aparece no
+    // Diário; data nova entra no índice do app e do documento.
+    (async function () { try {
+      await sincronizarIndiceRegistroDoc();
+    } catch (e) { falhas.push(e.message); } })()
 
 ,
     ]) { await passo; }
@@ -6942,6 +7165,177 @@ function desenharSolicitacoes() {
     }, { rootMargin: "-15% 0px -70% 0px" });
     conteudo.querySelectorAll(".solicitacao-cartao").forEach(function (cartao) {
       caixa.__solObserver.observe(cartao);
+    });
+  }
+  aplicarDetalhesGuardados(caixa);
+}
+
+function separarRegistroEscrito(texto) {
+  const secoes = [];
+  let atual = null;
+  String(texto || "").split("\n").forEach(function (linha) {
+    if (tituloRegistroEscrito(linha.trim())) {
+      atual = { titulo: linha.trim(), corpo: [] };
+      secoes.push(atual);
+    } else if (atual) {
+      atual.corpo.push(linha);
+    }
+  });
+  secoes.forEach(function (s) { s.corpo = s.corpo.join("\n").trim(); });
+  return secoes;
+}
+function desenharRegistroEscrito() {
+  const caixa = document.getElementById("tabela-registro-escrito");
+  if (!caixa) return;
+  if (caixa.__regObserver && caixa.__regObserver.disconnect) {
+    caixa.__regObserver.disconnect();
+  }
+  caixa.innerHTML = "";
+  const pendentes = (estado.fila || []).filter(function (i) {
+    return i.tipo === "registro-escrito-alteracao";
+  });
+  pendentes.forEach(function (i) {
+    const p = document.createElement("p");
+    p.className = "ajuda";
+    p.textContent = "⏳ Alteração esperando sincronizar pro documento" +
+      (i.titulo ? " (" + i.titulo + ")" : "") + ": " + i.texto;
+    caixa.appendChild(p);
+  });
+  const secoes = separarRegistroEscrito(estado.registroEscritoDoc);
+  if (!secoes.length) {
+    const texto = document.createElement("p");
+    texto.className = "ajuda";
+    texto.style.whiteSpace = "pre-wrap";
+    texto.textContent = estado.registroEscritoDoc ||
+      "Sincronize para ver aqui o documento Registro escrito.";
+    caixa.appendChild(texto);
+    return;
+  }
+  const layout = document.createElement("div");
+  layout.className = "sol-layout";
+  const indice = document.createElement("nav");
+  indice.className = "sol-indice";
+  indice.setAttribute("aria-label", "Índice do Registro escrito por data");
+  const btnIndice = document.createElement("button");
+  btnIndice.type = "button";
+  btnIndice.className = "sol-indice-abrir";
+  btnIndice.textContent = "☰ Índice";
+  btnIndice.setAttribute("aria-expanded",
+    caixa.__regIndiceAberto ? "true" : "false");
+  if (caixa.__regIndiceAberto) indice.classList.add("aberto");
+  btnIndice.addEventListener("click", function () {
+    caixa.__regIndiceAberto = !caixa.__regIndiceAberto;
+    indice.classList.toggle("aberto", !!caixa.__regIndiceAberto);
+    btnIndice.setAttribute("aria-expanded",
+      caixa.__regIndiceAberto ? "true" : "false");
+  });
+  indice.appendChild(btnIndice);
+  const listaIndice = document.createElement("div");
+  listaIndice.className = "sol-indice-lista";
+  const tituloIndice = document.createElement("strong");
+  tituloIndice.textContent = "Índice";
+  listaIndice.appendChild(tituloIndice);
+  indice.appendChild(listaIndice);
+  layout.appendChild(indice);
+  const conteudo = document.createElement("div");
+  conteudo.className = "sol-conteudo";
+  layout.appendChild(conteudo);
+  caixa.appendChild(layout);
+  const linksIndice = {};
+  secoes.forEach(function (secao, indiceSecao) {
+    const codigo = secao.titulo.replace(/\//g, "-");
+    const idCartao = "registro-escrito-" + codigo + "-" + (indiceSecao + 1);
+    const link = document.createElement("a");
+    link.className = "sol-indice-link";
+    link.href = "#" + idCartao;
+    link.textContent = secao.titulo;
+    link.title = secao.titulo;
+    link.setAttribute("aria-label", "Ir para " + secao.titulo);
+    link.addEventListener("click", function (ev) {
+      if (ev && ev.preventDefault) ev.preventDefault();
+      caixa.__regIndiceAberto = false;
+      indice.classList.remove("aberto");
+      btnIndice.setAttribute("aria-expanded", "false");
+      Object.keys(linksIndice).forEach(function (id) {
+        linksIndice[id].classList.toggle("ativo", id === idCartao);
+      });
+      const alvo = document.getElementById(idCartao);
+      if (alvo && alvo.scrollIntoView) {
+        alvo.scrollIntoView({ behavior: "smooth", block: "start" });
+        setTimeout(function () {
+          if (alvo.focus) {
+            try { alvo.focus({ preventScroll: true }); }
+            catch (e) { alvo.focus(); }
+          }
+        }, 350);
+      }
+    });
+    linksIndice[idCartao] = link;
+    listaIndice.appendChild(link);
+    const cartao = document.createElement("div");
+    cartao.className = "linha-cartao solicitacao-cartao registro-cartao";
+    cartao.id = idCartao;
+    cartao.setAttribute("tabindex", "-1");
+    const titulo = document.createElement("h3");
+    titulo.textContent = secao.titulo;
+    cartao.appendChild(titulo);
+    if (secao.corpo) {
+      const corpo = document.createElement("p");
+      corpo.className = "ajuda";
+      corpo.style.whiteSpace = "pre-wrap";
+      corpo.textContent = secao.corpo;
+      cartao.appendChild(corpo);
+    }
+    const det = document.createElement("details");
+    det.setAttribute("data-chave", "registro-alterar-" + codigo);
+    const sum = document.createElement("summary");
+    sum.textContent = "✏️ Alterar este registro";
+    det.appendChild(sum);
+    const rotulo = document.createElement("label");
+    rotulo.textContent = "O que mudou neste registro";
+    const campo = document.createElement("textarea");
+    campo.rows = 4;
+    campo.placeholder = "Ex.: dose das 14h foi às 16h, com atraso.";
+    rotulo.appendChild(campo);
+    det.appendChild(rotulo);
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "grande";
+    btn.textContent = "✏️ Alterar este registro";
+    btn.addEventListener("click", function () {
+      const texto = campo.value.trim();
+      if (!texto) {
+        mostrarFeedback("erro", "Escreva o que mudou neste registro antes de alterar.");
+        return;
+      }
+      guardarComFeedback(btn, { executar: function () {
+        const agora = new Date();
+        enfileirar({ tipo: "registro-escrito-alteracao", titulo: secao.titulo,
+          data: agora.toISOString().slice(0, 10), hora: horaAgora(), texto: texto });
+        campo.value = "";
+        desenharDiario();
+      } });
+    });
+    det.appendChild(btn);
+    const ajuda = document.createElement("p");
+    ajuda.className = "ajuda";
+    ajuda.textContent = "Salva neste aparelho e sincroniza pro documento, abaixo desta data. Para editar o texto inteiro, use Abrir documento Registro escrito acima.";
+    det.appendChild(ajuda);
+    cartao.appendChild(det);
+    conteudo.appendChild(cartao);
+  });
+  if (typeof IntersectionObserver !== "undefined") {
+    caixa.__regObserver = new IntersectionObserver(function (entradas) {
+      entradas.forEach(function (entrada) {
+        if (!entrada.isIntersecting) return;
+        Object.keys(linksIndice).forEach(function (id) {
+          linksIndice[id].classList.toggle("ativo",
+            id === entrada.target.id);
+        });
+      });
+    }, { rootMargin: "-15% 0px -70% 0px" });
+    conteudo.querySelectorAll(".registro-cartao").forEach(function (cartao) {
+      caixa.__regObserver.observe(cartao);
     });
   }
   aplicarDetalhesGuardados(caixa);
