@@ -837,9 +837,10 @@ document.querySelectorAll("[data-inicio]").forEach(function (btn) {
 });
 try {
   const ultima = localStorage.getItem("meu-dia-ultima-tela");
-  /* v.164: Planilhas saiu do menu (Júlio, 01/01/2027); se era a última
-     tela guardada, abre em Hoje em vez de tentar tela sem botão. */
-  if (ultima && ultima !== "planilhas") abrirTela(ultima);
+  /* v.164/v.181: Planilhas e Postagens saíram do menu (Júlio,
+     01 e 02/01/2027); se era a última tela guardada, abre em Hoje
+     em vez de tentar tela sem botão. Dados preservados. */
+  if (ultima && ultima !== "planilhas" && ultima !== "postagens") abrirTela(ultima);
 } catch (e) {}
 
 /* ---------- cabeçalho e rede ---------- */
