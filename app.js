@@ -843,7 +843,7 @@ function abrirTela(nome) {
   btn.classList.add("ativo");
   tela.classList.add("ativa");
   if (typeof desenharTudo === "function") desenharTudo({ forcar: true });
-  if (nome === "profissionais" && typeof atualizarProfissionais === "function") atualizarProfissionais();
+  if (nome === "carreira" && typeof atualizarCarreira === "function") atualizarCarreira();
   if (nome === "turmas" && typeof atualizarPlanosAula === "function") atualizarPlanosAula();
   try { localStorage.setItem("meu-dia-ultima-tela", nome); } catch (e) {}
 }
@@ -3845,61 +3845,149 @@ function acrescentarLinha(id, faixa, valores) {
 }
 
 
-/* v.196: menu Profissionais sincronizado com a pasta
-   PROFISSIONAL do Drive. Só nome e link; conteúdo só ao tocar.
-   A lista fica guardada neste aparelho para abrir sem internet e
-   é substituída a cada leitura confirmada da pasta: documento
-   que sai da pasta some daqui, documento novo aparece. */
-const PASTA_PROFISSIONAL_ID = "1j8KJJ_MyvFTprf0orn3DBvNd49g5DbTh";
-function desenharProfissionais(lista, aviso) {
-  const caixa = document.getElementById("profissionais-botoes");
-  const status = document.getElementById("profissionais-status");
+/* v.200: menu Carreira, reorganização aprovada pelo Júlio em
+   02/01/2027. Reúne concursos, currículo, Lattes, certificados
+   e documentos de seleção que já existem no Drive, sincronizando
+   com a pasta CARREIRA (antiga PROFISSIONAL, mesmo endereço) e
+   suas subpastas CONCURSOS e CERTIFICADOS, mais o Currículo
+   Lattes localizado por nome. Nada é inventado: categoria sem
+   documento não mostra botão quebrado. Categorias fechadas por
+   padrão; o que ele fechar continua fechado (data-chave). Só
+   nome e link; conteúdo só ao tocar. */
+/* CARREIRA-PURAS-INICIO */
+const CATEGORIAS_CARREIRA = [
+  { chave: "concursos", rotulo: "🏆 Concursos" },
+  { chave: "curriculo", rotulo: "📄 Currículo e Lattes" },
+  { chave: "certificados", rotulo: "🎓 Certificados" },
+  { chave: "selecao", rotulo: "🗂️ Documentos de seleção" }
+];
+function normalizarNomeCarreira(nome) {
+  return String(nome || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+function categorizarCarreira(lista) {
+  const vistos = {};
+  const grupos = CATEGORIAS_CARREIRA.map(function (c) {
+    return { chave: c.chave, rotulo: c.rotulo, documentos: [] };
+  });
+  const porChave = {};
+  grupos.forEach(function (g) { porChave[g.chave] = g; });
+  (lista || []).forEach(function (doc) {
+    if (!doc || !doc.nome || !doc.link) return;
+    if (doc.mimeType === "application/vnd.google-apps.folder") return;
+    const identidade = doc.id || doc.link;
+    if (vistos[identidade]) return;
+    vistos[identidade] = true;
+    const nome = normalizarNomeCarreira(doc.nome);
+    let chave = "selecao";
+    if (doc.origem === "concursos" || /concurso|edital|selecao/.test(nome)) chave = "concursos";
+    else if (/curriculo|lattes|linkedin/.test(nome)) chave = "curriculo";
+    else if (doc.origem === "certificados" || /certificado/.test(nome)) chave = "certificados";
+    porChave[chave].documentos.push(doc);
+  });
+  grupos.forEach(function (g) {
+    g.documentos.sort(function (a, b) {
+      return String(a.nome).localeCompare(String(b.nome), "pt-BR");
+    });
+  });
+  return grupos;
+}
+/* CARREIRA-PURAS-FIM */
+const PASTA_CARREIRA_ID = "1j8KJJ_MyvFTprf0orn3DBvNd49g5DbTh";
+const PASTA_CONCURSOS_ID = "1xyB0XleoLas68z62oMCvqtEEPyoXl6t5";
+const PASTA_CERTIFICADOS_ID = "1eyBeXhTO89TdlNqFTgEwMF5gSqTSD43G";
+function desenharCarreira(lista, aviso) {
+  const caixa = document.getElementById("carreira-botoes");
+  const status = document.getElementById("carreira-status");
   if (!caixa) return;
   caixa.innerHTML = "";
-  (lista || []).forEach(function (doc) {
-    const link = document.createElement("a");
-    link.className = "link-fonte link-grande doc-botao";
-    link.href = doc.link; link.target = "_blank"; link.rel = "noopener";
-    link.textContent = "📄 " + doc.nome;
-    caixa.appendChild(link);
+  let total = 0;
+  categorizarCarreira(lista).forEach(function (grupo) {
+    if (!grupo.documentos.length) return;
+    total += grupo.documentos.length;
+    const det = document.createElement("details");
+    det.className = "carreira-categoria";
+    det.setAttribute("data-chave", "carreira-" + grupo.chave);
+    const sum = document.createElement("summary");
+    sum.textContent = grupo.rotulo + " (" + grupo.documentos.length + ")";
+    det.appendChild(sum);
+    const botoes = document.createElement("div");
+    botoes.className = "doc-botoes";
+    grupo.documentos.forEach(function (doc) {
+      const link = document.createElement("a");
+      link.className = "link-fonte link-grande doc-botao";
+      link.href = doc.link; link.target = "_blank"; link.rel = "noopener";
+      link.textContent = "📄 " + doc.nome;
+      botoes.appendChild(link);
+    });
+    det.appendChild(botoes);
+    caixa.appendChild(det);
   });
-  if (status) status.textContent = aviso || ((lista && lista.length) ? "" : "Nenhum documento na pasta Profissional por enquanto.");
+  aplicarDetalhesGuardados(caixa);
+  if (status) status.textContent = aviso ||
+    (total ? "" : "Nenhum documento na pasta CARREIRA por enquanto.");
 }
-function profissionaisGuardados() {
+function carreiraGuardados() {
   try {
-    const guardados = JSON.parse(localStorage.getItem("meu-dia-profissionais") || "[]");
+    const guardados = JSON.parse(localStorage.getItem("meu-dia-carreira") || "[]");
     if (guardados.length) return guardados;
   } catch (e) {}
-  /* Lista inicial conhecida; a primeira leitura da pasta substitui. */
+  /* Lista inicial conhecida em 02/01/2027; a primeira leitura
+     das pastas substitui. Só documentos que já existem. */
   return [
-    { nome: "Concursos Abertos — Recife e Região Metropolitana", link: "https://docs.google.com/document/d/1-C7JBo_ckAT1HHQ6uSuomhQvv8lUqvWkNp_fKV4yYEw/edit?usp=drivesdk" },
-    { nome: "Planos de aula de Língua Portuguesa — BNCC (5º ano ao ensino médio)", link: "https://docs.google.com/document/d/1DP52GNBGV9vIn8SntwV5TlusbVMNLhrkXM0tQ_FVcE8/edit?usp=drivesdk" }
+    { nome: "Concursos Abertos — Recife e Região Metropolitana", origem: "concursos", link: "https://docs.google.com/document/d/1-C7JBo_ckAT1HHQ6uSuomhQvv8lUqvWkNp_fKV4yYEw/edit?usp=drivesdk" },
+    { nome: "Currículo Lattes", link: "https://docs.google.com/document/d/1jzmYVPQVgf9pQSh4dgUi08eY-GGwCSFnGJbLXdFEsCg/edit?usp=drivesdk" },
+    { nome: "Perfil do LinkedIn — Julio Cesar Maia da Silva", link: "https://docs.google.com/document/d/1zH3VEcQCs-9Ncn3iSCq52vUseFiJSRLcJU_k3iAW-_U/edit?usp=drivesdk" },
+    { nome: "CERTIFICADO - A EDUCAÇÃO DO MUNDO IMEDIATISTA.pdf", origem: "certificados", link: "https://drive.google.com/file/d/1uH2kuvWFa88a59xQ7sQYS4lCCbV3SVIa/view?usp=drivesdk" },
+    { nome: "CERTIFICADO_Desenvolve Damas 2024_final-38.pdf", origem: "certificados", link: "https://drive.google.com/file/d/1IC93ukMdBJfPaXWTU5p-E58Vih-VlUTq/view?usp=drivesdk" },
+    { nome: "certificado-participacao-eVx6a.pdf", origem: "certificados", link: "https://drive.google.com/file/d/1qo4PA45x6L-0Om6xke2cUsD4_sTCAVst/view?usp=drivesdk" },
+    { nome: "violencia_de_genero_contra_mulheres_e_meninas_prevencao_em_tres_niveis_turma_ago2025_certificado.pdf", origem: "certificados", link: "https://drive.google.com/file/d/1CuMSDsLxz1aVD1Z3OtmXk1sZcyrhtv3_/view?usp=drivesdk" }
   ];
 }
-async function atualizarProfissionais() {
-  desenharProfissionais(profissionaisGuardados(), "Atualizando a lista da pasta Profissional…");
+async function listarPastaDrive(pastaId, origem) {
+  const q = encodeURIComponent("'" + pastaId + "' in parents and trashed=false");
+  const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink,modifiedTime)");
+  return (dados.files || []).filter(function (f) { return f.webViewLink; })
+    .map(function (f) {
+      return { id: f.id, nome: f.name, link: f.webViewLink,
+        mimeType: f.mimeType, origem: origem };
+    });
+}
+async function atualizarCarreira() {
+  desenharCarreira(carreiraGuardados(), "Atualizando a lista da pasta CARREIRA…");
   if (!navigator.onLine || !estado.config.clientId) {
-    desenharProfissionais(profissionaisGuardados(), "Sem internet agora: mostrando a última lista guardada neste aparelho.");
+    desenharCarreira(carreiraGuardados(), "Sem internet agora: mostrando a última lista guardada neste aparelho.");
     return;
   }
   try {
     await pedirToken();
-    const q = encodeURIComponent("'" + PASTA_PROFISSIONAL_ID + "' in parents and trashed=false");
-    const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=100&orderBy=name&fields=files(id,name,mimeType,webViewLink,modifiedTime)");
-    const lista = (dados.files || []).filter(function (f) { return f.webViewLink; })
-      .map(function (f) { return { nome: f.name, link: f.webViewLink }; });
-    try { localStorage.setItem("meu-dia-profissionais", JSON.stringify(lista)); } catch (e) {}
-    desenharProfissionais(lista, "");
+    const partes = await Promise.all([
+      listarPastaDrive(PASTA_CARREIRA_ID, "carreira"),
+      listarPastaDrive(PASTA_CONCURSOS_ID, "concursos"),
+      listarPastaDrive(PASTA_CERTIFICADOS_ID, "certificados"),
+      (async function () {
+        const q = encodeURIComponent("(name contains 'Currículo' or name contains 'Lattes') and trashed=false");
+        const dados = await chamarGoogle("https://www.googleapis.com/drive/v3/files?q=" + q + "&pageSize=20&orderBy=name&fields=files(id,name,mimeType,webViewLink,modifiedTime)");
+        return (dados.files || []).filter(function (f) { return f.webViewLink; })
+          .map(function (f) {
+            return { id: f.id, nome: f.name, link: f.webViewLink,
+              mimeType: f.mimeType, origem: "busca" };
+          });
+      })()
+    ]);
+    const lista = [].concat.apply([], partes);
+    try { localStorage.setItem("meu-dia-carreira", JSON.stringify(lista)); } catch (e) {}
+    desenharCarreira(lista, "");
   } catch (e) {
-    desenharProfissionais(profissionaisGuardados(), "Não consegui atualizar agora (" + e.message + "). Mostrando a última lista guardada; toque em Sincronizar e autorize o acesso de leitura ao Drive se o Google pedir.");
+    desenharCarreira(carreiraGuardados(), "Não consegui atualizar agora (" + e.message + "). Mostrando a última lista guardada; toque em Sincronizar e autorize o acesso de leitura ao Drive se o Google pedir.");
   }
 }
 
 
 /* v.197: Turmas — tarefas dos discentes, parecido com o Google
    Tarefas, separado por turmas individuais. Cada turma tem um
-   documento próprio no Google Docs, na pasta AULAS dentro de
-   PROFISSIONAL, identificado por série/turma no nome. O que ele
+   documento próprio no Google Docs, na pasta AULAS,
+   identificado por série/turma no nome. O que ele
    lança, adia, conclui ou altera no app aparece no documento, e
    o que for alterado no documento aparece no app: vale a
    anotação mais recente, sem duplicar e sem ressuscitar tarefa
@@ -8490,6 +8578,12 @@ async function sincronizarDeVerdade() {
     // objetivo do documento) com botão para o documento completo.
     (async function () { try {
       await atualizarPlanosAula();
+    } catch (e) { falhas.push(e.message); } })()
+,
+    // v.200: Carreira sincronizada com a pasta CARREIRA do Drive;
+    // documento que entra aparece, documento que sai some.
+    (async function () { try {
+      await atualizarCarreira();
     } catch (e) { falhas.push(e.message); } })()
 
 ,

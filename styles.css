@@ -965,3 +965,8 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   line-height:1.45;margin:0 0 12px}
 #tela-turmas .plano-card-nome{color:#4b3866;font-size:17px;margin:0 0 12px}
 #tela-turmas .plano-card .plano-card-abrir{margin:0}
+
+/* v.200: Carreira e Turmas em partes fechadas por padrão. */
+#tela-carreira .carreira-categoria, #tela-turmas .turmas-parte{margin:14px 0;background:#fff;border:2px solid #6d28d9;border-radius:14px;padding:6px 14px 14px}
+#tela-carreira .carreira-categoria>summary, #tela-turmas .turmas-parte>summary{color:#2e1a6b;font-weight:850;font-size:21px;min-height:56px;display:flex;align-items:center}
+#tela-carreira .carreira-categoria .doc-botoes{margin-top:8px}
