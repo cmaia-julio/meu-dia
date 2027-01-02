@@ -5083,7 +5083,7 @@ async function conferirPlanilhaEmBranco(item) {
   if (FIN_TIPOS_FILA.indexOf(item.tipo) < 0) return;
   if (item.forcar || item.financasEmBrancoAoCriar) return;
   if (_emBrancoCache === null) {
-    const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J"));
+    const r = await lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:K"));
     const linhas = linhasExtratoParaLegadas(r.values || []);
     const temLancamento = linhas.slice(8).some(function (l) {
       return !linhaVaziaFin("EXTRATO", l);
@@ -6420,7 +6420,7 @@ async function sincronizarDeVerdade() {
           .catch(function () {
             return lerPlanilha(FONTES.financas, faixaGuia("RESUMO", "A:D"));
           }),
-        lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:J")),
+        lerPlanilha(FONTES.financas, faixaGuia("EXTRATO", "A:K")),
         lerPlanilha(FONTES.financas, faixaGuia("PLANEJ.", "A:D"))
       ]);
       const resumo = leituras[0].values || [];
@@ -6521,7 +6521,7 @@ async function sincronizarDeVerdade() {
         saldoInicial: desenhoAtual === "reduzido" ? cel(resumo, 2, 2) : cel(extrato, 2, 4),
         entrouRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 2),
         saiuRealizado: desenhoAtual === "reduzido" ? 0 : cel(extrato, 6, 3),
-        naoPagasExtrato: desenhoAtual === "reduzido" ? -(celulaTexto((extratoBruto[5] || [])[10]) ? cel(extratoBruto, 5, 10) : cel(extratoBruto, 5, 2)) : cel(extrato, 5, 3),
+        naoPagasExtrato: desenhoAtual === "reduzido" ? -(celulaTexto((extratoBruto[5] || [])[10]) ? cel(extratoBruto, 5, 10) : cel(resumo, 5, 2)) : cel(extrato, 5, 3),
         bancos: BANCOS.map(function (b, i) {
           return { nome: b, saldoHoje: cel(resumo, 12 + i, 2),
             saldoInicial: cel(resumo, 12 + i, 3) };
