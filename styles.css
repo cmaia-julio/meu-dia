@@ -847,7 +847,7 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   #tela-solicitacoes .sol-indice-link{font-size:17px;padding:12px}
 }
 
-/* v.176: índice lateral do Registro escrito no Diário. No computador/notebook fica
+/* v.176: índice lateral do Diário de sintomas no Diário. No computador/notebook fica
    ao lado, fixo ao rolar; no celular vira botão discreto na lateral,
    acessível em qualquer ponto da rolagem, abrindo o menu de links.
    Clicou no nome, vai direto pra solicitação. */
@@ -887,3 +887,11 @@ select.acao-fin{min-height:52px;font-size:17px;border-radius:12px}
   #tela-diario .sol-indice.aberto .sol-indice-lista{display:flex}
   #tela-diario .sol-indice-link{font-size:17px;padding:12px}
 }
+
+/* v.188: dose registrada num toque, hora automática do aparelho;
+   corrigir/desmarcar escondido atrás de “Corrigir”. */
+.dose-bloco { margin: 0 0 10px; }
+.dose-bloco .dose { margin-bottom: 0; }
+.dose-corrigir { margin-top: 4px; text-align: right; }
+.dose-corrigir summary { cursor: pointer; font-size: 13px; opacity: .65; padding: 4px 2px; }
+.dose-corrigir-btn { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 12px; border: 1px solid var(--borda); background: #fff; color: var(--roxo-escuro); font-size: 14px; }

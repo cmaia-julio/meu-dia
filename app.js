@@ -1790,6 +1790,45 @@ function talvezEnfileirarRegistroEscrito(data, horaQueAcabouDeRegistrar) {
     texto: gerarTextoRegistroEscrito(doses), doses: doses });
   return true;
 }
+/* v.188: um toque registra a dose com a hora atual do aparelho,
+   sem pedir que Júlio digite a hora. Se a dose já estiver
+   registrada, o toque não troca a hora: corrigir fica escondido
+   atrás da opção “Corrigir”, fora da tela principal. */
+function registrarDoseAutomatica(med, hora, hoje, agora) {
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const chave = med.id + "|" + hora;
+  if (estado.doses[hoje][chave]) return estado.doses[hoje][chave];
+  const horaRegistro = agora || horaAgora();
+  estado.doses[hoje][chave] = horaRegistro;
+  enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome,
+    dose: med.dose || "", horarioPrevisto: hora,
+    horarioRegistrado: horaRegistro });
+  talvezEnfileirarRegistroEscrito(hoje, hora);
+  return horaRegistro;
+}
+function corrigirHoraDose(med, hora, hoje, novaHora) {
+  const m = String(novaHora || "").trim().match(/^(\d{1,2})[:h](\d{2})?$/);
+  if (!m) return null;
+  const horaRegistro = String(m[1]).padStart(2, "0") + ":" + (m[2] || "00");
+  if (!estado.doses[hoje]) estado.doses[hoje] = {};
+  const chave = med.id + "|" + hora;
+  const anterior = estado.doses[hoje][chave] || "";
+  if (anterior === horaRegistro) return horaRegistro;
+  estado.doses[hoje][chave] = horaRegistro;
+  enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome,
+    dose: med.dose || "", horarioPrevisto: hora,
+    horarioRegistrado: horaRegistro, corrigir: true,
+    horaAnterior: anterior });
+  /* Resumo do dia ainda pendente acompanha a hora corrigida. */
+  (estado.fila || []).forEach(function (i) {
+    if (i.tipo !== "registro-escrito" || i.data !== hoje) return;
+    i.doses = dosesProgramadasDoDia(hoje);
+    i.texto = gerarTextoRegistroEscrito(i.doses);
+    i.hora = horaAgora();
+  });
+  talvezEnfileirarRegistroEscrito(hoje, hora);
+  return horaRegistro;
+}
 function desenharDiario() {
   const hoje = hojeISO();
   if (!estado.doses[hoje]) estado.doses[hoje] = {};
@@ -1805,29 +1844,56 @@ function desenharDiario() {
         ? "✓ Você já tomou a " + med.nome + " das " + hora.replace(":00", "h") + " — registrada às " + registrada
         : med.nome + " das " + hora.replace(":00", "h") + " — ainda não registrada. Toque quando tomar";
       btn.addEventListener("click", function () {
-        if (estado.doses[hoje][chave]) {
+        /* Já registrada: toque acidental não troca a hora nem
+           desmarca. Corrigir/desmarcar fica atrás de “Corrigir”. */
+        if (estado.doses[hoje][chave]) return;
+        guardarComFeedback(btn, { executar: function () {
+          registrarDoseAutomatica(med, hora, hoje);
+          desenharDiario();
+        } });
+      });
+      const bloco = document.createElement("div");
+      bloco.className = "dose-bloco";
+      bloco.appendChild(btn);
+      if (registrada) {
+        const corrigir = document.createElement("details");
+        corrigir.className = "dose-corrigir";
+        const titulo = document.createElement("summary");
+        titulo.textContent = "Corrigir";
+        corrigir.appendChild(titulo);
+        const btnHora = document.createElement("button");
+        btnHora.type = "button";
+        btnHora.className = "dose-corrigir-btn";
+        btnHora.textContent = "Corrigir a hora registrada";
+        btnHora.addEventListener("click", function () {
+          const resposta = prompt(
+            "Hora em que você tomou a " + med.nome + " das " +
+            hora.replace(":00", "h") + ":", registrada);
+          if (resposta === null) return;
+          guardarComFeedback(btnHora, { executar: function () {
+            if (!corrigirHoraDose(med, hora, hoje, resposta)) {
+              alert("Não entendi a hora. Escreva assim: 06:00");
+              return false;
+            }
+            desenharDiario();
+          } });
+        });
+        corrigir.appendChild(btnHora);
+        const btnDesmarcar = document.createElement("button");
+        btnDesmarcar.type = "button";
+        btnDesmarcar.className = "dose-corrigir-btn";
+        btnDesmarcar.textContent = "Desmarcar esta dose";
+        btnDesmarcar.addEventListener("click", function () {
           if (!confirm("Desmarcar " + med.nome + " das " + hora.replace(":00", "h") + "?")) return;
-          guardarComFeedback(btn, { sincroniza: false, executar: function () {
+          guardarComFeedback(btnDesmarcar, { sincroniza: false, executar: function () {
             delete estado.doses[hoje][chave];
             desenharDiario();
           } });
-        } else {
-          const resposta = prompt(
-            "Você tomou a " + med.nome + " das " + hora.replace(":00", "h") + "?\nA que horas você tomou?",
-            hora);
-          if (resposta === null) return;
-          const m = resposta.trim().match(/^(\d{1,2})[:h](\d{2})?$/);
-          if (!m) { alert("Não entendi a hora. Escreva assim: 06:00"); return; }
-          const horaRegistro = String(m[1]).padStart(2, "0") + ":" + (m[2] || "00");
-          guardarComFeedback(btn, { executar: function () {
-            estado.doses[hoje][chave] = horaRegistro;
-            desenharDiario();
-            enfileirar({ tipo: "dose", data: hoje, medicacao: med.nome, dose: med.dose || "", horarioPrevisto: hora, horarioRegistrado: horaRegistro });
-            talvezEnfileirarRegistroEscrito(hoje, hora);
-          } });
-        }
-      });
-      caixa.appendChild(btn);
+        });
+        corrigir.appendChild(btnDesmarcar);
+        bloco.appendChild(corrigir);
+      }
+      caixa.appendChild(bloco);
     });
   });
   if (estado.medicacoes.length === 0) {
@@ -5973,12 +6039,23 @@ async function sincronizarDeVerdade() {
           const doseValores = [dataBR(item.data), nomeComDose,
             item.horarioPrevisto, item.horarioRegistrado, "Tomado", marcaRegistroApp(item)];
           const rDoses = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
-          const doseJa = (rDoses.values || []).some(function (l) {
+          const indiceDose = (rDoses.values || []).findIndex(function (l) {
             return celulaTexto((l || [])[0]) === doseValores[0] &&
               celulaTexto((l || [])[1]).toLowerCase() === doseValores[1].toLowerCase() &&
               celulaTexto((l || [])[2]) === celulaTexto(doseValores[2]);
           });
-          if (!doseJa) await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
+          if (indiceDose < 0) {
+            await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
+          } else if (item.corrigir &&
+              celulaTexto(((rDoses.values || [])[indiceDose] || [])[3]) !==
+                celulaTexto(doseValores[3])) {
+            /* v.188: correção manual escondida atrás de “Corrigir”
+               atualiza a mesma linha; nova tentativa encontra a
+               hora já corrigida e não duplica nem troca de novo. */
+            await gravarLinha(FONTES.diario,
+              "Registro de Medicação!B" + (indiceDose + 1) + ":G" + (indiceDose + 1),
+              doseValores);
+          }
         } else if (item.tipo === "registro-escrito") {
           /* v.177: guia Registro Escrito excluída; documento é o
              registro. Data só entra se houver sintoma ou
