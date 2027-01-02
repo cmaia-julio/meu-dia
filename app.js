@@ -281,7 +281,7 @@ function estadoInicial() {
     transferenciasPlanilha: null, // {bancos, itens} — só leitura
     notas: [],             // {id,data,titulo,texto,noDocs} — sincronizam para o Google Docs
     solicitacoesDoc: "",   // v.173: texto do documento Minhas solicitações (mão dupla)
-    registroEscritoDoc: "", // v.176: texto do documento Registro escrito (mão dupla)
+    registroEscritoDoc: "", // v.177: texto do documento Registro escrito (mão dupla)
     bancos: ["Itaú", "Jota", "Inter"], // v.137: bancos de volta
     bancosOpcoes: ["Itaú", "Jota", "Inter"],
     saldosBancos: {},      // saldo hoje por banco, lido do RESUMO
@@ -1743,13 +1743,10 @@ function gerarTextoRegistroEscrito(doses) {
         "das " + horaCurta(d.previsto) + " (tomou " + d.registrado + ")");
     }
   });
-  if (problemas.length === 0) {
-    const horarios = doses.map(function (d) { return horaCurta(d.previsto); });
-    const lista = horarios.length === 1 ? horarios[0]
-      : horarios.slice(0, -1).join(", ") + " e " + horarios[horarios.length - 1];
-    return horaCurta(ultima) + " - Ciclo completado (" + lista + " tomados)";
-  }
-  return horaCurta(ultima) + " - " + problemas.join("; ");
+  if (problemas.length === 0) return "Ciclo completo do dia.";
+  const completo = doses.every(function (d) { return !!d.registrado; });
+  return "Medicação: " + problemas.join("; ") +
+    (completo ? "; ciclo completo do dia." : ".");
 }
 function talvezEnfileirarRegistroEscrito(data, horaQueAcabouDeRegistrar) {
   const doses = dosesProgramadasDoDia(data);
@@ -5327,7 +5324,7 @@ async function enviarPostagem(item) {
 // cair no meio do texto; e bloco já presente não duplica na nova tentativa.
 const DOC_NOTAS_ID = "1md_DhQ_k_tCtYgsvn9t_1S8uf5IKibJz-Z-WfOISes0";
 const DOC_SOLICITACOES_ID = "1xJkUr5XcSutZqumG8QF_0UaIVbmNYb6X6_6zU1ObU54";
-const DOC_REGISTRO_ESCRITO_ID = "1ZRQ8LzS1AT8_JoUzgxliTzgC1UuaIAv2lz7EQiluYSY"; // v.176, pasta ADM
+const DOC_REGISTRO_ESCRITO_ID = "1ZRQ8LzS1AT8_JoUzgxliTzgC1UuaIAv2lz7EQiluYSY"; // v.177, pasta ADM
 function textoDoDoc(doc) {
   let texto = "";
   ((doc && doc.body && doc.body.content) || []).forEach(function (bloco) {
@@ -5427,7 +5424,8 @@ function pedidosIndiceSolicitacoesDoc(doc) {
   const idsNoIndice = {};
   itens.forEach(function (item) {
     const headingId = item.links[0] || "";
-    if (!headingId || !porId[headingId] || idsNoIndice[headingId]) {
+    if (!headingId) return; // item manual do Júlio fica como está
+    if (!porId[headingId] || idsNoIndice[headingId]) {
       ops.push({ pos: item.inicio, pedidos: [{ deleteContentRange: {
         range: { startIndex: item.inicio, endIndex: item.fim } } }] });
       return;
@@ -5525,7 +5523,7 @@ async function sincronizarIndiceSolicitacoesDoc() {
   }
 }
 
-/* v.176: Registro escrito em Docs, igual Minhas solicitações:
+/* v.177: Registro escrito em Docs, igual Minhas solicitações:
    índice rápido por data clicável, título de cada data em HEADING_2
    (alimenta índice lateral nativo do Docs), mão dupla. Planilha
    Diário continua principal das doses; documento é o registro
@@ -5533,6 +5531,16 @@ async function sincronizarIndiceSolicitacoesDoc() {
    e no Índice rápido do documento, sem duplicar. */
 function tituloRegistroEscrito(texto) {
   return /^\d{1,2}\/\d{1,2}\/\d{4}$/.test(String(texto || "").trim());
+}
+/* v.177: índice só dos últimos 4 meses; registro antigo continua
+   guardado no documento como prontuário, fora do índice. */
+function dataRegistroIndiceRecente(texto, hoje) {
+  const m = String(texto || "").trim().match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})$/);
+  if (!m) return false;
+  const data = new Date(+m[3], +m[2] - 1, +m[1]);
+  const agora = hoje || new Date();
+  const corte = new Date(agora.getFullYear(), agora.getMonth() - 3, 1);
+  return data >= corte;
 }
 function pedidosPromoverTitulosRegistro(doc) {
   return paragrafosDocSolicitacoes(doc)
@@ -5552,7 +5560,8 @@ function pedidosIndiceRegistroDoc(doc) {
   const paras = paragrafosDocSolicitacoes(doc);
   const titulos = paras.filter(function (par) {
     return par.estilo === "HEADING_2" && par.headingId &&
-      tituloRegistroEscrito(par.texto);
+      tituloRegistroEscrito(par.texto) &&
+      dataRegistroIndiceRecente(par.texto);
   });
   if (!titulos.length) return [];
   const porId = {};
@@ -5925,48 +5934,44 @@ async function sincronizarDeVerdade() {
           });
           if (!doseJa) await acrescentarLinha(FONTES.diario, "Registro de Medicação!B:G", doseValores);
         } else if (item.tipo === "registro-escrito") {
-          /* v.128: resumo do ciclo na aba Registro Escrito (B=Data,
-             C=Registro). Anti-duplicação: se já há resumo daquele
-             dia, não grava outro. O texto final junta o que o
-             aparelho conhecia com o que a planilha já tem do dia
-             (ex.: dose registrada pelo chat), sem inventar nada. */
+          /* v.177: guia Registro Escrito excluída; documento é o
+             registro. Data só entra se houver sintoma ou
+             intercorrência (atraso/falta). Ciclo completo sem
+             sintoma não cria data. */
           const dataResumo = dataBR(item.data);
-          const rEscrito = await lerPlanilha(FONTES.diario, "Registro Escrito!B:C");
-          const linhaResumo = (rEscrito.values || []).find(function (l) {
-            return celulaTexto((l || [])[0]) === dataResumo &&
-              celulaTexto((l || [])[1]) !== "";
+          const doses = (item.doses || []).map(function (d) {
+            return { medicacao: d.medicacao, previsto: d.previsto,
+              registrado: d.registrado || null };
           });
-          const jaTemResumo = !!linhaResumo;
-          if (jaTemResumo) {
-            await enviarRegistroEscritoDoc(dataResumo,
-              celulaTexto(linhaResumo[1]));
-          } else {
-            const doses = (item.doses || []).map(function (d) {
-              return { medicacao: d.medicacao, previsto: d.previsto,
-                registrado: d.registrado || null };
-            });
-            try {
-              const rMed = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
-              (rMed.values || []).forEach(function (l) {
-                if (celulaTexto((l || [])[0]) !== dataResumo) return;
-                const nomePlanilha = celulaTexto((l || [])[1]).toLowerCase();
-                const previsto = celulaTexto((l || [])[2]);
-                const registrado = celulaTexto((l || [])[3]);
-                if (!previsto || !registrado) return;
-                doses.forEach(function (d) {
-                  if (d.previsto === previsto && !d.registrado &&
-                      nomePlanilha.indexOf(String(d.medicacao || "").toLowerCase()) === 0) {
-                    d.registrado = registrado;
-                  }
-                });
+          try {
+            const rMed = await lerPlanilha(FONTES.diario, "Registro de Medicação!B:G");
+            (rMed.values || []).forEach(function (l) {
+              if (celulaTexto((l || [])[0]) !== dataResumo) return;
+              const nomePlanilha = celulaTexto((l || [])[1]).toLowerCase();
+              const previsto = celulaTexto((l || [])[2]);
+              const registrado = celulaTexto((l || [])[3]);
+              if (!previsto || !registrado) return;
+              doses.forEach(function (d) {
+                if (d.previsto === previsto && !d.registrado &&
+                    nomePlanilha.indexOf(String(d.medicacao || "").toLowerCase()) === 0) {
+                  d.registrado = registrado;
+                }
               });
-            } catch (e) { /* sem a leitura, vale o que o aparelho conhecia */ }
-            const textoResumo = gerarTextoRegistroEscrito(doses) || item.texto || "";
-            if (textoResumo) {
-              await acrescentarLinha(FONTES.diario, "Registro Escrito!B:C",
-                [dataResumo, textoResumo]);
-              await enviarRegistroEscritoDoc(dataResumo, textoResumo);
-            }
+            });
+          } catch (e) { /* sem a leitura, vale o aparelho */ }
+          let temSintoma = false;
+          try {
+            const rSin = await lerPlanilha(FONTES.diario, "Diário de Sintomas!B:E");
+            temSintoma = (rSin.values || []).some(function (l) {
+              return celulaTexto((l || [])[0]) === dataResumo &&
+                celulaTexto((l || [])[2]) !== "";
+            });
+          } catch (e) { /* idem */ }
+          const textoResumo = gerarTextoRegistroEscrito(doses) || item.texto || "";
+          const intercorrencia = textoResumo &&
+            textoResumo !== "Ciclo completo do dia.";
+          if (textoResumo && (temSintoma || intercorrencia)) {
+            await enviarRegistroEscritoDoc(dataResumo, textoResumo);
           }
         } else if (item.tipo === "sintoma") {
           /* v.128: novo layout do Diário — B=Data, C=Hora, D=Sintoma,
@@ -5975,6 +5980,9 @@ async function sincronizarDeVerdade() {
           await acrescentarSemDuplicar(item, FONTES.diario, "Diário de Sintomas!B:E",
             sintomaValores, "Diário de Sintomas!B:E",
             function (l) { return celulasIguais(l, sintomaValores, 0); });
+          /* v.177: sintoma cria a data no documento, mão dupla. */
+          await enviarRegistroEscritoDoc(dataBR(item.data),
+            (item.hora ? item.hora + " — " : "") + item.texto);
         } else if (item.tipo === "financa" || item.tipo === "transferencia" ||
                    item.tipo === "cartao" || item.tipo === "cheque" ||
                    item.tipo === "pagamento-fatura") {
@@ -6897,7 +6905,7 @@ async function sincronizarDeVerdade() {
       await sincronizarIndiceSolicitacoesDoc();
     } catch (e) { falhas.push(e.message); } })()
 ,
-    // v.176: documento Registro escrito — alterou lá, aparece no
+    // v.177: documento Registro escrito — alterou lá, aparece no
     // Diário; data nova entra no índice do app e do documento.
     (async function () { try {
       await sincronizarIndiceRegistroDoc();
@@ -7201,7 +7209,10 @@ function desenharRegistroEscrito() {
       (i.titulo ? " (" + i.titulo + ")" : "") + ": " + i.texto;
     caixa.appendChild(p);
   });
-  const secoes = separarRegistroEscrito(estado.registroEscritoDoc);
+  const secoes = separarRegistroEscrito(estado.registroEscritoDoc)
+    .filter(function (secao) {
+      return dataRegistroIndiceRecente(secao.titulo);
+    });
   if (!secoes.length) {
     const texto = document.createElement("p");
     texto.className = "ajuda";
